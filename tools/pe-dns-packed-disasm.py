@@ -1,20 +1,10 @@
 #!/usr/bin/env python3
-"""Disassemble PE DNS trampoline, dns_udp IAT sites, and pre-IAT stubs.
-
-Reads data/dns-resolve-ok.hex (or argv[1]). Prints bytes at packed rt_resolve,
-dns_udp+60/264/353, dns_r_save, dns_r_after, dns_pre_{sk,sd,rv}.
-Fails if e8 wraps or epilogue order are wrong.
-"""
 from __future__ import annotations
 
 import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-
-
-def u32(b: bytes, i: int) -> int:
-    return int.from_bytes(b[i : i + 4], "little", signed=True)
 
 
 def hexb(b: bytes) -> str:
@@ -29,6 +19,16 @@ def load_pe(path: pathlib.Path) -> bytes:
     return raw
 
 
+def image_view(pe: bytes) -> tuple[int, bytes]:
+    e_lfanew = int.from_bytes(pe[60:64], "little")
+    opt = e_lfanew + 24
+    size_of_headers = int.from_bytes(pe[opt + 60 : opt + 64], "little")
+    soh = int.from_bytes(pe[e_lfanew + 20 : e_lfanew + 22], "little")
+    sec = e_lfanew + 24 + soh
+    va = int.from_bytes(pe[sec + 12 : sec + 16], "little")
+    return va, pe[size_of_headers:]
+
+
 def main() -> int:
     src = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data/dns-resolve-ok.hex"
     pe = load_pe(src)
@@ -39,14 +39,8 @@ def main() -> int:
     opt = e_lfanew + 24
     entry_rva = int.from_bytes(pe[opt + 16 : opt + 20], "little")
     print("entry_rva", hex(entry_rva))
-    text_va = 0x1000
-    text = pe[0x200:]
-    # Image .text starts at file 0x200, VA 0x1000 for this builder.
-    def at(rva: int, n: int) -> bytes:
-        off = rva - text_va
-        return text[off : off + n]
+    text_va, text = image_view(pe)
 
-    # Pushes then emitPro then test rsp,8 / jnz 51 then jmp packed+11.
     save = bytes([0x53, 0x56, 0x57, 0x50, 0x55, 0x48, 0x89, 0xE5, 0x48, 0x81, 0xEC, 0x80, 0, 0, 0])
     test8 = bytes([0x48, 0xF7, 0xC4, 8, 0, 0, 0])
     hits = []
@@ -71,7 +65,6 @@ def main() -> int:
         print("expected jmp packed+11")
         return 1
 
-    # leave then pops. Pushes sit above rbp. packed+11 sub 0x400 so RSP is low.
     epi = bytes([0xC9, 0x58, 0x5F, 0x5E, 0x5B, 0xC3])
     bad = bytes([0x58, 0x5F, 0x5E, 0x5B, 0xC9, 0xC3])
     if text.find(bad) >= 0:
@@ -82,7 +75,6 @@ def main() -> int:
     if k < 0:
         return 1
 
-    # Callee-entry stubs: test rsp,8; jz (0f 84); sub rsp,0x28; ff15
     stub = bytes([0x48, 0xF7, 0xC4, 8, 0, 0, 0, 0x0F, 0x84])
     stub_hits = []
     i = 0
@@ -96,8 +88,6 @@ def main() -> int:
     if len(stub_hits) < 1:
         print("need socket callee-entry jz stub")
         return 1
-    jnz = bytes([0x48, 0xF7, 0xC4, 8, 0, 0, 0, 0x0F, 0x85])
-    # trampoline uses jnz; stubs must not
     for h in stub_hits:
         chunk = text[h : h + 24]
         print("pre_iat", hex(text_va + h), hexb(chunk))
@@ -111,8 +101,6 @@ def main() -> int:
             print("stub missing ff15 IAT")
             return 1
 
-    # packed dns_udp wraps: e8 .. nop at +60 +264 +353 relative to dns_udp pin.
-    # Find sub rsp,0x100 after emitPro that precedes socket mov ecx,2
     udp_sig = bytes(
         [0x48, 0x81, 0xEC, 0x00, 0x01, 0, 0, 0x48, 0x89, 0x4D, 0xF8]
     )
