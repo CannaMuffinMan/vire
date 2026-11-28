@@ -115,19 +115,103 @@ static class VireTls
     internal static void ReleaseListenCertificate(X509Certificate2 cert)
     {
         if (cert == null) return;
-        DeleteImportedKey(cert);
+        string cngName = null;
+        string cspName = null;
+        bool machine = false;
+        DeleteImportedKey(cert, out cngName, out cspName, out machine);
         try { cert.Dispose(); } catch (Exception) { }
+        if (cngName != null)
+        {
+            TryDeleteCng(cngName, true);
+            TryDeleteCng(cngName, false);
+        }
+        if (cspName != null)
+            TryDeleteCsp(cspName, machine);
     }
 
     static void DeleteImportedKey(X509Certificate2 cert)
     {
+        string cngName;
+        string cspName;
+        bool machine;
+        DeleteImportedKey(cert, out cngName, out cspName, out machine);
+        if (cngName != null)
+        {
+            TryDeleteCng(cngName, true);
+            TryDeleteCng(cngName, false);
+        }
+        if (cspName != null)
+            TryDeleteCsp(cspName, machine);
+    }
+
+    static void DeleteImportedKey(X509Certificate2 cert, out string cngName, out string cspName, out bool machine)
+    {
+        cngName = null;
+        cspName = null;
+        machine = false;
+        if (cert == null || !OperatingSystem.IsWindows()) return;
         try
         {
             using (RSA rsa = cert.GetRSAPrivateKey())
             {
                 RSACng cng = rsa as RSACng;
-                if (cng != null && cng.Key != null) cng.Key.Delete();
+                if (cng != null && cng.Key != null)
+                {
+                    try { cngName = cng.Key.KeyName; } catch (CryptographicException) { }
+                    if (cngName == null)
+                    {
+                        try { cngName = cng.Key.UniqueName; } catch (CryptographicException) { }
+                    }
+                    try { machine = cng.Key.IsMachineKey; } catch (CryptographicException) { }
+                    try { cng.Key.Delete(); } catch (CryptographicException) { }
+                }
+                RSACryptoServiceProvider csp = rsa as RSACryptoServiceProvider;
+                if (csp != null)
+                {
+                    try
+                    {
+                        cspName = csp.CspKeyContainerInfo.KeyContainerName;
+                        machine = csp.CspKeyContainerInfo.MachineKeyStore;
+                    }
+                    catch (CryptographicException) { }
+                    try { csp.PersistKeyInCsp = false; } catch (CryptographicException) { }
+                }
             }
+            using (ECDsa ecdsa = cert.GetECDsaPrivateKey())
+            {
+                ECDsaCng ec = ecdsa as ECDsaCng;
+                if (ec != null && ec.Key != null)
+                {
+                    try { if (cngName == null) cngName = ec.Key.KeyName; } catch (CryptographicException) { }
+                    try { ec.Key.Delete(); } catch (CryptographicException) { }
+                }
+            }
+        }
+        catch (CryptographicException) { }
+    }
+
+    static void TryDeleteCng(string name, bool machine)
+    {
+        if (string.IsNullOrEmpty(name) || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            CngKeyOpenOptions opt = machine ? CngKeyOpenOptions.MachineKey : CngKeyOpenOptions.None;
+            using (CngKey key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, opt))
+                key.Delete();
+        }
+        catch (CryptographicException) { }
+    }
+
+    static void TryDeleteCsp(string container, bool machine)
+    {
+        if (string.IsNullOrEmpty(container) || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            CspParameters p = new CspParameters();
+            p.KeyContainerName = container;
+            if (machine) p.Flags = CspProviderFlags.UseMachineKeyStore;
+            using (RSACryptoServiceProvider rsa = new RSACryptoServiceProvider(p))
+                rsa.PersistKeyInCsp = false;
         }
         catch (CryptographicException) { }
     }

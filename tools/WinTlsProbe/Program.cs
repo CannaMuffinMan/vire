@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Security;
@@ -21,6 +22,7 @@ static class Program
 
     static void Run(string dir)
     {
+        HashSet<string> machineBefore = MachineKeyFiles();
         using (RSA rsa = RSA.Create(2048))
         {
             CertificateRequest req = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -55,11 +57,12 @@ static class Program
                 });
                 Try("Persist_Machine", delegate
                 {
-                    using (X509Certificate2 c = X509CertificateLoader.LoadPkcs12(pfx, pw, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet))
+                    X509Certificate2 c = X509CertificateLoader.LoadPkcs12(pfx, pw, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet);
+                    try
                     {
                         Console.WriteLine("Persist_Machine has_key=" + c.HasPrivateKey + " exportable_try=" + CanExport(c));
-                        DeleteKey(c);
                     }
+                    finally { VireTls.ReleaseListenCertificate(c); }
                 });
                 Try("LoadPemPair", delegate
                 {
@@ -70,6 +73,39 @@ static class Program
                 CryptographicOperations.ZeroMemory(pfx);
             }
         }
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        HashSet<string> leftover = MachineKeyFiles();
+        leftover.ExceptWith(machineBefore);
+        if (leftover.Count == 0)
+            Console.WriteLine("machinekeys_clean 0");
+        else
+        {
+            Console.WriteLine("machinekeys_leftover " + leftover.Count);
+            foreach (string path in leftover)
+            {
+                long n = 0;
+                try { n = new FileInfo(path).Length; } catch (IOException) { }
+                Console.WriteLine("machinekeys_file " + n + " " + path);
+            }
+        }
+    }
+
+    static HashSet<string> MachineKeyFiles()
+    {
+        HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!OperatingSystem.IsWindows()) return names;
+        string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        AddFiles(names, Path.Combine(common, "Microsoft", "Crypto", "RSA", "MachineKeys"));
+        AddFiles(names, Path.Combine(common, "Microsoft", "Crypto", "Keys"));
+        return names;
+    }
+
+    static void AddFiles(HashSet<string> names, string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (string path in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+            names.Add(path);
     }
 
     static bool CanExport(X509Certificate2 c)
@@ -88,19 +124,6 @@ static class Program
             Console.WriteLine("export_fail " + ex.GetType().FullName + " " + OneLine(ex));
             return false;
         }
-    }
-
-    static void DeleteKey(X509Certificate2 cert)
-    {
-        try
-        {
-            using (RSA rsa = cert.GetRSAPrivateKey())
-            {
-                RSACng cng = rsa as RSACng;
-                if (cng != null && cng.Key != null) cng.Key.Delete();
-            }
-        }
-        catch (CryptographicException) { }
     }
 
     static void ServeOnce(X509Certificate2 cert, string tag)

@@ -124,6 +124,9 @@ public class TlsServerTests : IDisposable
         AddKeyFiles(names, Path.Combine(roaming, "Microsoft", "Crypto", "RSA"));
         AddKeyFiles(names, Path.Combine(roaming, "Microsoft", "Crypto", "Keys"));
         AddKeyFiles(names, Path.Combine(local, "Microsoft", "Crypto", "Keys"));
+        string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        AddKeyFiles(names, Path.Combine(common, "Microsoft", "Crypto", "RSA", "MachineKeys"));
+        AddKeyFiles(names, Path.Combine(common, "Microsoft", "Crypto", "Keys"));
         return names;
     }
 
