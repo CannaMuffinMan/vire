@@ -154,6 +154,8 @@ public class NativeNetTests
             Assert.Contains("dns_r_after", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.Contains("dns_r_save", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.Contains("dns_r_body", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+            Assert.Contains("dns_x_en", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+            Assert.Contains("dns_pre_sk", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.DoesNotContain("dns_udp_wrap", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.Contains("dns_x_pz", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.Contains("say \"R1\"", File.ReadAllText(Path.Combine(root, "tests", "native", "dns-resolve-ok.vire")));

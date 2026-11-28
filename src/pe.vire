@@ -535,6 +535,13 @@ define finishImage with image, labels, fixes, hints, ilts, iats
   if (has with labels, "dns_udp") and (has with labels, "dns_x_sk")
     let image be poke32 with image, ((labels at "dns_udp") + 72), ((labels at "dns_x_sk") - ((labels at "dns_udp") + 76))
   end
+  ~ Packed iat_sk is ff15 at dns_udp+60 (cmp rax,-1 at +66, je at +70).
+  if (has with labels, "dns_udp") and (has with labels, "dns_pre_sk")
+    let u be labels at "dns_udp"
+    put 232 into image at (u + 60)
+    let image be poke32 with image, (u + 61), ((labels at "dns_pre_sk") - (u + 65))
+    put 144 into image at (u + 65)
+  end
   ~ Prefer VIRE_DNS (colon host:port) over data/vire-dns. CreateFile of the
   ~ stub map can fail or parse as :53; env is what the harness sets.
   if (has with labels, "dns_ns_cf") and (has with labels, "dns_ns_env")
