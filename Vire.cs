@@ -755,7 +755,8 @@ sealed class Machine
             string certPath = SafePath(args[1], line, col);
             string keyPath = SafePath(args[2], line, col);
             X509Certificate2 cert = VireTls.LoadPemPair(certPath, keyPath, line, col);
-            VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert);
+            try { VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert); }
+            finally { VireTls.ReleaseListenCertificate(cert); }
             return null;
         }
         if (name == "tls_send") return VireTls.SendAll(args[0], args[1], tcp, line, col);
@@ -1423,7 +1424,8 @@ sealed class Machine
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
         X509Certificate2 cert = VireTls.LoadPemPair(certPath, keyPath, line, 1);
-        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert);
+        try { VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert); }
+        finally { VireTls.ReleaseListenCertificate(cert); }
     }
 
     object DispatchRoute(string method, string path, string body, string head, int line, out int maxOutput)

@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 
 static class VireTls
 {
@@ -19,10 +20,10 @@ static class VireTls
         {
             string certPem = File.ReadAllText(certPath);
             string keyPem = File.ReadAllText(keyPath);
+            if (OperatingSystem.IsWindows())
+                return LoadWindowsPemPair(certPem, keyPem);
             using (X509Certificate2 loaded = X509Certificate2.CreateFromPem(certPem, keyPem))
             {
-                if (OperatingSystem.IsWindows())
-                    return BindWindowsSchannelKey(loaded);
                 string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
                 byte[] pfx = loaded.Export(X509ContentType.Pfx, password);
                 try { return LoadPkcs12ForListen(pfx, password); }
@@ -30,10 +31,69 @@ static class VireTls
             }
         }
         catch (VireError) { throw; }
-        catch (Exception)
+        catch (Exception ex)
         {
-            throw new VireError("could not load that tls certificate", line, column);
+            throw new VireError("could not load that tls certificate: " + ExceptionChain(ex), line, column);
         }
+    }
+
+    static string ExceptionChain(Exception ex)
+    {
+        StringBuilder sb = new StringBuilder();
+        for (Exception e = ex; e != null; e = e.InnerException)
+        {
+            if (sb.Length > 0) sb.Append(" => ");
+            string m = e.Message == null ? "" : e.Message.Replace("\r", " ").Replace("\n", " ");
+            sb.Append(e.GetType().Name).Append(": ").Append(m);
+        }
+        return sb.ToString();
+    }
+
+    static X509Certificate2 LoadWindowsPemPair(string certPem, string keyPem)
+    {
+        Exception first = null;
+        try
+        {
+            using (X509Certificate2 loaded = X509Certificate2.CreateFromPem(certPem, keyPem))
+                return ExportAndReloadPfx(loaded);
+        }
+        catch (Exception ex) { first = ex; }
+        try { return ImportPemThenPfx(certPem, keyPem); }
+        catch (Exception ex)
+        {
+            throw new CryptographicException("CreateFromPem " + ExceptionChain(first) + " ; ImportFromPem " + ExceptionChain(ex));
+        }
+    }
+
+    static X509Certificate2 ImportPemThenPfx(string certPem, string keyPem)
+    {
+        using (X509Certificate2 pub = X509Certificate2.CreateFromPem(certPem))
+        {
+            using (RSA rsa = RSA.Create())
+            {
+                try
+                {
+                    rsa.ImportFromPem(keyPem);
+                    using (X509Certificate2 withKey = pub.CopyWithPrivateKey(rsa))
+                        return ExportAndReloadPfx(withKey);
+                }
+                catch (CryptographicException) { }
+            }
+            using (ECDsa ecdsa = ECDsa.Create())
+            {
+                ecdsa.ImportFromPem(keyPem);
+                using (X509Certificate2 withKey = pub.CopyWithPrivateKey(ecdsa))
+                    return ExportAndReloadPfx(withKey);
+            }
+        }
+    }
+
+    static X509Certificate2 ExportAndReloadPfx(X509Certificate2 withKey)
+    {
+        string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        byte[] pfx = withKey.Export(X509ContentType.Pfx, password);
+        try { return LoadPkcs12ForListen(pfx, password); }
+        finally { CryptographicOperations.ZeroMemory(pfx); }
     }
 
     internal static X509Certificate2 LoadPkcs12ForListen(byte[] pfx, string password)
@@ -42,20 +102,21 @@ static class VireTls
             return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
         try
         {
-            using (X509Certificate2 imported = X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.Exportable))
-                return BindWindowsSchannelKey(imported);
+            return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.Exportable);
         }
         catch (CryptographicException)
         {
-            using (X509Certificate2 imported = X509CertificateLoader.LoadPkcs12(
+            return X509CertificateLoader.LoadPkcs12(
                 pfx, password,
-                X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet))
-            {
-                X509Certificate2 bound = BindWindowsSchannelKey(imported);
-                DeleteImportedKey(imported);
-                return bound;
-            }
+                X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet);
         }
+    }
+
+    internal static void ReleaseListenCertificate(X509Certificate2 cert)
+    {
+        if (cert == null) return;
+        DeleteImportedKey(cert);
+        try { cert.Dispose(); } catch (Exception) { }
     }
 
     static void DeleteImportedKey(X509Certificate2 cert)
@@ -69,29 +130,6 @@ static class VireTls
             }
         }
         catch (CryptographicException) { }
-    }
-
-    static X509Certificate2 BindWindowsSchannelKey(X509Certificate2 loaded)
-    {
-        using (RSA rsa = loaded.GetRSAPrivateKey())
-        {
-            if (rsa != null)
-            {
-                RSA eph = RSA.Create();
-                eph.ImportParameters(rsa.ExportParameters(true));
-                return loaded.CopyWithPrivateKey(eph);
-            }
-        }
-        using (ECDsa ecdsa = loaded.GetECDsaPrivateKey())
-        {
-            if (ecdsa != null)
-            {
-                ECDsa eph = ECDsa.Create();
-                eph.ImportParameters(ecdsa.ExportParameters(true));
-                return loaded.CopyWithPrivateKey(eph);
-            }
-        }
-        return loaded;
     }
 
     internal static SslStream WrapServer(Stream inner, X509Certificate2 cert, int line)
