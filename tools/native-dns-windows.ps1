@@ -94,8 +94,8 @@ if ("$check" -notmatch "^stub_selfcheck ok") { throw "stub_selfcheck failed" }
     }
     $port28 = [byte[]](0x44, 0x89, 0x4d, 0xe0, 0x8b, 0x45, 0x28, 0x89, 0x45, 0xd8)
     $port30 = [byte[]](0x44, 0x89, 0x4d, 0xe0, 0x8b, 0x45, 0x30, 0x89, 0x45, 0xd8)
-    if ((IndexOfBytes $peBytes $port28) -lt 0) { throw "PE dns_udp 5th arg not [rbp+0x28]" }
-    if ((IndexOfBytes $peBytes $port30) -ge 0) { throw "PE dns_udp still reads [rbp+0x30] as port" }
+    if ((IndexOfBytes $peBytes $port30) -lt 0) { throw "PE dns_udp 5th arg not [rbp+0x30]" }
+    if ((IndexOfBytes $peBytes $port28) -ge 0) { throw "PE dns_udp still reads [rbp+0x28] (r9 home) as port" }
     $noGt = [byte[]](0x89, 0x45, 0xf0, 0x89, 0x55, 0xe8, 0x31, 0xc0, 0x90, 0x90, 0x90, 0x90)
     if ((IndexOfBytes $peBytes $noGt) -lt 0) { throw "PE resolve still calls GetTickCount with leftover rcx" }
     $bindLoop = [byte[]](0xc6, 0x45, 0xb4, 0x7f, 0xc6, 0x45, 0xb5, 0, 0xc6, 0x45, 0xb6, 0, 0xc6, 0x45, 0xb7, 1)
@@ -107,14 +107,14 @@ if ("$check" -notmatch "^stub_selfcheck ok") { throw "stub_selfcheck failed" }
     $peErr = Join-Path $Data "native-dns-pe.err"
     foreach ($lf in @($peLog, $peErr)) { if (Test-Path $lf) { Remove-Item $lf -Force } }
     $peProc = Start-Process -FilePath (Join-Path $Data "dns-resolve.exe") -WorkingDirectory $Root -PassThru -NoNewWindow -RedirectStandardOutput $peLog -RedirectStandardError $peErr
-    $null = $peProc.WaitForExit(15000)
-    if (-not $peProc.HasExited) { Stop-VireProcess $peProc; throw "PE hung 15s" }
+    if (-not (Wait-VireDetachedExit $peProc 15000)) { Stop-VireProcess $peProc; throw "PE hung 15s" }
     $pe = ""
     if (Test-Path $peLog) { $pe = Get-Content -Raw $peLog }
     $peE = ""
     if (Test-Path $peErr) { $peE = Get-Content -Raw $peErr }
-    Write-Output "pe_exit $($peProc.ExitCode)"
+    Write-Output "pe_exit $(Get-VireExitCode $peProc)"
     Write-Output "pe_out $pe"
+    Write-Output ("stub_recv " + ((Read-SharedText $stubOut) -split "`n" | Where-Object { $_ -match "dns_stub_recv" } | Select-Object -Last 1))
     if ($peE) { Write-Output "pe_err $peE" }
     $hostOut = & dotnet exec $VireDll "data/dns-resolve.vire"
     $hostCode = $LASTEXITCODE
@@ -130,11 +130,10 @@ if ("$check" -notmatch "^stub_selfcheck ok") { throw "stub_selfcheck failed" }
     $deadErr = Join-Path $Data "native-dns-pe-dead.err"
     foreach ($lf in @($deadLog, $deadErr)) { if (Test-Path $lf) { Remove-Item $lf -Force } }
     $deadProc = Start-Process -FilePath (Join-Path $Data "dns-resolve.exe") -WorkingDirectory $Root -PassThru -NoNewWindow -RedirectStandardOutput $deadLog -RedirectStandardError $deadErr
-    $null = $deadProc.WaitForExit(15000)
-    if (-not $deadProc.HasExited) { Stop-VireProcess $deadProc; throw "PE dead-port hung 15s" }
+    if (-not (Wait-VireDetachedExit $deadProc 15000)) { Stop-VireProcess $deadProc; throw "PE dead-port hung 15s" }
     $deadOut = ""
     if (Test-Path $deadLog) { $deadOut = Get-Content -Raw $deadLog }
-    Write-Output "pe_dead_exit $($deadProc.ExitCode)"
+    Write-Output "pe_dead_exit $(Get-VireExitCode $deadProc)"
     Write-Output "pe_dead_out $deadOut"
     if ("$deadOut" -notmatch "could not resolve") { throw "PE dead port missing could not resolve" }
     Write-Output "PASS_AFTER native DNS loopback fixture"

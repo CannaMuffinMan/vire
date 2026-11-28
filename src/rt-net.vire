@@ -180,7 +180,7 @@ define emitDnsFailPrint with image, fixes, labels
   emitRel with image, fixes, "nlchar"
   emitList with image, [65, 184, 1, 0, 0, 0, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
   emitRel with image, fixes, "iat_wf"
-  emitList with image, [185, 1, 0, 0, 0, 255, 21]
+  emitList with image, [185, 53, 0, 0, 0, 255, 21]
   emitRel with image, fixes, "iat_ep"
   emitList with image, [201, 195]
   return image

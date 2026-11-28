@@ -291,8 +291,9 @@ define emitDnsUdp with image, fixes, labels
   ~ ai_socktype 8, ai_protocol 12, ai_addrlen 16, ai_canonname 24, ai_addr 32, ai_next 40.
   pin with labels, "dns_udp", image
   emitPro with image
-  ~ 5th Win64 arg is [rbp+0x28] (ret+0x20), not [rbp+0x30].
-  emitList with image, [72, 129, 236, 0, 1, 0, 0, 72, 137, 77, 248, 137, 85, 240, 76, 137, 69, 232, 68, 137, 77, 224, 139, 69, 40, 137, 69, 216]
+  ~ 5th Win64 arg with a frame pointer is [rbp+0x30] (caller [rsp+0x20]
+  ~ after call+push rbp). [rbp+0x28] is r9 home, not the port.
+  emitList with image, [72, 129, 236, 0, 1, 0, 0, 72, 137, 77, 248, 137, 85, 240, 76, 137, 69, 232, 68, 137, 77, 224, 139, 69, 48, 137, 69, 216]
   emitCallTo with image, fixes, "rt_net_init"
   emitList with image, [185, 2, 0, 0, 0, 186, 2, 0, 0, 0, 65, 184, 17, 0, 0, 0]
   emitIat with image, fixes, "iat_sk"

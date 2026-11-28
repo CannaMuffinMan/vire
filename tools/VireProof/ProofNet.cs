@@ -33,6 +33,7 @@ static class ProofNet
             {
                 Console.WriteLine("dns_stub 127.0.0.1:" + port);
                 Console.Out.Flush();
+                int recvd = 0;
                 while (true)
                 {
                     IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0);
@@ -44,6 +45,9 @@ static class ProofNet
                         break;
                     }
                     if (req == null || req.Length < 12) continue;
+                    recvd = recvd + 1;
+                    Console.WriteLine("dns_stub_recv " + recvd);
+                    Console.Out.Flush();
                     byte[] ans = new byte[req.Length + 16];
                     Buffer.BlockCopy(req, 0, ans, 0, req.Length);
                     ans[2] = 0x81;

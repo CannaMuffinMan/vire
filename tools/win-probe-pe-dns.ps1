@@ -37,7 +37,7 @@ function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
 
 function Run-PeGuest([string]$Stem) {
     try {
-        if ($dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode) before $Stem" }
+        if ($null -ne $dnsProc -and $dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode) before $Stem" }
         Write-Output "dns_stub_alive pid=$($dnsProc.Id) VIRE_DNS=$env:VIRE_DNS"
         $src = Join-Path $Root "tests/native/$Stem.vire"
         Copy-Item $src (Join-Path $Data "$Stem.vire") -Force
@@ -50,8 +50,7 @@ function Run-PeGuest([string]$Stem) {
             if (Test-Path $lf) { Remove-Item $lf -Force }
         }
         $p = Start-Process -FilePath $exe -WorkingDirectory $Root -PassThru -NoNewWindow -RedirectStandardOutput $outLog -RedirectStandardError $errLog
-        $null = $p.WaitForExit(15000)
-        if (-not $p.HasExited) {
+        if (-not (Wait-VireDetachedExit $p 15000)) {
             Stop-VireProcess $p
             throw "$Stem hung 15s"
         }
@@ -59,7 +58,9 @@ function Run-PeGuest([string]$Stem) {
         if (Test-Path $outLog) { $out = Get-Content -Raw $outLog }
         $err = ""
         if (Test-Path $errLog) { $err = Get-Content -Raw $errLog }
-        Write-Output "=== case $Stem exit $($p.ExitCode) child_VIRE_DNS=$env:VIRE_DNS ==="
+        $recvLine = ""
+        if (Test-Path $stubOut) { $recvLine = ((Read-SharedText $stubOut) -split "`n" | Where-Object { $_ -match "dns_stub_recv" } | Select-Object -Last 1) }
+        Write-Output "=== case $Stem exit $(Get-VireExitCode $p) child_VIRE_DNS=$env:VIRE_DNS $recvLine ==="
         Write-Output "pe_out $out"
         if ($err) { Write-Output "pe_err $err" }
         if ($out -match "127\.0\.0\.1") { Write-Output "HAS_127" } else { Write-Output "MISSING_127" }

@@ -147,6 +147,25 @@ function Get-ChildExitCode {
     return [int]$Proc.ExitCode
 }
 
+function Wait-VireDetachedExit {
+    param(
+        [Parameter(Mandatory = $true)][System.Diagnostics.Process]$Proc,
+        [int]$TimeoutMs = 15000
+    )
+    # PS 5.1 Start-Process -PassThru: ExitCode stays empty until Handle is touched.
+    $null = $Proc.Handle
+    $ok = $Proc.WaitForExit($TimeoutMs)
+    if ($ok) { $null = $Proc.WaitForExit() }
+    return $ok
+}
+
+function Get-VireExitCode {
+    param([Parameter(Mandatory = $true)][System.Diagnostics.Process]$Proc)
+    $null = $Proc.Handle
+    if (-not $Proc.HasExited) { return $null }
+    return [int]$Proc.ExitCode
+}
+
 function Stop-VireProcess {
     param([System.Diagnostics.Process]$Proc)
     if ($null -eq $Proc) { return }
