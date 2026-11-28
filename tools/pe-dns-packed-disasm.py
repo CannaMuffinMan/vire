@@ -46,42 +46,39 @@ def main() -> int:
         off = rva - text_va
         return text[off : off + n]
 
-    # Scan for trampoline: emitPro then test rsp,8 then jnz then push rbx/rsi/rdi/rax
-    pro = bytes([0x55, 0x48, 0x89, 0xE5, 0x48, 0x81, 0xEC, 0x80, 0, 0, 0])
+    # Pushes then emitPro then test rsp,8 / jnz 51 then jmp packed+11.
+    save = bytes([0x53, 0x56, 0x57, 0x50, 0x55, 0x48, 0x89, 0xE5, 0x48, 0x81, 0xEC, 0x80, 0, 0, 0])
     test8 = bytes([0x48, 0xF7, 0xC4, 8, 0, 0, 0])
     hits = []
     i = 0
     while True:
-        j = text.find(pro + test8, i)
+        j = text.find(save + test8, i)
         if j < 0:
             break
         hits.append(j)
         i = j + 1
-    print("trampoline_pro_test_hits", [hex(text_va + h) for h in hits])
+    print("trampoline_save_hits", [hex(text_va + h) for h in hits])
     if not hits:
-        print("missing dns_r_save emitPro+test rsp,8")
+        print("missing dns_r_save pushes+emitPro+test rsp,8")
         return 1
     t = hits[-1]
-    tramp = text[t : t + 40]
+    tramp = text[t : t + 36]
     print("dns_r_save", hex(text_va + t), hexb(tramp))
-    if tramp[18:20] != bytes([0x0F, 0x85]):
+    if tramp[22:24] != bytes([0x0F, 0x85]):
         print("51 must be jnz (after prologue RSP%16==0)")
-        return 1
-    if tramp[24:28] != bytes([0x53, 0x56, 0x57, 0x50]):
-        print("expected push rbx/rsi/rdi/rax after probe")
         return 1
     if tramp[28] != 0xE9:
         print("expected jmp packed+11")
         return 1
 
-    # dns_r_after epilogue pop rax/rdi/rsi/rbx; leave; ret
-    epi = bytes([0x58, 0x5F, 0x5E, 0x5B, 0xC9, 0xC3])
-    bad = bytes([0xC9, 0x58, 0x5F, 0x5E, 0x5B, 0xC3])
+    # leave then pops. Pushes sit above rbp. packed+11 sub 0x400 so RSP is low.
+    epi = bytes([0xC9, 0x58, 0x5F, 0x5E, 0x5B, 0xC3])
+    bad = bytes([0x58, 0x5F, 0x5E, 0x5B, 0xC9, 0xC3])
     if text.find(bad) >= 0:
-        print("leave-before-pops still present (would drop rbx)")
+        print("pops-before-leave still present (RSP is in the 0x400 hole)")
         return 1
     k = text.find(epi)
-    print("dns_r_after_epi", hex(text_va + k) if k >= 0 else "missing", hexb(epi))
+    print("dns_r_rest", hex(text_va + k) if k >= 0 else "missing", hexb(epi))
     if k < 0:
         return 1
 

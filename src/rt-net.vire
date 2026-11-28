@@ -174,14 +174,13 @@ define emitDnsNsEnv with image, fixes, labels
 end
 
 ~ Win64: rbx/rsi/rdi are non-volatile. Do not save r12-r15 (heap/VM stack).
-~ packed+0 jmp here. Match emitPro so packed [rbp+0x30] stays the 5th arg.
-~ Extra even pushes after that frame; packed+11 is still sub rsp,0x400.
+~ Even pushes then emitPro. leave then pops, because packed+11 sub rsp,0x400
+~ leaves RSP at the frame bottom. dns_udp has its own rbp for [rbp+0x30].
 ~ After emitPro, RSP must be 0 mod 16 (test rsp,8 -> 51).
 define emitDnsRSave with image, fixes, labels
   pin with labels, "dns_r_save", image
-  emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 247, 196, 8, 0, 0, 0, 15, 133]
+  emitList with image, [83, 86, 87, 80, 85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 247, 196, 8, 0, 0, 0, 15, 133]
   emitRel with image, fixes, "dns_x_en"
-  emitList with image, [83, 86, 87, 80]
   emitJmpTo with image, fixes, "dns_r_body"
   return image
 end
@@ -196,7 +195,8 @@ define emitDnsRAfter with image, fixes, labels
   emitRel with image, fixes, "dns_x_tg"
   emitList with image, [72, 139, 2, 72, 133, 192, 15, 132]
   emitRel with image, fixes, "dns_x_ln"
-  emitList with image, [88, 95, 94, 91, 201, 195]
+  pin with labels, "dns_r_rest", image
+  emitList with image, [201, 88, 95, 94, 91, 195]
   return image
 end
 
