@@ -53,7 +53,9 @@ Write-Output "FAIL_BEFORE at $BaseSha showing resolve is unavailable"
 
 $ProofDll = Get-VireProofDll
 $map = Join-Path $Data "vire-dns"
-$dnsProc = Start-VireProcess -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root -DrainOutput
+$dnsProc = $null
+try {
+$dnsProc = Start-VireDetached -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root -OutLog (Join-Path $Data "dns-stub.out") -ErrLog (Join-Path $Data "dns-stub.err")
 $until = (Get-Date).AddSeconds(8)
 while ((Get-Date) -lt $until) {
     if ($dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode)" }
@@ -66,7 +68,9 @@ while ((Get-Date) -lt $until) {
 if (-not $port) { throw "dns-stub did not write map" }
 $env:VIRE_DNS = "127.0.0.1:$port"
 Write-Output "dns_stub $env:VIRE_DNS"
-try {
+$check = Test-VireDnsStub -Port $port
+Write-Output $check
+if ("$check" -notmatch "^stub_selfcheck ok") { throw "stub_selfcheck failed" }
     Copy-Item (Join-Path $Root "tests/native/dns-resolve.vire") (Join-Path $Data "dns-resolve.vire") -Force
     $code = Invoke-Vire "compile-native.vire" "data/dns-resolve.vire" "data/dns-resolve.hex"
     if ($code -ne 0) { throw "compile-native dns-resolve failed" }
@@ -104,29 +108,27 @@ try {
     if ((IndexOfBytes $peBytes $bindLoop) -lt 0) { throw "PE dns_udp not binding 127.0.0.1" }
     Write-Output "VIRE_DNS=$env:VIRE_DNS"
     if ($dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode) before host/PE" }
-    $extra = @{ VIRE_DNS = [string]$env:VIRE_DNS; VIRE_HEADLESS = "1" }
-    Write-Output "child_VIRE_DNS $($extra.VIRE_DNS) stub_alive pid=$($dnsProc.Id)"
-    $peP = Start-VireProcess -FilePath (Join-Path $Data "dns-resolve.exe") -WorkingDirectory $Root -ExtraEnv $extra
-    $peCode = Get-ChildExitCode $peP
+    Write-Output "child_VIRE_DNS $env:VIRE_DNS stub_alive pid=$($dnsProc.Id)"
+    $peLog = Join-Path $Data "native-dns-pe.out"
+    $peErr = Join-Path $Data "native-dns-pe.err"
+    foreach ($lf in @($peLog, $peErr)) { if (Test-Path $lf) { Remove-Item $lf -Force } }
+    $peProc = Start-Process -FilePath (Join-Path $Data "dns-resolve.exe") -WorkingDirectory $Root -PassThru -NoNewWindow -RedirectStandardOutput $peLog -RedirectStandardError $peErr
+    $null = $peProc.WaitForExit(15000)
+    if (-not $peProc.HasExited) { Stop-VireProcess $peProc; throw "PE hung 15s" }
     $pe = ""
+    if (Test-Path $peLog) { $pe = Get-Content -Raw $peLog }
     $peE = ""
-    try { $pe = $peP.StandardOutput.ReadToEnd() } catch { }
-    try { $peE = $peP.StandardError.ReadToEnd() } catch { }
-    Write-Output "pe_exit $peCode"
+    if (Test-Path $peErr) { $peE = Get-Content -Raw $peErr }
+    Write-Output "pe_exit $($peProc.ExitCode)"
     Write-Output "pe_out $pe"
     if ($peE) { Write-Output "pe_err $peE" }
-    $hostP = Start-VireProcess -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "data/dns-resolve.vire") -WorkingDirectory $Root -ExtraEnv $extra
-    $hostCode = Get-ChildExitCode $hostP
-    $hostOut = ""
-    $hostErr = ""
-    try { $hostOut = $hostP.StandardOutput.ReadToEnd() } catch { }
-    try { $hostErr = $hostP.StandardError.ReadToEnd() } catch { }
+    $hostOut = & dotnet exec $VireDll "data/dns-resolve.vire"
+    $hostCode = $LASTEXITCODE
     Write-Output "host_exit $hostCode"
     Write-Output "host_out $hostOut"
-    if ($hostErr) { Write-Output "host_err $hostErr" }
     if ("$pe" -notmatch "127.0.0.1") { throw "PE missing 127.0.0.1" }
     if ("$hostOut" -notmatch "127.0.0.1") { throw "host missing 127.0.0.1" }
     Write-Output "PASS_AFTER native DNS loopback fixture"
 } finally {
-    try { if (-not $dnsProc.HasExited) { $dnsProc.Kill() } } catch { }
+    Stop-VireProcess $dnsProc
 }

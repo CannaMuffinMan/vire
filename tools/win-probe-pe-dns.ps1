@@ -1,7 +1,4 @@
-# CouchStation probe: PE DNS AV. PS 5.1. No installs. < 2 min.
-# Uses native-host-info.ps1 (ConvertTo-ProcessArguments, Start-VireProcess).
-# Do not dot-source native-loopback-proof.ps1 alone — it needs host-info first
-# (this rollup branch does not include PR #169's combined helper).
+# CouchStation probe: PE DNS. PS 5.1. No installs. < 2 min.
 # powershell.exe -NoProfile -File tools/win-probe-pe-dns.ps1
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -38,63 +35,67 @@ function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
     [IO.File]::WriteAllBytes($ExePath, $bytes)
 }
 
-function Assert-StubAlive {
-    if ($dnsProc.HasExited) {
-        throw "dns-stub exited $($dnsProc.ExitCode) before guest"
-    }
-    Write-Output "dns_stub_alive pid=$($dnsProc.Id) VIRE_DNS=$env:VIRE_DNS"
-}
-
 function Run-PeGuest([string]$Stem) {
-    $src = Join-Path $Root "tests/native/$Stem.vire"
-    Copy-Item $src (Join-Path $Data "$Stem.vire") -Force
-    Invoke-Compiler @("compile-native.vire", "data/$Stem.vire", "data/$Stem.hex", "pe")
-    $exe = Join-Path $Data "$Stem.exe"
-    Convert-HexToExe (Join-Path $Data "$Stem.hex") $exe
-    Assert-StubAlive
-    $extra = @{ VIRE_DNS = [string]$env:VIRE_DNS; VIRE_HEADLESS = "1" }
-    $p = Start-VireProcess -FilePath $exe -WorkingDirectory $Root -ExtraEnv $extra
-    $code = Get-ChildExitCode $p
-    $out = ""
-    $err = ""
-    try { $out = $p.StandardOutput.ReadToEnd() } catch { }
-    try { $err = $p.StandardError.ReadToEnd() } catch { }
-    Write-Output "=== case $Stem exit $code child_VIRE_DNS=$($extra.VIRE_DNS) ==="
-    Write-Output "pe_out $out"
-    if ($err) { Write-Output "pe_err $err" }
-    if ($out -match "rax=") { Write-Output "HAS_CONTEXT_GPRS" } else { Write-Output "NO_CONTEXT_GPRS" }
-    if ($out -match "stk=") { Write-Output "HAS_STACK_QWORDS" } else { Write-Output "NO_STACK_QWORDS" }
-    if ($out -match "pe\+") { Write-Output "HAS_PE_PLUS_OFF" }
-    if ($out -match "127\.0\.0\.1") { Write-Output "HAS_127" } else { Write-Output "MISSING_127" }
-    if ($out -match "that name is not valid") { Write-Output "HAS_INVALID_NAME" }
-    if ($out -match "could not resolve") { Write-Output "HAS_RESOLVE_ERR" }
-    if ($out -match "crash rip=") { Write-Output "HAS_CRASH" } else { Write-Output "NO_CRASH" }
+    try {
+        if ($dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode) before $Stem" }
+        Write-Output "dns_stub_alive pid=$($dnsProc.Id) VIRE_DNS=$env:VIRE_DNS"
+        $src = Join-Path $Root "tests/native/$Stem.vire"
+        Copy-Item $src (Join-Path $Data "$Stem.vire") -Force
+        Invoke-Compiler @("compile-native.vire", "data/$Stem.vire", "data/$Stem.hex", "pe")
+        $exe = Join-Path $Data "$Stem.exe"
+        Convert-HexToExe (Join-Path $Data "$Stem.hex") $exe
+        $outLog = Join-Path $Data "win-probe-$Stem.out"
+        $errLog = Join-Path $Data "win-probe-$Stem.err"
+        foreach ($lf in @($outLog, $errLog)) {
+            if (Test-Path $lf) { Remove-Item $lf -Force }
+        }
+        $p = Start-Process -FilePath $exe -WorkingDirectory $Root -PassThru -NoNewWindow -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+        $null = $p.WaitForExit(15000)
+        if (-not $p.HasExited) {
+            Stop-VireProcess $p
+            throw "$Stem hung 15s"
+        }
+        $out = ""
+        if (Test-Path $outLog) { $out = Get-Content -Raw $outLog }
+        $err = ""
+        if (Test-Path $errLog) { $err = Get-Content -Raw $errLog }
+        Write-Output "=== case $Stem exit $($p.ExitCode) child_VIRE_DNS=$env:VIRE_DNS ==="
+        Write-Output "pe_out $out"
+        if ($err) { Write-Output "pe_err $err" }
+        if ($out -match "127\.0\.0\.1") { Write-Output "HAS_127" } else { Write-Output "MISSING_127" }
+        if ($out -match "that name is not valid") { Write-Output "HAS_INVALID_NAME" }
+        if ($out -match "could not resolve") { Write-Output "HAS_RESOLVE_ERR" }
+        if ($out -match "crash rip=") { Write-Output "HAS_CRASH" } else { Write-Output "NO_CRASH" }
+    } catch {
+        Write-Output "=== case $Stem ERROR $($_.Exception.Message) ==="
+    }
 }
 
 $ProofDll = Get-VireProofDll
 $map = Join-Path $Data "vire-dns"
-$dnsProc = Start-VireProcess -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root -DrainOutput
-$port = $null
-$until = (Get-Date).AddSeconds(8)
-while ((Get-Date) -lt $until) {
-    if ($dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode)" }
-    if (Test-Path -LiteralPath $map) {
-        $line = (Read-SharedText $map).Trim()
-        if ($line -match "^127\.0\.0\.1 (\d+)$") { $port = [int]$Matches[1]; break }
-    }
-    Start-Sleep -Milliseconds 50
-}
-if (-not $port) { throw "dns-stub did not write map" }
-$env:VIRE_DNS = "127.0.0.1:$port"
-Write-Output "dns_stub $env:VIRE_DNS"
-Write-Output ("vire_dns_file " + (Read-SharedText $map).Trim())
+$dnsProc = $null
 try {
-    Write-Output "confirm: both HAS_127 NO_CRASH; ok-only HAS_127 NO_CRASH; bad-only HAS_INVALID_NAME NO_CRASH. ok-only empty used to be silent exit 1; now must print could not resolve if the stub is missed."
-    Write-Output "refute: HAS_CRASH. Host and PE both use VIRE_DNS=127.0.0.1:port (PE also data/vire-dns). Bind is 127.0.0.1, not Any."
+    $dnsProc = Start-VireDetached -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root -OutLog (Join-Path $Data "dns-stub.out") -ErrLog (Join-Path $Data "dns-stub.err")
+    $port = $null
+    $until = (Get-Date).AddSeconds(8)
+    while ((Get-Date) -lt $until) {
+        if ($dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode)" }
+        if (Test-Path -LiteralPath $map) {
+            $line = (Read-SharedText $map).Trim()
+            if ($line -match "^127\.0\.0\.1 (\d+)$") { $port = [int]$Matches[1]; break }
+        }
+        Start-Sleep -Milliseconds 50
+    }
+    if (-not $port) { throw "dns-stub did not write map" }
+    $env:VIRE_DNS = "127.0.0.1:$port"
+    Write-Output "dns_stub $env:VIRE_DNS"
+    $check = Test-VireDnsStub -Port $port
+    Write-Output $check
+    Write-Output "confirm: stub_selfcheck ok, both/ok-only HAS_127 NO_CRASH"
     Run-PeGuest "dns-resolve"
     Run-PeGuest "dns-resolve-ok"
     Run-PeGuest "dns-resolve-bad"
 } finally {
-    try { if (-not $dnsProc.HasExited) { $dnsProc.Kill() } } catch { }
+    Stop-VireProcess $dnsProc
 }
 Write-Output "probe_pe_dns done"

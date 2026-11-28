@@ -147,6 +147,72 @@ function Get-ChildExitCode {
     return [int]$Proc.ExitCode
 }
 
+function Stop-VireProcess {
+    param([System.Diagnostics.Process]$Proc)
+    if ($null -eq $Proc) { return }
+    $id = 0
+    try { $id = $Proc.Id } catch { }
+    try { if (-not $Proc.HasExited) { $Proc.Kill() } } catch { }
+    if ($id -gt 0) {
+        try { & taskkill.exe /PID $id /T /F 2>$null | Out-Null } catch { }
+    }
+}
+
+function Start-VireDetached {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$ArgumentList,
+        [string]$WorkingDirectory,
+        [Parameter(Mandatory = $true)][string]$OutLog,
+        [Parameter(Mandatory = $true)][string]$ErrLog
+    )
+    # File redirects, not anonymous pipes. A pipe-backed child inherits the
+    # caller's stdout handle; if this script dies, CouchStation WaitForExit
+    # hangs until that orphan is killed. Manual isolation used Start-Process
+    # -RedirectStandardOutput to a file and the stub answered UDP.
+    foreach ($p in @($OutLog, $ErrLog)) {
+        $dir = Split-Path -Parent $p
+        if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
+        New-Item -ItemType File -Path $p | Out-Null
+    }
+    $argLine = ""
+    if ($ArgumentList) { $argLine = ConvertTo-ProcessArguments $ArgumentList }
+    $wd = $(if ($WorkingDirectory) { $WorkingDirectory } else { (Get-Location).Path })
+    if ($argLine) {
+        return Start-Process -FilePath $FilePath -ArgumentList $argLine -WorkingDirectory $wd -PassThru -NoNewWindow -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
+    }
+    return Start-Process -FilePath $FilePath -WorkingDirectory $wd -PassThru -NoNewWindow -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
+}
+
+function Test-VireDnsStub {
+    param(
+        [Parameter(Mandatory = $true)][int]$Port,
+        [int]$TimeoutMs = 2000
+    )
+    $q = [byte[]](0x11, 0x11, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x6f, 0x6b, 0x04, 0x74, 0x65, 0x73, 0x74, 0x00, 0x00, 0x01, 0x00, 0x01)
+    $udp = New-Object System.Net.Sockets.UdpClient
+    try {
+        $udp.Client.Bind((New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Loopback, 0)))
+        $udp.Client.ReceiveTimeout = $TimeoutMs
+        $udp.Connect([System.Net.IPAddress]::Loopback, $Port)
+        [void]$udp.Send($q, $q.Length)
+        $from = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
+        $got = $udp.Receive([ref]$from)
+        if ($got -and $got.Length -ge 16) {
+            $tail = $got[($got.Length - 4)..($got.Length - 1)]
+            if ($tail[0] -eq 127 -and $tail[1] -eq 0 -and $tail[2] -eq 0 -and $tail[3] -eq 1) {
+                return "stub_selfcheck ok bytes=$($got.Length)"
+            }
+        }
+        return ("stub_selfcheck timeout unexpected_len=" + $(if ($got) { $got.Length } else { 0 }))
+    } catch {
+        return "stub_selfcheck timeout"
+    } finally {
+        try { $udp.Close() } catch { }
+    }
+}
+
 function Start-VireProcess {
     param(
         [Parameter(Mandatory = $true)][string]$FilePath,
