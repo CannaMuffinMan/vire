@@ -75,7 +75,7 @@ public class TlsServerTests : IDisposable
         string hostTls = File.ReadAllText(Path.Combine(root, "VireTls.cs"));
         Assert.Contains("EphemeralKeySet", hostTls);
         Assert.Contains("SslStreamCertificateContext", hostTls);
-        Assert.DoesNotContain("PersistKeySet", hostTls);
+        Assert.Contains("DeleteImportedKey", hostTls);
         Assert.DoesNotContain("UserKeySet", hostTls);
         string work = Path.Combine(root, "data", "tls-key-cleanup", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
@@ -256,7 +256,7 @@ public class TlsServerTests : IDisposable
         string hostTls = File.ReadAllText(Path.Combine(root, "VireTls.cs"));
         Assert.Contains("EphemeralKeySet", hostTls);
         Assert.Contains("SslStreamCertificateContext", hostTls);
-        Assert.DoesNotContain("PersistKeySet", hostTls);
+        Assert.Contains("DeleteImportedKey", hostTls);
         Assert.DoesNotContain("UserKeySet", hostTls);
         Assert.DoesNotContain("LoadPkcs12(pfx, (string)null", hostTls);
         string auth = File.ReadAllText(Path.Combine(root, "tools", "post-block-auth-windows.ps1"));
@@ -340,6 +340,7 @@ sealed class TlsListenHost : IDisposable
     CancellationTokenSource cts;
     Thread thread;
     string folder;
+    Exception listenError;
 
     public static TlsListenHost Start(string source, string certPath, string keyPath)
     {
@@ -357,13 +358,19 @@ sealed class TlsListenHost : IDisposable
         host.cts = new CancellationTokenSource();
         string absCert = Path.Combine(host.folder, "data", "tls-health-cert.pem");
         string absKey = Path.Combine(host.folder, "data", "tls-health-key.pem");
-        host.thread = new Thread(() => machine.ListenCoreTls(0, 1, host.cts.Token, absCert, absKey));
+        host.thread = new Thread(() =>
+        {
+            try { machine.ListenCoreTls(0, 1, host.cts.Token, absCert, absKey); }
+            catch (Exception ex) { host.listenError = ex; }
+        });
         host.thread.IsBackground = true;
         host.thread.Start();
         DateTime until = DateTime.UtcNow.AddSeconds(5);
-        while (machine.ListenPort == 0 && DateTime.UtcNow < until)
+        while (machine.ListenPort == 0 && host.listenError == null && DateTime.UtcNow < until)
             Thread.Sleep(10);
         host.Port = machine.ListenPort;
+        if (host.Port == 0)
+            throw new InvalidOperationException(host.listenError == null ? "tls_listen did not bind" : host.listenError.ToString());
         PortGuard.AssertAllowedPort(host.Port);
         Assert.InRange(host.Port, 1024, 65535);
         return host;

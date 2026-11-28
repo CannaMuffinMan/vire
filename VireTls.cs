@@ -21,6 +21,8 @@ static class VireTls
             string keyPem = File.ReadAllText(keyPath);
             using (X509Certificate2 loaded = X509Certificate2.CreateFromPem(certPem, keyPem))
             {
+                if (OperatingSystem.IsWindows())
+                    return BindWindowsSchannelKey(loaded);
                 string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
                 byte[] pfx = loaded.Export(X509ContentType.Pfx, password);
                 try { return LoadPkcs12ForListen(pfx, password); }
@@ -36,12 +38,37 @@ static class VireTls
 
     internal static X509Certificate2 LoadPkcs12ForListen(byte[] pfx, string password)
     {
-        X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(
-            pfx, password, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
-        if (!OperatingSystem.IsWindows()) return loaded;
-        X509Certificate2 bound = BindWindowsSchannelKey(loaded);
-        if (!object.ReferenceEquals(bound, loaded)) loaded.Dispose();
-        return bound;
+        if (!OperatingSystem.IsWindows())
+            return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
+        try
+        {
+            using (X509Certificate2 imported = X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.Exportable))
+                return BindWindowsSchannelKey(imported);
+        }
+        catch (CryptographicException)
+        {
+            using (X509Certificate2 imported = X509CertificateLoader.LoadPkcs12(
+                pfx, password,
+                X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet))
+            {
+                X509Certificate2 bound = BindWindowsSchannelKey(imported);
+                DeleteImportedKey(imported);
+                return bound;
+            }
+        }
+    }
+
+    static void DeleteImportedKey(X509Certificate2 cert)
+    {
+        try
+        {
+            using (RSA rsa = cert.GetRSAPrivateKey())
+            {
+                RSACng cng = rsa as RSACng;
+                if (cng != null && cng.Key != null) cng.Key.Delete();
+            }
+        }
+        catch (CryptographicException) { }
     }
 
     static X509Certificate2 BindWindowsSchannelKey(X509Certificate2 loaded)

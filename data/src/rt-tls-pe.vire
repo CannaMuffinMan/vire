@@ -222,7 +222,7 @@ define emitTlsLoadPfx with image, fixes, labels
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_pw"
   emitList with image, [65, 184]
-  emitU32 with image, 32769
+  emitU32 with image, 65537
   let image be emitIat with image, fixes, "iat_pfx"
   emitList with image, [72, 133, 192, 15, 132]
   emitRel with image, fixes, "tpx_fail"
@@ -289,12 +289,15 @@ define emitTlsFillCred with image, fixes, labels
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_sch8"
   pin with labels, "tfc_set", image
-  emitList with image, [139, 5]
-  emitRel with image, fixes, "tls_proto"
-  emitList with image, [137, 5]
-  emitRel with image, fixes, "tls_sch56"
+  ~ SCHANNEL_CRED dwFlags is at +44; grbitEnabledProtocols (legacy) at +72.
+  ~ Writing flags at +72 put SCH_USE_STRONG_CRYPTO into protocols and left
+  ~ dwFlags 0, so PE clients used the system root store (handshake failed).
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_cflags"
+  emitList with image, [137, 5]
+  emitRel with image, fixes, "tls_sch44"
+  emitList with image, [139, 5]
+  emitRel with image, fixes, "tls_proto"
   emitList with image, [137, 5]
   emitRel with image, fixes, "tls_sch72"
   emitList with image, [72, 139, 5]

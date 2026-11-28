@@ -151,6 +151,8 @@ Run-Proof "dotnet-build" {
 
 Run-Proof "windows-host-csproj" { Run-Script "tools/windows-host-csproj-windows.ps1" }
 
+Run-Proof "win-probe-tls" { Run-Script "tools/win-probe-tls.ps1" }
+
 Run-Proof "dotnet-test" {
     Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
     dotnet test (Join-Path $Root "tests/Vire.Tests/Vire.Tests.csproj") -c Release --nologo
