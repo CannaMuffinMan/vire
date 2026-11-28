@@ -102,7 +102,8 @@ define emitNetRuntime with image, fixes, labels, has_route, need_net, route_npar
       let image be emitHex with image, (read with "data/src/rt-net-r4-blob.txt")
       applyPackedPins with labels, base, (read with "data/src/rt-net-r4-pins.txt"), names
       applyPackedFixes with fixes, base, (read with "data/src/rt-net-r4-fixes.txt"), names
-      return emitDnsNsEnv with image, fixes, labels
+      let image be emitDnsNsEnv with image, fixes, labels
+      return emitDnsFailPrint with image, fixes, labels
     end
     let names be netNames
     let image be emitHex with image, (read with "data/src/rt-net-blob.txt")
@@ -160,6 +161,32 @@ define emitDnsNsEnv with image, fixes, labels
   emitList with image, [184, 127, 0, 0, 1, 137, 202, 91, 201, 195]
   pin with labels, "dns_ns_env_def", image
   emitList with image, [184, 127, 0, 0, 1, 186, 53, 0, 0, 0, 91, 201, 195]
+  return image
+end
+
+~ After WSA, stdout_cell / trap_sp can be smash so packed emitFail is silent.
+~ GetStdHandle again and write msg_resolve. finishImage jmps dns_r_fail here.
+define emitDnsFailPrint with image, fixes, labels
+  pin with labels, "dns_fail_print", image
+  emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 185]
+  emitU32 with image, 4294967285
+  emitList with image, [255, 21]
+  emitRel with image, fixes, "iat_gs"
+  emitList with image, [72, 137, 195, 72, 141, 21]
+  emitRel with image, fixes, "msg_resolve"
+  emitList with image, [76, 139, 2, 72, 141, 82, 8, 72, 137, 217, 76, 141, 13]
+  emitRel with image, fixes, "written"
+  emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
+  emitRel with image, fixes, "iat_wf"
+  emitList with image, [72, 137, 217, 72, 141, 21]
+  emitRel with image, fixes, "nlchar"
+  emitList with image, [65, 184, 1, 0, 0, 0, 76, 141, 13]
+  emitRel with image, fixes, "written"
+  emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
+  emitRel with image, fixes, "iat_wf"
+  emitList with image, [185, 1, 0, 0, 0, 255, 21]
+  emitRel with image, fixes, "iat_ep"
+  emitList with image, [201, 195]
   return image
 end
 

@@ -53,7 +53,7 @@ Write-Output "FAIL_BEFORE at $BaseSha showing resolve is unavailable"
 
 $ProofDll = Get-VireProofDll
 $map = Join-Path $Data "vire-dns"
-$dnsProc = Start-VireProcess -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root
+$dnsProc = Start-VireProcess -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root -DrainOutput
 $until = (Get-Date).AddSeconds(8)
 while ((Get-Date) -lt $until) {
     if ($dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode)" }
@@ -103,17 +103,19 @@ try {
     $bindLoop = [byte[]](0xc6, 0x45, 0xb4, 0x7f, 0xc6, 0x45, 0xb5, 0, 0xc6, 0x45, 0xb6, 0, 0xc6, 0x45, 0xb7, 1)
     if ((IndexOfBytes $peBytes $bindLoop) -lt 0) { throw "PE dns_udp not binding 127.0.0.1" }
     Write-Output "VIRE_DNS=$env:VIRE_DNS"
-    $peLog = Join-Path $Data "native-dns-pe.out"
-    $peErr = Join-Path $Data "native-dns-pe.err"
-    $peProc = Start-Process -FilePath (Join-Path $Data "dns-resolve.exe") -WorkingDirectory $Root -Wait -PassThru -NoNewWindow -RedirectStandardOutput $peLog -RedirectStandardError $peErr
+    if ($dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode) before host/PE" }
+    $extra = @{ VIRE_DNS = [string]$env:VIRE_DNS; VIRE_HEADLESS = "1" }
+    Write-Output "child_VIRE_DNS $($extra.VIRE_DNS) stub_alive pid=$($dnsProc.Id)"
+    $peP = Start-VireProcess -FilePath (Join-Path $Data "dns-resolve.exe") -WorkingDirectory $Root -ExtraEnv $extra
+    $peCode = Get-ChildExitCode $peP
     $pe = ""
-    if (Test-Path $peLog) { $pe = Get-Content -Raw $peLog }
     $peE = ""
-    if (Test-Path $peErr) { $peE = Get-Content -Raw $peErr }
-    Write-Output "pe_exit $($peProc.ExitCode)"
+    try { $pe = $peP.StandardOutput.ReadToEnd() } catch { }
+    try { $peE = $peP.StandardError.ReadToEnd() } catch { }
+    Write-Output "pe_exit $peCode"
     Write-Output "pe_out $pe"
     if ($peE) { Write-Output "pe_err $peE" }
-    $hostP = Start-VireProcess -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "data/dns-resolve.vire") -WorkingDirectory $Root
+    $hostP = Start-VireProcess -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "data/dns-resolve.vire") -WorkingDirectory $Root -ExtraEnv $extra
     $hostCode = Get-ChildExitCode $hostP
     $hostOut = ""
     $hostErr = ""

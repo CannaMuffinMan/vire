@@ -38,30 +38,42 @@ function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
     [IO.File]::WriteAllBytes($ExePath, $bytes)
 }
 
+function Assert-StubAlive {
+    if ($dnsProc.HasExited) {
+        throw "dns-stub exited $($dnsProc.ExitCode) before guest"
+    }
+    Write-Output "dns_stub_alive pid=$($dnsProc.Id) VIRE_DNS=$env:VIRE_DNS"
+}
+
 function Run-PeGuest([string]$Stem) {
     $src = Join-Path $Root "tests/native/$Stem.vire"
     Copy-Item $src (Join-Path $Data "$Stem.vire") -Force
     Invoke-Compiler @("compile-native.vire", "data/$Stem.vire", "data/$Stem.hex", "pe")
     $exe = Join-Path $Data "$Stem.exe"
     Convert-HexToExe (Join-Path $Data "$Stem.hex") $exe
-    $outLog = Join-Path $Data "win-probe-$Stem.out"
-    $errLog = Join-Path $Data "win-probe-$Stem.err"
-    $p = Start-Process -FilePath $exe -WorkingDirectory $Root -Wait -PassThru -NoNewWindow -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    Assert-StubAlive
+    $extra = @{ VIRE_DNS = [string]$env:VIRE_DNS; VIRE_HEADLESS = "1" }
+    $p = Start-VireProcess -FilePath $exe -WorkingDirectory $Root -ExtraEnv $extra
+    $code = Get-ChildExitCode $p
     $out = ""
-    if (Test-Path $outLog) { $out = (Get-Content -Raw $outLog) }
-    Write-Output "=== case $Stem exit $($p.ExitCode) ==="
+    $err = ""
+    try { $out = $p.StandardOutput.ReadToEnd() } catch { }
+    try { $err = $p.StandardError.ReadToEnd() } catch { }
+    Write-Output "=== case $Stem exit $code child_VIRE_DNS=$($extra.VIRE_DNS) ==="
     Write-Output "pe_out $out"
+    if ($err) { Write-Output "pe_err $err" }
     if ($out -match "rax=") { Write-Output "HAS_CONTEXT_GPRS" } else { Write-Output "NO_CONTEXT_GPRS" }
     if ($out -match "stk=") { Write-Output "HAS_STACK_QWORDS" } else { Write-Output "NO_STACK_QWORDS" }
     if ($out -match "pe\+") { Write-Output "HAS_PE_PLUS_OFF" }
     if ($out -match "127\.0\.0\.1") { Write-Output "HAS_127" } else { Write-Output "MISSING_127" }
     if ($out -match "that name is not valid") { Write-Output "HAS_INVALID_NAME" }
+    if ($out -match "could not resolve") { Write-Output "HAS_RESOLVE_ERR" }
     if ($out -match "crash rip=") { Write-Output "HAS_CRASH" } else { Write-Output "NO_CRASH" }
 }
 
 $ProofDll = Get-VireProofDll
 $map = Join-Path $Data "vire-dns"
-$dnsProc = Start-VireProcess -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root
+$dnsProc = Start-VireProcess -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root -DrainOutput
 $port = $null
 $until = (Get-Date).AddSeconds(8)
 while ((Get-Date) -lt $until) {

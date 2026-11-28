@@ -151,7 +151,9 @@ function Start-VireProcess {
     param(
         [Parameter(Mandatory = $true)][string]$FilePath,
         [string[]]$ArgumentList,
-        [string]$WorkingDirectory
+        [string]$WorkingDirectory,
+        [hashtable]$ExtraEnv,
+        [switch]$DrainOutput
     )
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $FilePath
@@ -161,7 +163,29 @@ function Start-VireProcess {
     $psi.RedirectStandardError = $true
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
-    return [System.Diagnostics.Process]::Start($psi)
+    # PS 5.1 / .NET Framework: touching EnvironmentVariables replaces inherit
+    # with a snapshot that can omit vars set later. Copy the process block,
+    # then force allow-listed VIRE_DNS (test stub) if the parent has it.
+    $block = [Environment]::GetEnvironmentVariables("Process")
+    foreach ($key in @($block.Keys)) {
+        $psi.EnvironmentVariables[$key] = [string]$block[$key]
+    }
+    $dns = [Environment]::GetEnvironmentVariable("VIRE_DNS", "Process")
+    if (-not $dns) { $dns = $env:VIRE_DNS }
+    if ($dns) { $psi.EnvironmentVariables["VIRE_DNS"] = [string]$dns }
+    if ($ExtraEnv) {
+        foreach ($k in $ExtraEnv.Keys) {
+            $psi.EnvironmentVariables[$k] = [string]$ExtraEnv[$k]
+        }
+    }
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    if ($DrainOutput) {
+        $proc.add_OutputDataReceived({ })
+        $proc.add_ErrorDataReceived({ })
+        $proc.BeginOutputReadLine()
+        $proc.BeginErrorReadLine()
+    }
+    return $proc
 }
 
 function Get-ListenPort {

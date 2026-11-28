@@ -535,6 +535,11 @@ define finishImage with image, labels, fixes, hints, ilts, iats
     put 233 into image at src
     let image be poke32 with image, (src + 1), ((labels at "dns_ns_env") - (src + 5))
   end
+  if (has with labels, "dns_r_fail") and (has with labels, "dns_fail_print")
+    let src be labels at "dns_r_fail"
+    put 233 into image at src
+    let image be poke32 with image, (src + 1), ((labels at "dns_fail_print") - (src + 5))
+  end
   let i be 0
   while i < (length with hints)
     let target be 4096 + (labels at (hints at i))
