@@ -121,22 +121,18 @@ define emitNetRuntime with image, fixes, labels, has_route, need_net, route_npar
   return image
 end
 
-~ Same VIRE_DNS host uses (127.0.0.1:port). Packed dns_ns_win is 127.0.0.1:53;
-~ finishImage jmp's that site here so PE tests do not need system DNS.
+~ mov ecx, code; jmp dns_fail_core (print + ExitProcess).
 define emitDnsX with image, fixes, labels, name, code
   pin with labels, name, image
   emitList with image, [185]
   emitU32 with image, code
-  emitList with image, [255, 21]
-  emitRel with image, fixes, "iat_ep"
+  emitList with image, [233]
+  emitRel with image, fixes, "dns_fail_core"
   return image
 end
 
 define emitDnsNsEnv with image, fixes, labels
-  ~ Continuation of dns_ns (emitDnsProRbx already ran). finishImage jmps
-  ~ dns_ns_win here; a second prologue would leak the dns_ns frame and ret
-  ~ to the wrong place (exit 1, no UDP). GetEnvironmentVariableA: rcx=name,
-  ~ rdx=buffer, xor r8d,r8d then mov r8d,64 (nSize zero-extended).
+  ~ Continuation of dns_ns. xor r8d,r8d then mov r8d,64.
   pin with labels, "dns_ns_env", image
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "env_vire_dns"
@@ -177,34 +173,37 @@ define emitDnsNsEnv with image, fixes, labels
   return image
 end
 
-~ Write msg_resolve then ExitProcess with a probe code (55 = connect/send/recv).
-define emitDnsMsgExit with image, fixes, labels, name, code
+define emitDnsAbiWrap with image, fixes, labels, name, target
   pin with labels, name, image
-  emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 141, 21]
-  emitRel with image, fixes, "msg_resolve"
-  emitList with image, [72, 137, 211, 185]
-  emitU32 with image, 4294967285
-  emitList with image, [255, 21]
-  emitRel with image, fixes, "iat_gs"
-  emitList with image, [76, 139, 3, 72, 141, 83, 8, 72, 137, 193, 72, 137, 195, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
-  emitRel with image, fixes, "iat_wf"
-  emitList with image, [72, 137, 217, 72, 141, 21]
-  emitRel with image, fixes, "nlchar"
-  emitList with image, [65, 184, 1, 0, 0, 0, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
-  emitRel with image, fixes, "iat_wf"
-  emitList with image, [185]
-  emitU32 with image, code
-  emitList with image, [255, 21]
-  emitRel with image, fixes, "iat_ep"
+  emitList with image, [86, 87, 72, 131, 236, 40]
+  emitCallTo with image, fixes, target
+  emitList with image, [72, 131, 196, 40, 95, 94, 195]
+  return image
+end
+
+define emitDnsRAfter with image, fixes, labels
+  pin with labels, "dns_r_after", image
+  emitList with image, [133, 192, 15, 132]
+  emitRel with image, fixes, "dns_x_pz"
+  emitList with image, [73, 131, 125, 240, 4, 15, 132]
+  emitRel with image, fixes, "dns_r_len"
+  emitList with image, [73, 131, 125, 240, 2, 15, 133]
+  emitRel with image, fixes, "dns_x_tg"
+  emitCallTo with image, fixes, "rt_push"
+  pin with labels, "dns_r_len", image
+  emitList with image, [73, 131, 125, 240, 4, 15, 133]
+  emitRel with image, fixes, "dns_x_tg"
+  emitList with image, [73, 139, 85, 248, 72, 133, 210, 15, 132]
+  emitRel with image, fixes, "dns_x_tg"
+  emitList with image, [72, 139, 2, 72, 133, 192, 15, 132]
+  emitRel with image, fixes, "dns_x_ln"
   emitList with image, [201, 195]
   return image
 end
 
-~ After WSA, stdout_cell / trap_sp can be smash so packed emitFail is silent.
-~ GetStdHandle again and write msg_resolve. finishImage jmps dns_r_fail here.
 define emitDnsFailPrint with image, fixes, labels
-  pin with labels, "dns_fail_print", image
-  emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 141, 21]
+  pin with labels, "dns_fail_core", image
+  emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 137, 77, 240, 72, 141, 21]
   emitRel with image, fixes, "msg_resolve"
   emitList with image, [72, 137, 211, 185]
   emitU32 with image, 4294967285
@@ -216,9 +215,12 @@ define emitDnsFailPrint with image, fixes, labels
   emitRel with image, fixes, "nlchar"
   emitList with image, [65, 184, 1, 0, 0, 0, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
   emitRel with image, fixes, "iat_wf"
-  emitList with image, [185, 53, 0, 0, 0, 255, 21]
+  emitList with image, [139, 77, 240, 255, 21]
   emitRel with image, fixes, "iat_ep"
   emitList with image, [201, 195]
+  pin with labels, "dns_fail_print", image
+  emitList with image, [185, 53, 0, 0, 0, 233]
+  emitRel with image, fixes, "dns_fail_core"
   let image be emitDnsX with image, fixes, labels, "dns_x_sk", 52
   let image be emitDnsX with image, fixes, labels, "dns_x_ns", 58
   let image be emitDnsX with image, fixes, labels, "dns_x_bd", 50
@@ -228,8 +230,15 @@ define emitDnsFailPrint with image, fixes, labels
   let image be emitDnsX with image, fixes, labels, "dns_x_an", 63
   let image be emitDnsX with image, fixes, labels, "dns_x_rr", 64
   let image be emitDnsX with image, fixes, labels, "dns_x_rd", 65
-  let image be emitDnsMsgExit with image, fixes, labels, "dns_x_cn", 55
-  return image
+  let image be emitDnsX with image, fixes, labels, "dns_x_cn", 55
+  let image be emitDnsX with image, fixes, labels, "dns_x_pz", 70
+  let image be emitDnsX with image, fixes, labels, "dns_x_tg", 71
+  let image be emitDnsX with image, fixes, labels, "dns_x_ln", 72
+  let image be emitDnsX with image, fixes, labels, "dns_x_fa", 73
+  let image be emitDnsAbiWrap with image, fixes, labels, "dns_fmta_wrap", "dns_fmta"
+  let image be emitDnsAbiWrap with image, fixes, labels, "dns_udp_wrap", "dns_udp"
+  let image be emitDnsAbiWrap with image, fixes, labels, "dns_parse_wrap", "dns_parse"
+  return emitDnsRAfter with image, fixes, labels
 end
 
 define parkDns with image, labels

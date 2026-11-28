@@ -585,6 +585,24 @@ define finishImage with image, labels, fixes, hints, ilts, iats
     let image be poke32 with image, (p + 277), ((labels at "dns_x_rr") - (p + 281))
     let image be poke32 with image, (p + 326), ((labels at "dns_x_rd") - (p + 330))
     let image be poke32 with image, (p + 344), ((labels at "dns_x_rd") - (p + 348))
+    ~ packed e8 dns_fmta rel32 at parse+402
+    if has with labels, "dns_fmta_wrap"
+      let image be poke32 with image, (p + 402), ((labels at "dns_fmta_wrap") - (p + 406))
+    end
+  end
+  ~ Packed rt_resolve: e8 dns_udp at +159, e8 dns_parse at +195, peek at +200.
+  if (has with labels, "rt_resolve") and (has with labels, "dns_udp_wrap")
+    let r be labels at "rt_resolve"
+    let image be poke32 with image, (r + 160), ((labels at "dns_udp_wrap") - (r + 164))
+  end
+  if (has with labels, "rt_resolve") and (has with labels, "dns_parse_wrap")
+    let r be labels at "rt_resolve"
+    let image be poke32 with image, (r + 196), ((labels at "dns_parse_wrap") - (r + 200))
+  end
+  if (has with labels, "rt_resolve") and (has with labels, "dns_r_after")
+    let src be ((labels at "rt_resolve") + 200)
+    put 233 into image at src
+    let image be poke32 with image, (src + 1), ((labels at "dns_r_after") - (src + 5))
   end
   let i be 0
   while i < (length with hints)
