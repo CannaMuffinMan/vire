@@ -88,6 +88,12 @@ try {
     if ((IndexOfBytes $peBytes $share7) -lt 0) { throw "FAIL_BEFORE PE DNS missing FILE_SHARE 7 (packed r4)" }
     if ((IndexOfBytes $peBytes $pushRbx) -lt 0) { throw "FAIL_BEFORE PE DNS missing push rbx in dns_hostok" }
     if ((IndexOfBytes $peBytes $align88) -lt 0) { throw "FAIL_BEFORE PE DNS rbx frame still sub rsp,0x80 (Win64 RSP misaligned at CreateFileA)" }
+    $nsPro = [byte[]](0x55, 0x48, 0x89, 0xe5, 0x48, 0x81, 0xec, 0x88, 0, 0, 0, 0x53, 0x48, 0x8b, 0x05)
+    $ns = IndexOfBytes $peBytes $nsPro
+    if ($ns -lt 0) { throw "PE missing dns_ns prologue" }
+    if ($peBytes[$ns + 22] -ne 0x90 -or $peBytes[$ns + 23] -ne 0xe9) {
+        throw ("PE dns_ns still je linux_flag at +22 (syscall reachable) bytes=" + ("{0:x2}{1:x2}" -f $peBytes[$ns+22], $peBytes[$ns+23]))
+    }
     $pe = & (Join-Path $Data "dns-resolve.exe")
     $hostOut = & dotnet exec $VireDll "data/dns-resolve.vire"
     Write-Output "host_out $hostOut"

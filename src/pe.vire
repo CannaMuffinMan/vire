@@ -513,8 +513,23 @@ define parkPool with image, labels, pool
   return image
 end
 
+define skipPackedLinuxSyscallJe with image, pos
+  ~ Packed r4 keeps Linux open/poll syscalls behind je linux_flag==0.
+  ~ Alignment fixes did not stop CouchStation AV addr=-1 in a system DLL
+  ~ (same RIP after #166). If that je is not taken, PE executes syscall.
+  ~ 0f 84 rel32 → 90 e9 rel32 keeps the displacement (both end at pos+6).
+  put 144 into image at pos
+  put 233 into image at (pos + 1)
+  return image
+end
+
 define finishImage with image, labels, fixes, hints, ilts, iats
   patchRel with image, labels, fixes
+  if has with labels, "dns_ns"
+    let image be skipPackedLinuxSyscallJe with image, ((labels at "dns_ns") + 22)
+    let image be skipPackedLinuxSyscallJe with image, ((labels at "dns_ns_etc") + 10)
+    let image be skipPackedLinuxSyscallJe with image, ((labels at "dns_udp") + 288)
+  end
   let i be 0
   while i < (length with hints)
     let target be 4096 + (labels at (hints at i))

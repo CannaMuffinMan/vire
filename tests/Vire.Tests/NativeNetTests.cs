@@ -138,6 +138,13 @@ public class NativeNetTests
             Assert.True(IndexOf(pe, new byte[] { 0x53, 0x48, 0x89, 0x4d, 0xf8 }) >= 0, "PE dns_hostok must push rbx");
             Assert.True(IndexOf(pe, new byte[] { 0x48, 0x81, 0xec, 0x88, 0, 0, 0, 0x53, 0x48, 0x89, 0x4d, 0xf8 }) >= 0, "PE dns rbx frame must sub rsp,0x88");
             Assert.True(IndexOf(pe, new byte[] { 0x48, 0x81, 0xec, 0x80, 0, 0, 0, 0x53, 0x48, 0x89, 0x4d, 0xf8 }) < 0, "PE dns hostok/fmta must not keep sub rsp,0x80");
+            byte[] nsPro = new byte[] { 0x55, 0x48, 0x89, 0xe5, 0x48, 0x81, 0xec, 0x88, 0, 0, 0, 0x53, 0x48, 0x8b, 0x05 };
+            int ns = IndexOf(pe, nsPro);
+            Assert.True(ns >= 0, "PE dns_ns prologue");
+            Assert.Equal(0x90, pe[ns + 22]);
+            Assert.Equal(0xe9, pe[ns + 23]);
+            string r4 = File.ReadAllText(Path.Combine(root, "src", "rt-net-r4-blob.txt")).Trim();
+            Assert.Contains("488b05000000004885c00f84", r4);
         }
         finally
         {
