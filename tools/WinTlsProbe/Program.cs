@@ -55,15 +55,6 @@ static class Program
                     using (X509Certificate2 c = X509CertificateLoader.LoadPkcs12(pfx, pw, X509KeyStorageFlags.Exportable))
                         Console.WriteLine("Exportable_only has_key=" + c.HasPrivateKey + " exportable_try=" + CanExport(c));
                 });
-                Try("Persist_Machine", delegate
-                {
-                    X509Certificate2 c = X509CertificateLoader.LoadPkcs12(pfx, pw, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet);
-                    try
-                    {
-                        Console.WriteLine("Persist_Machine has_key=" + c.HasPrivateKey + " exportable_try=" + CanExport(c));
-                    }
-                    finally { VireTls.ReleaseListenCertificate(c); }
-                });
                 Try("LoadPemPair", delegate
                 {
                     X509Certificate2 c = VireTls.LoadPemPair(certPath, keyPath, 1, 1);

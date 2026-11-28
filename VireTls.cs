@@ -100,16 +100,7 @@ static class VireTls
     {
         if (!OperatingSystem.IsWindows())
             return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
-        try
-        {
-            return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.Exportable);
-        }
-        catch (CryptographicException)
-        {
-            return X509CertificateLoader.LoadPkcs12(
-                pfx, password,
-                X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet);
-        }
+        return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.Exportable);
     }
 
     internal static void ReleaseListenCertificate(X509Certificate2 cert)
