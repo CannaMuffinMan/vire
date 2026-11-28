@@ -30,8 +30,10 @@ public class ToolchainTests
                 try { machine.Call("main", new List<object>(), 1, 1); }
                 catch (VireError err)
                 {
-                    if (err.Message.IndexOf("phone SDK is not installed", StringComparison.Ordinal) >= 0) return;
-                    if (err.Message.IndexOf("C compiler is not installed", StringComparison.Ordinal) >= 0) return;
+                    if (err.Message.IndexOf("phone SDK is not installed", StringComparison.Ordinal) >= 0)
+                    {
+                        Assert.Fail("env ANDROID_NDK_HOME or ANDROID_NDK_ROOT (NDK clang --target=aarch64-linux-android35) required; " + err.Message);
+                    }
                     throw;
                 }
             }

@@ -71,7 +71,10 @@ public class ApkTests
             }
             catch (VireError err)
             {
-                if (err.Message.IndexOf("not installed", StringComparison.Ordinal) >= 0) return;
+                if (err.Message.IndexOf("not installed", StringComparison.Ordinal) >= 0)
+                {
+                    Assert.Fail("env ANDROID_SDK_ROOT or ANDROID_HOME (build-tools aapt/zipalign/apksigner.jar, platforms/android-35/android.jar) and JAVA_HOME required; " + err.Message);
+                }
                 throw;
             }
         }

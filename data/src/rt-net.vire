@@ -123,11 +123,24 @@ end
 
 ~ Same VIRE_DNS host uses (127.0.0.1:port). Packed dns_ns_win is 127.0.0.1:53;
 ~ finishImage jmp's that site here so PE tests do not need system DNS.
+define emitDnsX with image, fixes, labels, name, code
+  pin with labels, name, image
+  emitList with image, [185]
+  emitU32 with image, code
+  emitList with image, [255, 21]
+  emitRel with image, fixes, "iat_ep"
+  return image
+end
+
 define emitDnsNsEnv with image, fixes, labels
+  ~ Continuation of dns_ns (emitDnsProRbx already ran). finishImage jmps
+  ~ dns_ns_win here; a second prologue would leak the dns_ns frame and ret
+  ~ to the wrong place (exit 1, no UDP). GetEnvironmentVariableA: rcx=name,
+  ~ rdx=buffer, xor r8d,r8d then mov r8d,64 (nSize zero-extended).
   pin with labels, "dns_ns_env", image
-  emitList with image, [85, 72, 137, 229, 72, 129, 236, 136, 0, 0, 0, 83, 72, 141, 13]
+  emitList with image, [72, 141, 13]
   emitRel with image, fixes, "env_vire_dns"
-  emitList with image, [72, 141, 85, 128, 65, 184, 64, 0, 0, 0]
+  emitList with image, [72, 141, 85, 128, 69, 49, 192, 65, 184, 64, 0, 0, 0]
   emitIat with image, fixes, "iat_ev"
   emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "dns_ns_env_def"
@@ -183,6 +196,10 @@ define emitDnsFailPrint with image, fixes, labels
   emitList with image, [185, 53, 0, 0, 0, 255, 21]
   emitRel with image, fixes, "iat_ep"
   emitList with image, [201, 195]
+  let image be emitDnsX with image, fixes, labels, "dns_x_sk", 52
+  let image be emitDnsX with image, fixes, labels, "dns_x_cn", 55
+  let image be emitDnsX with image, fixes, labels, "dns_x_ns", 58
+  let image be emitDnsX with image, fixes, labels, "dns_x_bd", 50
   return image
 end
 

@@ -147,7 +147,13 @@ public class NativeNetTests
             Assert.True(IndexOf(pe, new byte[] { 0xc6, 0x45, 0xb4, 0, 0xc6, 0x45, 0xb5, 0, 0xc6, 0x45, 0xb6, 0, 0xc6, 0x45, 0xb7, 0 }) < 0, "PE dns_udp must not bind INADDR_ANY");
             Assert.Contains("VIRE_DNS", ascii);
             Assert.Contains("dns_ns_env", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+            Assert.Contains("Continuation of dns_ns", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+            Assert.Contains("dns_x_sk", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.Contains("dns_fail_print", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+            Assert.Contains("xor r8d,r8d", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+            string peSrc = File.ReadAllText(Path.Combine(root, "src", "pe.vire"));
+            Assert.Contains("dns_ns_cf", peSrc);
+            Assert.DoesNotContain("has with labels, \"dns_u_no\"", peSrc);
             string failExit = File.ReadAllText(Path.Combine(root, "src", "rt.vire"));
             int fe = failExit.IndexOf("pin with labels, \"rt_fail_exit\"", StringComparison.Ordinal);
             Assert.True(fe >= 0);
