@@ -143,6 +143,10 @@ public class NativeNetTests
             Assert.True(ns >= 0, "PE dns_ns prologue");
             Assert.Equal(0x90, pe[ns + 22]);
             Assert.Equal(0xe9, pe[ns + 23]);
+            Assert.True(IndexOf(pe, new byte[] { 0xc6, 0x45, 0xb4, 0x7f, 0xc6, 0x45, 0xb5, 0, 0xc6, 0x45, 0xb6, 0, 0xc6, 0x45, 0xb7, 1 }) >= 0, "PE dns_udp must bind 127.0.0.1");
+            Assert.True(IndexOf(pe, new byte[] { 0xc6, 0x45, 0xb4, 0, 0xc6, 0x45, 0xb5, 0, 0xc6, 0x45, 0xb6, 0, 0xc6, 0x45, 0xb7, 0 }) < 0, "PE dns_udp must not bind INADDR_ANY");
+            Assert.Contains("VIRE_DNS", ascii);
+            Assert.Contains("dns_ns_env", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.True(IndexOf(pe, new byte[] { 0x44, 0x89, 0x4d, 0xe0, 0x8b, 0x45, 0x28, 0x89, 0x45, 0xd8 }) >= 0, "PE dns_udp 5th arg must be [rbp+0x28]");
             Assert.True(IndexOf(pe, new byte[] { 0x44, 0x89, 0x4d, 0xe0, 0x8b, 0x45, 0x30, 0x89, 0x45, 0xd8 }) < 0, "PE dns_udp must not read [rbp+0x30] as port");
             Assert.True(IndexOf(pe, new byte[] { 0x89, 0x45, 0xf0, 0x89, 0x55, 0xe8, 0x31, 0xc0, 0x90, 0x90, 0x90, 0x90 }) >= 0, "PE resolve must not GetTickCount with leftover rcx");

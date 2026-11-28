@@ -100,10 +100,28 @@ try {
     if ((IndexOfBytes $peBytes $port30) -ge 0) { throw "PE dns_udp still reads [rbp+0x30] as port" }
     $noGt = [byte[]](0x89, 0x45, 0xf0, 0x89, 0x55, 0xe8, 0x31, 0xc0, 0x90, 0x90, 0x90, 0x90)
     if ((IndexOfBytes $peBytes $noGt) -lt 0) { throw "PE resolve still calls GetTickCount with leftover rcx" }
-    $pe = & (Join-Path $Data "dns-resolve.exe")
-    $hostOut = & dotnet exec $VireDll "data/dns-resolve.vire"
-    Write-Output "host_out $hostOut"
+    $bindLoop = [byte[]](0xc6, 0x45, 0xb4, 0x7f, 0xc6, 0x45, 0xb5, 0, 0xc6, 0x45, 0xb6, 0, 0xc6, 0x45, 0xb7, 1)
+    if ((IndexOfBytes $peBytes $bindLoop) -lt 0) { throw "PE dns_udp not binding 127.0.0.1" }
+    Write-Output "VIRE_DNS=$env:VIRE_DNS"
+    $peLog = Join-Path $Data "native-dns-pe.out"
+    $peErr = Join-Path $Data "native-dns-pe.err"
+    $peProc = Start-Process -FilePath (Join-Path $Data "dns-resolve.exe") -WorkingDirectory $Root -Wait -PassThru -NoNewWindow -RedirectStandardOutput $peLog -RedirectStandardError $peErr
+    $pe = ""
+    if (Test-Path $peLog) { $pe = Get-Content -Raw $peLog }
+    $peE = ""
+    if (Test-Path $peErr) { $peE = Get-Content -Raw $peErr }
+    Write-Output "pe_exit $($peProc.ExitCode)"
     Write-Output "pe_out $pe"
+    if ($peE) { Write-Output "pe_err $peE" }
+    $hostP = Start-VireProcess -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "data/dns-resolve.vire") -WorkingDirectory $Root
+    $hostCode = Get-ChildExitCode $hostP
+    $hostOut = ""
+    $hostErr = ""
+    try { $hostOut = $hostP.StandardOutput.ReadToEnd() } catch { }
+    try { $hostErr = $hostP.StandardError.ReadToEnd() } catch { }
+    Write-Output "host_exit $hostCode"
+    Write-Output "host_out $hostOut"
+    if ($hostErr) { Write-Output "host_err $hostErr" }
     if ("$pe" -notmatch "127.0.0.1") { throw "PE missing 127.0.0.1" }
     if ("$hostOut" -notmatch "127.0.0.1") { throw "host missing 127.0.0.1" }
     Write-Output "PASS_AFTER native DNS loopback fixture"

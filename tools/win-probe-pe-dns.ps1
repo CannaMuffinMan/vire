@@ -17,8 +17,8 @@ if (-not (Test-Path $dll)) { throw "missing $dll" }
 $Data = Join-Path $Root "data"
 New-Item -ItemType Directory -Force -Path $Data | Out-Null
 
-function Invoke-Compiler([string[]]$Args) {
-    $p = Start-VireProcess -FilePath "dotnet" -ArgumentList (@("exec", $dll, "--compiler") + $Args) -WorkingDirectory $Root
+function Invoke-Compiler([string[]]$CompilerArgs) {
+    $p = Start-VireProcess -FilePath "dotnet" -ArgumentList (@("exec", $dll, "--compiler") + $CompilerArgs) -WorkingDirectory $Root
     $code = Get-ChildExitCode $p
     $o = ""
     $e = ""
@@ -75,9 +75,10 @@ while ((Get-Date) -lt $until) {
 if (-not $port) { throw "dns-stub did not write map" }
 $env:VIRE_DNS = "127.0.0.1:$port"
 Write-Output "dns_stub $env:VIRE_DNS"
+Write-Output ("vire_dns_file " + (Read-SharedText $map).Trim())
 try {
-    Write-Output "confirm: both HAS_127 NO_CRASH; ok-only HAS_127 NO_CRASH; bad-only HAS_INVALID_NAME NO_CRASH"
-    Write-Output "refute: HAS_CRASH. CONTEXT rax=... rbx=... order rax rbx rcx rdx rsi rdi rbp rsp r8-r15; stk= qwords at rsp; pe+ means value in image. If ok-only crashes, fault is resolve(ok.test). If only both crashes, fault is leftover from invalid-name."
+    Write-Output "confirm: both HAS_127 NO_CRASH; ok-only HAS_127 NO_CRASH; bad-only HAS_INVALID_NAME NO_CRASH. ok-only empty used to be silent exit 1; now must print could not resolve if the stub is missed."
+    Write-Output "refute: HAS_CRASH. Host and PE both use VIRE_DNS=127.0.0.1:port (PE also data/vire-dns). Bind is 127.0.0.1, not Any."
     Run-PeGuest "dns-resolve"
     Run-PeGuest "dns-resolve-ok"
     Run-PeGuest "dns-resolve-bad"

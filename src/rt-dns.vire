@@ -298,7 +298,9 @@ define emitDnsUdp with image, fixes, labels
   emitIat with image, fixes, "iat_sk"
   emitList with image, [72, 131, 248, 255, 15, 132]
   emitRel with image, fixes, "dns_u_no"
-  emitList with image, [72, 137, 69, 208, 72, 199, 69, 176, 0, 0, 0, 0, 72, 199, 69, 184, 0, 0, 0, 0, 198, 69, 176, 2, 198, 69, 178, 0, 198, 69, 179, 0, 198, 69, 180, 0, 198, 69, 181, 0, 198, 69, 182, 0, 198, 69, 183, 0, 72, 139, 77, 208, 72, 141, 85, 176, 65, 184, 16, 0, 0, 0]
+  ~ Bind 127.0.0.1 not INADDR_ANY: Win64 UDP connect-to-loopback then drops
+  ~ replies if the local address is a non-loopback interface.
+  emitList with image, [72, 137, 69, 208, 72, 199, 69, 176, 0, 0, 0, 0, 72, 199, 69, 184, 0, 0, 0, 0, 198, 69, 176, 2, 198, 69, 178, 0, 198, 69, 179, 0, 198, 69, 180, 127, 198, 69, 181, 0, 198, 69, 182, 0, 198, 69, 183, 1, 72, 139, 77, 208, 72, 141, 85, 176, 65, 184, 16, 0, 0, 0]
   emitIat with image, fixes, "iat_bd"
   emitList with image, [72, 199, 69, 176, 0, 0, 0, 0, 72, 199, 69, 184, 0, 0, 0, 0, 198, 69, 176, 2, 139, 69, 216, 102, 134, 224, 102, 137, 69, 178, 139, 69, 224, 137, 69, 180, 72, 139, 77, 208, 72, 141, 85, 176, 65, 184, 16, 0, 0, 0]
   emitIat with image, fixes, "iat_cn"
