@@ -185,6 +185,42 @@ function Start-VireDetached {
     return Start-Process -FilePath $FilePath -WorkingDirectory $wd -PassThru -NoNewWindow -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
 }
 
+function Remove-VireDnsArtifacts([string]$Data) {
+    foreach ($n in @("vire-dns", "dns-stub.out", "dns-stub.err")) {
+        $p = Join-Path $Data $n
+        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
+    }
+    Get-ChildItem -LiteralPath $Data -Filter "vire-dns.tmp*" -ErrorAction SilentlyContinue | ForEach-Object {
+        Remove-Item -LiteralPath $_.FullName -Force
+    }
+}
+
+function Wait-VireDnsStub {
+    param(
+        [Parameter(Mandatory = $true)][System.Diagnostics.Process]$Proc,
+        [Parameter(Mandatory = $true)][string]$MapPath,
+        [Parameter(Mandatory = $true)][string]$OutLog,
+        [int]$Seconds = 8
+    )
+    $until = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $until) {
+        if ($Proc.HasExited) { throw "dns-stub exited $($Proc.ExitCode)" }
+        $logged = $null
+        if (Test-Path -LiteralPath $OutLog) {
+            $txt = Read-SharedText $OutLog
+            if ($txt -match "dns_stub 127\.0\.0\.1:(\d+)") { $logged = [int]$Matches[1] }
+        }
+        $mapped = $null
+        if (Test-Path -LiteralPath $MapPath) {
+            $line = (Read-SharedText $MapPath).Trim()
+            if ($line -match "^127\.0\.0\.1 (\d+)$") { $mapped = [int]$Matches[1] }
+        }
+        if ($logged -and $mapped -and ($logged -eq $mapped)) { return $logged }
+        Start-Sleep -Milliseconds 50
+    }
+    throw "dns-stub did not publish a matching map+log port"
+}
+
 function Test-VireDnsStub {
     param(
         [Parameter(Mandatory = $true)][int]$Port,
@@ -207,7 +243,7 @@ function Test-VireDnsStub {
         }
         return ("stub_selfcheck timeout unexpected_len=" + $(if ($got) { $got.Length } else { 0 }))
     } catch {
-        return "stub_selfcheck timeout"
+        return ("stub_selfcheck timeout ERR=" + $_.Exception.Message)
     } finally {
         try { $udp.Close() } catch { }
     }

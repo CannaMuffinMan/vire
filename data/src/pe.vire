@@ -537,7 +537,7 @@ define finishImage with image, labels, fixes, hints, ilts, iats
   end
   if (has with labels, "dns_r_fail") and (has with labels, "dns_fail_print")
     let src be labels at "dns_r_fail"
-    put 233 into image at src
+    let image be poke32 with image, src, 233
     let image be poke32 with image, (src + 1), ((labels at "dns_fail_print") - (src + 5))
   end
   let i be 0

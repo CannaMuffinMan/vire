@@ -148,6 +148,14 @@ public class NativeNetTests
             Assert.Contains("VIRE_DNS", ascii);
             Assert.Contains("dns_ns_env", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.Contains("dns_fail_print", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+            string failExit = File.ReadAllText(Path.Combine(root, "src", "rt.vire"));
+            int fe = failExit.IndexOf("pin with labels, \"rt_fail_exit\"", StringComparison.Ordinal);
+            Assert.True(fe >= 0);
+            Assert.Contains("iat_gs", failExit.Substring(fe, 900));
+            string stub = File.ReadAllText(Path.Combine(root, "tools", "VireProof", "ProofNet.cs"));
+            Assert.Contains("-1744830452", stub);
+            Assert.Contains("File.Move(tmp, mapPath, true)", stub);
+            Assert.Contains("SocketError.ConnectionReset", stub);
             Assert.True(IndexOf(pe, new byte[] { 0x44, 0x89, 0x4d, 0xe0, 0x8b, 0x45, 0x28, 0x89, 0x45, 0xd8 }) >= 0, "PE dns_udp 5th arg must be [rbp+0x28]");
             Assert.True(IndexOf(pe, new byte[] { 0x44, 0x89, 0x4d, 0xe0, 0x8b, 0x45, 0x30, 0x89, 0x45, 0xd8 }) < 0, "PE dns_udp must not read [rbp+0x30] as port");
             Assert.True(IndexOf(pe, new byte[] { 0x89, 0x45, 0xf0, 0x89, 0x55, 0xe8, 0x31, 0xc0, 0x90, 0x90, 0x90, 0x90 }) >= 0, "PE resolve must not GetTickCount with leftover rcx");

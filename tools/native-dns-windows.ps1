@@ -53,19 +53,13 @@ Write-Output "FAIL_BEFORE at $BaseSha showing resolve is unavailable"
 
 $ProofDll = Get-VireProofDll
 $map = Join-Path $Data "vire-dns"
+$stubOut = Join-Path $Data "dns-stub.out"
+$stubErr = Join-Path $Data "dns-stub.err"
+Remove-VireDnsArtifacts $Data
 $dnsProc = $null
 try {
-$dnsProc = Start-VireDetached -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root -OutLog (Join-Path $Data "dns-stub.out") -ErrLog (Join-Path $Data "dns-stub.err")
-$until = (Get-Date).AddSeconds(8)
-while ((Get-Date) -lt $until) {
-    if ($dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode)" }
-    if (Test-Path -LiteralPath $map) {
-        $line = (Read-SharedText $map).Trim()
-        if ($line -match "^127\.0\.0\.1 (\d+)$") { $port = [int]$Matches[1]; break }
-    }
-    Start-Sleep -Milliseconds 50
-}
-if (-not $port) { throw "dns-stub did not write map" }
+$dnsProc = Start-VireDetached -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root -OutLog $stubOut -ErrLog $stubErr
+$port = Wait-VireDnsStub -Proc $dnsProc -MapPath $map -OutLog $stubOut
 $env:VIRE_DNS = "127.0.0.1:$port"
 Write-Output "dns_stub $env:VIRE_DNS"
 $check = Test-VireDnsStub -Port $port
@@ -128,6 +122,21 @@ if ("$check" -notmatch "^stub_selfcheck ok") { throw "stub_selfcheck failed" }
     Write-Output "host_out $hostOut"
     if ("$pe" -notmatch "127.0.0.1") { throw "PE missing 127.0.0.1" }
     if ("$hostOut" -notmatch "127.0.0.1") { throw "host missing 127.0.0.1" }
+    Stop-VireProcess $dnsProc
+    $dnsProc = $null
+    if (Test-Path -LiteralPath $map) { Remove-Item -LiteralPath $map -Force }
+    $env:VIRE_DNS = "127.0.0.1:1"
+    $deadLog = Join-Path $Data "native-dns-pe-dead.out"
+    $deadErr = Join-Path $Data "native-dns-pe-dead.err"
+    foreach ($lf in @($deadLog, $deadErr)) { if (Test-Path $lf) { Remove-Item $lf -Force } }
+    $deadProc = Start-Process -FilePath (Join-Path $Data "dns-resolve.exe") -WorkingDirectory $Root -PassThru -NoNewWindow -RedirectStandardOutput $deadLog -RedirectStandardError $deadErr
+    $null = $deadProc.WaitForExit(15000)
+    if (-not $deadProc.HasExited) { Stop-VireProcess $deadProc; throw "PE dead-port hung 15s" }
+    $deadOut = ""
+    if (Test-Path $deadLog) { $deadOut = Get-Content -Raw $deadLog }
+    Write-Output "pe_dead_exit $($deadProc.ExitCode)"
+    Write-Output "pe_dead_out $deadOut"
+    if ("$deadOut" -notmatch "could not resolve") { throw "PE dead port missing could not resolve" }
     Write-Output "PASS_AFTER native DNS loopback fixture"
 } finally {
     Stop-VireProcess $dnsProc

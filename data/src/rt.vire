@@ -789,23 +789,18 @@ define emitRuntime with image, fixes, labels
   let image be emitU32 with image, 2
   let image be emitList with image, [73, 137, 77, 8, 73, 131, 197, 16, 255, 32]
   pin with labels, "rt_fail_exit", image
-  let image be emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 76, 139, 1, 72, 141, 81, 8, 72, 139, 29]
-  let image be emitRel with image, fixes, "stdout_cell"
-  let image be emitList with image, [72, 137, 217, 76, 141, 13]
-  let image be emitRel with image, fixes, "written"
-  let image be emitList with image, [72, 199, 68, 36, 32]
-  let image be emitU32 with image, 0
+  ~ WSA/UDP can smash stdout_cell. GetStdHandle again; written count on stack.
+  let image be emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 137, 203, 185]
+  let image be emitU32 with image, 4294967285
   let image be emitList with image, [255, 21]
+  let image be emitRel with image, fixes, "iat_gs"
+  let image be emitList with image, [76, 139, 3, 72, 141, 83, 8, 72, 137, 193, 72, 137, 195, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
   let image be emitRel with image, fixes, "iat_wf"
   let image be emitList with image, [72, 137, 217, 72, 141, 21]
   let image be emitRel with image, fixes, "nlchar"
   let image be emitList with image, [65, 184]
   let image be emitU32 with image, 1
-  let image be emitList with image, [76, 141, 13]
-  let image be emitRel with image, fixes, "written"
-  let image be emitList with image, [72, 199, 68, 36, 32]
-  let image be emitU32 with image, 0
-  let image be emitList with image, [255, 21]
+  let image be emitList with image, [76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
   let image be emitRel with image, fixes, "iat_wf"
   let image be emitList with image, [185]
   let image be emitU32 with image, 1

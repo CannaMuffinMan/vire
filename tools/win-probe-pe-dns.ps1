@@ -73,20 +73,13 @@ function Run-PeGuest([string]$Stem) {
 
 $ProofDll = Get-VireProofDll
 $map = Join-Path $Data "vire-dns"
+$stubOut = Join-Path $Data "dns-stub.out"
+$stubErr = Join-Path $Data "dns-stub.err"
+Remove-VireDnsArtifacts $Data
 $dnsProc = $null
 try {
-    $dnsProc = Start-VireDetached -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root -OutLog (Join-Path $Data "dns-stub.out") -ErrLog (Join-Path $Data "dns-stub.err")
-    $port = $null
-    $until = (Get-Date).AddSeconds(8)
-    while ((Get-Date) -lt $until) {
-        if ($dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode)" }
-        if (Test-Path -LiteralPath $map) {
-            $line = (Read-SharedText $map).Trim()
-            if ($line -match "^127\.0\.0\.1 (\d+)$") { $port = [int]$Matches[1]; break }
-        }
-        Start-Sleep -Milliseconds 50
-    }
-    if (-not $port) { throw "dns-stub did not write map" }
+    $dnsProc = Start-VireDetached -FilePath "dotnet" -ArgumentList @("exec", $ProofDll, "dns-stub", $map) -WorkingDirectory $Root -OutLog $stubOut -ErrLog $stubErr
+    $port = Wait-VireDnsStub -Proc $dnsProc -MapPath $map -OutLog $stubOut
     $env:VIRE_DNS = "127.0.0.1:$port"
     Write-Output "dns_stub $env:VIRE_DNS"
     $check = Test-VireDnsStub -Port $port
@@ -95,6 +88,16 @@ try {
     Run-PeGuest "dns-resolve"
     Run-PeGuest "dns-resolve-ok"
     Run-PeGuest "dns-resolve-bad"
+    try {
+        Stop-VireProcess $dnsProc
+        $dnsProc = $null
+        if (Test-Path -LiteralPath $map) { Remove-Item -LiteralPath $map -Force }
+        $env:VIRE_DNS = "127.0.0.1:1"
+        Write-Output "dns_stub_dead VIRE_DNS=$env:VIRE_DNS"
+        Run-PeGuest "dns-resolve-ok"
+    } catch {
+        Write-Output "=== case dns-resolve-ok dead ERROR $($_.Exception.Message) ==="
+    }
 } finally {
     Stop-VireProcess $dnsProc
 }

@@ -168,21 +168,17 @@ end
 ~ GetStdHandle again and write msg_resolve. finishImage jmps dns_r_fail here.
 define emitDnsFailPrint with image, fixes, labels
   pin with labels, "dns_fail_print", image
-  emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 185]
+  emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 141, 21]
+  emitRel with image, fixes, "msg_resolve"
+  emitList with image, [72, 137, 211, 185]
   emitU32 with image, 4294967285
   emitList with image, [255, 21]
   emitRel with image, fixes, "iat_gs"
-  emitList with image, [72, 137, 195, 72, 141, 21]
-  emitRel with image, fixes, "msg_resolve"
-  emitList with image, [76, 139, 2, 72, 141, 82, 8, 72, 137, 217, 76, 141, 13]
-  emitRel with image, fixes, "written"
-  emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
+  emitList with image, [76, 139, 3, 72, 141, 83, 8, 72, 137, 193, 72, 137, 195, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
   emitRel with image, fixes, "iat_wf"
   emitList with image, [72, 137, 217, 72, 141, 21]
   emitRel with image, fixes, "nlchar"
-  emitList with image, [65, 184, 1, 0, 0, 0, 76, 141, 13]
-  emitRel with image, fixes, "written"
-  emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
+  emitList with image, [65, 184, 1, 0, 0, 0, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
   emitRel with image, fixes, "iat_wf"
   emitList with image, [185, 1, 0, 0, 0, 255, 21]
   emitRel with image, fixes, "iat_ep"

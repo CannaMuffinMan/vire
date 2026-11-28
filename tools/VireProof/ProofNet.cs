@@ -14,13 +14,19 @@ static class ProofNet
     {
         using (UdpClient udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
         {
+            // Win32 reports ICMP port-unreachable on a connected UDP socket as
+            // WSAECONNRESET and, by default, the next Receive throws. One closed
+            // client must not kill the stub loop.
+            if (OperatingSystem.IsWindows())
+            {
+                try { udp.Client.IOControl(-1744830452, new byte[] { 0 }, null); }
+                catch (SocketException) { }
+            }
             int port = ((IPEndPoint)udp.Client.LocalEndPoint).Port;
             byte[] map = Encoding.ASCII.GetBytes("127.0.0.1 " + port + "\n");
-            using (FileStream created = new FileStream(mapPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
-            {
-                created.Write(map, 0, map.Length);
-                created.Flush(true);
-            }
+            string tmp = mapPath + ".tmp." + port;
+            File.WriteAllBytes(tmp, map);
+            File.Move(tmp, mapPath, true);
             // Keep a shared read handle (not write) so PE CreateFileA FILE_SHARE_READ
             // can still open data/vire-dns and exercise dns_ns_scan / rbx.
             using (FileStream hold = new FileStream(mapPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -32,7 +38,11 @@ static class ProofNet
                     IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0);
                     byte[] req;
                     try { req = udp.Receive(ref ep); }
-                    catch (SocketException) { break; }
+                    catch (SocketException se)
+                    {
+                        if (se.SocketErrorCode == SocketError.ConnectionReset) continue;
+                        break;
+                    }
                     if (req == null || req.Length < 12) continue;
                     byte[] ans = new byte[req.Length + 16];
                     Buffer.BlockCopy(req, 0, ans, 0, req.Length);
