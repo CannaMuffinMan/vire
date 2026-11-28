@@ -94,6 +94,12 @@ try {
     if ($peBytes[$ns + 22] -ne 0x90 -or $peBytes[$ns + 23] -ne 0xe9) {
         throw ("PE dns_ns still je linux_flag at +22 (syscall reachable) bytes=" + ("{0:x2}{1:x2}" -f $peBytes[$ns+22], $peBytes[$ns+23]))
     }
+    $port28 = [byte[]](0x44, 0x89, 0x4d, 0xe0, 0x8b, 0x45, 0x28, 0x89, 0x45, 0xd8)
+    $port30 = [byte[]](0x44, 0x89, 0x4d, 0xe0, 0x8b, 0x45, 0x30, 0x89, 0x45, 0xd8)
+    if ((IndexOfBytes $peBytes $port28) -lt 0) { throw "PE dns_udp 5th arg not [rbp+0x28]" }
+    if ((IndexOfBytes $peBytes $port30) -ge 0) { throw "PE dns_udp still reads [rbp+0x30] as port" }
+    $noGt = [byte[]](0x89, 0x45, 0xf0, 0x89, 0x55, 0xe8, 0x31, 0xc0, 0x90, 0x90, 0x90, 0x90)
+    if ((IndexOfBytes $peBytes $noGt) -lt 0) { throw "PE resolve still calls GetTickCount with leftover rcx" }
     $pe = & (Join-Path $Data "dns-resolve.exe")
     $hostOut = & dotnet exec $VireDll "data/dns-resolve.vire"
     Write-Output "host_out $hostOut"

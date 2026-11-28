@@ -1,5 +1,5 @@
 ~ UDP DNS stub (A/AAAA). Connected datagrams use the existing ws2 allowlist
-~ (socket, bind, connect, send, recv, closesocket, GetTickCount). Linux reads
+~ (socket, bind, connect, send, recv, closesocket). Linux reads
 ~ /etc/hosts and /etc/resolv.conf with open(2). Every packet byte is checked
 ~ against the received length before it is read. Compressed-name hops cap 16.
 
@@ -291,7 +291,8 @@ define emitDnsUdp with image, fixes, labels
   ~ ai_socktype 8, ai_protocol 12, ai_addrlen 16, ai_canonname 24, ai_addr 32, ai_next 40.
   pin with labels, "dns_udp", image
   emitPro with image
-  emitList with image, [72, 129, 236, 0, 1, 0, 0, 72, 137, 77, 248, 137, 85, 240, 76, 137, 69, 232, 68, 137, 77, 224, 139, 69, 48, 137, 69, 216]
+  ~ 5th Win64 arg is [rbp+0x28] (ret+0x20), not [rbp+0x30].
+  emitList with image, [72, 129, 236, 0, 1, 0, 0, 72, 137, 77, 248, 137, 85, 240, 76, 137, 69, 232, 68, 137, 77, 224, 139, 69, 40, 137, 69, 216]
   emitCallTo with image, fixes, "rt_net_init"
   emitList with image, [185, 2, 0, 0, 0, 186, 2, 0, 0, 0, 65, 184, 17, 0, 0, 0]
   emitIat with image, fixes, "iat_sk"
@@ -444,7 +445,10 @@ define emitDnsResolve with image, fixes, labels
   emitCallTo with image, fixes, "rt_list_new"
   emitCallTo with image, fixes, "dns_ns"
   emitList with image, [137, 69, 240, 137, 85, 232]
-  emitIat with image, fixes, "iat_gt"
+  ~ Do not call GetTickCount here: rcx still holds the CreateFile handle (or
+  ~ garbage). A wrong IAT slot at this site is a Win32 call with that rcx.
+  ~ xor eax,eax ; nops — same 6 bytes as ff15 rel32. DNS id becomes 1 below.
+  emitList with image, [49, 192, 144, 144, 144, 144]
   pin with labels, "dns_r_id", image
   emitList with image, [13, 1, 0, 0, 0, 37, 255, 255, 0, 0, 137, 69, 224, 72, 139, 77, 248, 139, 85, 224, 65, 184, 1, 0, 0, 0, 76, 141, 141, 0, 254, 255, 255]
   emitCallTo with image, fixes, "dns_build"
