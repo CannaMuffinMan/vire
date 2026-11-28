@@ -1,5 +1,8 @@
 define main
+  say "R1"
   let xs be resolve with "ok.test"
+  say "R2"
   say (length with xs)
+  say "R3"
   say (xs at 0)
 end

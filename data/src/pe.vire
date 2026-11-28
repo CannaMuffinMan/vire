@@ -587,9 +587,15 @@ define finishImage with image, labels, fixes, hints, ilts, iats
     let image be poke32 with image, (p + 344), ((labels at "dns_x_rd") - (p + 348))
     ~ packed e8 dns_fmta rel32 at parse+402: leave packed (no wrap).
   end
-  ~ Packed peek at dns_r_packed+200. Do not wrap dns_udp: 5th arg is [rsp+0x20].
-  if (has with labels, "dns_r_packed") and (has with labels, "dns_r_after")
-    let src be ((labels at "dns_r_packed") + 200)
+  ~ packed+0 jmp dns_r_save (rbx/rsi/rdi). packed+200 jmp dns_r_after.
+  ~ Do not CALL-wrap dns_udp or rt_resolve (5th arg / return frame).
+  if (has with labels, "rt_resolve") and (has with labels, "dns_r_save")
+    let src be labels at "rt_resolve"
+    put 233 into image at src
+    let image be poke32 with image, (src + 1), ((labels at "dns_r_save") - (src + 5))
+  end
+  if (has with labels, "rt_resolve") and (has with labels, "dns_r_after")
+    let src be ((labels at "rt_resolve") + 200)
     put 233 into image at src
     let image be poke32 with image, (src + 1), ((labels at "dns_r_after") - (src + 5))
   end
