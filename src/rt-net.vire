@@ -185,12 +185,6 @@ define emitDnsRAfter with image, fixes, labels
   pin with labels, "dns_r_after", image
   emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "dns_x_pz"
-  emitList with image, [73, 131, 125, 240, 4, 15, 132]
-  emitRel with image, fixes, "dns_r_len"
-  emitList with image, [73, 131, 125, 240, 2, 15, 133]
-  emitRel with image, fixes, "dns_x_tg"
-  emitCallTo with image, fixes, "rt_push"
-  pin with labels, "dns_r_len", image
   emitList with image, [73, 131, 125, 240, 4, 15, 133]
   emitRel with image, fixes, "dns_x_tg"
   emitList with image, [73, 139, 85, 248, 72, 133, 210, 15, 132]
@@ -235,10 +229,9 @@ define emitDnsFailPrint with image, fixes, labels
   let image be emitDnsX with image, fixes, labels, "dns_x_tg", 71
   let image be emitDnsX with image, fixes, labels, "dns_x_ln", 72
   let image be emitDnsX with image, fixes, labels, "dns_x_fa", 73
-  let image be emitDnsAbiWrap with image, fixes, labels, "dns_fmta_wrap", "dns_fmta"
-  let image be emitDnsAbiWrap with image, fixes, labels, "dns_udp_wrap", "dns_udp"
-  let image be emitDnsAbiWrap with image, fixes, labels, "dns_parse_wrap", "dns_parse"
-  return emitDnsRAfter with image, fixes, labels
+  let image be emitDnsRAfter with image, fixes, labels
+  put (labels at "rt_resolve") into labels at "dns_r_packed"
+  return emitDnsAbiWrap with image, fixes, labels, "rt_resolve", "dns_r_packed"
 end
 
 define parkDns with image, labels

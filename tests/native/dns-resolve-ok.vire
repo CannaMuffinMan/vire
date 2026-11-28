@@ -1,5 +1,5 @@
 define main
   let xs be resolve with "ok.test"
-  say (size with xs)
+  say (length with xs)
   say (xs at 0)
 end
