@@ -86,7 +86,7 @@ try {
     $check = Test-VireDnsStub -Port $port
     Write-Output $check
     Write-Output "confirm: stub_selfcheck ok, both/ok-only HAS_127 NO_CRASH"
-Write-Output "pe_exit_legend 50=dns_x_bd_unused 52=socket 53=dns_fail_print 55=connect/send/recv 58=ns_env_default_port53 1=rt_fail_exit"
+Write-Output "pe_exit_legend 50=bd 52=socket 53=dns_fail_print 55=connect/send/recv+print 58=ns_env_default 60=recv_len 61=id 62=rcode/qr 63=ancount 64=rr_parse 65=rdlength 1=rt_fail_exit"
     Run-PeGuest "dns-resolve"
     Run-PeGuest "dns-resolve-ok"
     Run-PeGuest "dns-resolve-bad"

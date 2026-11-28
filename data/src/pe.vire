@@ -562,6 +562,30 @@ define finishImage with image, labels, fixes, hints, ilts, iats
     put 233 into image at src
     let image be poke32 with image, (src + 1), ((labels at "dns_x_ns") - (src + 5))
   end
+  ~ Packed dns_parse/dns_udp fail jccs (rel32 after patchRel). Probe-only
+  ~ unique ExitProcess so one CouchStation run names the post-send site.
+  ~ Blob: dns_parse=9175 dns_udp=9634. rel32 at opcode+2.
+  if (has with labels, "dns_parse") and (has with labels, "dns_x_id")
+    let p be labels at "dns_parse"
+    let u be labels at "dns_udp"
+    let image be poke32 with image, (u + 363), ((labels at "dns_x_rv") - (u + 367))
+    let image be poke32 with image, (p + 33), ((labels at "dns_x_rv") - (p + 37))
+    let image be poke32 with image, (p + 46), ((labels at "dns_x_rv") - (p + 50))
+    let image be poke32 with image, (p + 71), ((labels at "dns_x_id") - (p + 75))
+    let image be poke32 with image, (p + 98), ((labels at "dns_x_rc") - (p + 102))
+    let image be poke32 with image, (p + 112), ((labels at "dns_x_rc") - (p + 116))
+    let image be poke32 with image, (p + 121), ((labels at "dns_x_rc") - (p + 125))
+    let image be poke32 with image, (p + 165), ((labels at "dns_x_an") - (p + 169))
+    let image be poke32 with image, (p + 174), ((labels at "dns_x_an") - (p + 178))
+    let image be poke32 with image, (p + 143), ((labels at "dns_x_rr") - (p + 147))
+    let image be poke32 with image, (p + 203), ((labels at "dns_x_rr") - (p + 207))
+    let image be poke32 with image, (p + 212), ((labels at "dns_x_rr") - (p + 216))
+    let image be poke32 with image, (p + 221), ((labels at "dns_x_rr") - (p + 225))
+    let image be poke32 with image, (p + 259), ((labels at "dns_x_rr") - (p + 263))
+    let image be poke32 with image, (p + 277), ((labels at "dns_x_rr") - (p + 281))
+    let image be poke32 with image, (p + 326), ((labels at "dns_x_rd") - (p + 330))
+    let image be poke32 with image, (p + 344), ((labels at "dns_x_rd") - (p + 348))
+  end
   let i be 0
   while i < (length with hints)
     let target be 4096 + (labels at (hints at i))

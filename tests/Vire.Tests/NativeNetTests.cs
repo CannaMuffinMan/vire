@@ -149,6 +149,9 @@ public class NativeNetTests
             Assert.Contains("dns_ns_env", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.Contains("Continuation of dns_ns", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.Contains("dns_x_sk", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+            Assert.Contains("dns_x_rv", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+            Assert.Contains("dns_x_id", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+            Assert.Contains("emitDnsMsgExit", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.Contains("dns_fail_print", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             Assert.Contains("xor r8d,r8d", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
             string peSrc = File.ReadAllText(Path.Combine(root, "src", "pe.vire"));
