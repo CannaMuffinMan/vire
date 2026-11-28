@@ -81,6 +81,8 @@ public class CopilotFindingsTests
         Assert.Contains("iat_gs", slice);
         Assert.Contains("crash_code_msg", slice);
         Assert.Contains("crash_off_msg", slice);
+        Assert.Contains("crash_dump_val", slice);
+        Assert.Contains("crash_reenter", slice);
         Assert.DoesNotContain("crash-rip.txt", rt);
         int prep = rt.IndexOf("pin with labels, \"rt_crash_prepare\"", StringComparison.Ordinal);
         string prepSlice = rt.Substring(prep, crash - prep);

@@ -116,6 +116,8 @@ public class NativePathSafetyTests
         Assert.Contains("72, 199, 68, 36, 32, 1, 0, 0, 0", slice);
         Assert.DoesNotContain("72, 199, 68, 36, 32, 2, 0, 0, 0", slice);
         Assert.Contains("crash_rip_msg", slice);
+        Assert.Contains("crash_dump_val", slice);
+        Assert.Contains("crash_gpr_names", slice);
         int prep = rt.IndexOf("pin with labels, \"rt_crash_prepare\"", StringComparison.Ordinal);
         string prepSlice = rt.Substring(prep, crash - prep);
         Assert.Contains("rt_bind_path", prepSlice);

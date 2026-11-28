@@ -1,0 +1,4 @@
+define main
+  let xs be resolve with "ok.test"
+  say (xs at 0)
+end
