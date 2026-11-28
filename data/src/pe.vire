@@ -536,6 +536,7 @@ define finishImage with image, labels, fixes, hints, ilts, iats
     let image be poke32 with image, ((labels at "dns_udp") + 72), ((labels at "dns_x_sk") - ((labels at "dns_udp") + 76))
   end
   ~ Packed iat_sk is ff15 at dns_udp+60 (cmp rax,-1 at +66, je at +70).
+  ~ send (+264) and recv (+353) stay ff15 on this same aligned frame.
   if (has with labels, "dns_udp") and (has with labels, "dns_pre_sk")
     let u be labels at "dns_udp"
     put 232 into image at (u + 60)

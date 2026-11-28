@@ -174,12 +174,14 @@ define emitDnsNsEnv with image, fixes, labels
 end
 
 ~ Win64: rbx/rsi/rdi are non-volatile. Do not save r12-r15 (heap/VM stack).
-~ Three pushes misalign RSP (16-byte at call). Dummy push rax so extras are
-~ even; packed+11 is sub rsp,0x400 after emitPro (11 bytes). test rsp,8 -> 51.
+~ packed+0 jmp here. Match emitPro so packed [rbp+0x30] stays the 5th arg.
+~ Extra even pushes after that frame; packed+11 is still sub rsp,0x400.
+~ After emitPro, RSP must be 0 mod 16 (test rsp,8 -> 51).
 define emitDnsRSave with image, fixes, labels
   pin with labels, "dns_r_save", image
-  emitList with image, [83, 86, 87, 80, 85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 247, 196, 8, 0, 0, 0, 15, 133]
+  emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 247, 196, 8, 0, 0, 0, 15, 133]
   emitRel with image, fixes, "dns_x_en"
+  emitList with image, [83, 86, 87, 80]
   emitJmpTo with image, fixes, "dns_r_body"
   return image
 end
@@ -194,7 +196,7 @@ define emitDnsRAfter with image, fixes, labels
   emitRel with image, fixes, "dns_x_tg"
   emitList with image, [72, 139, 2, 72, 133, 192, 15, 132]
   emitRel with image, fixes, "dns_x_ln"
-  emitList with image, [201, 88, 95, 94, 91, 195]
+  emitList with image, [88, 95, 94, 91, 201, 195]
   return image
 end
 
@@ -236,7 +238,7 @@ define emitDnsFailPrint with image, fixes, labels
   let image be emitDnsX with image, fixes, labels, "dns_x_fa", 73
   let image be emitDnsRAfter with image, fixes, labels
   pin with labels, "dns_pre_sk", image
-  emitList with image, [72, 247, 196, 8, 0, 0, 0, 15, 133]
+  emitList with image, [72, 247, 196, 8, 0, 0, 0, 15, 132]
   emitRel with image, fixes, "dns_x_ps"
   emitList with image, [72, 131, 236, 40, 255, 21]
   emitRel with image, fixes, "iat_sk"
