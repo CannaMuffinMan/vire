@@ -11,32 +11,49 @@ $Data = Join-Path $Root "data"
 $VireDll = Join-Path $Root "bin/Release/net10.0/vire.dll"
 if (-not (Test-Path $VireDll)) { throw "missing $VireDll" }
 
-function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
-    $hex = [System.IO.File]::ReadAllText($HexPath).Trim()
+function Convert-HexToExe($HexPath, $ExePath) {
+    $hex = [System.IO.File]::ReadAllText([string]$HexPath).Trim()
     if ($hex.Length -eq 0 -or ($hex.Length % 2) -ne 0) { throw "bad hex $HexPath" }
-    $bytes = New-Object byte[] ($hex.Length / 2)
-    for ($i = 0; $i -lt $bytes.Length; $i++) {
-        $bytes[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16)
+    $n = [int]($hex.Length / 2)
+    $arr = [System.Array]::CreateInstance([byte], $n)
+    $i = 0
+    while ($i -lt $n) {
+        $arr.SetValue([Convert]::ToByte($hex.Substring($i * 2, 2), 16), $i)
+        $i = $i + 1
     }
-    [System.IO.File]::WriteAllBytes($ExePath, $bytes)
+    [System.IO.File]::WriteAllBytes([string]$ExePath, $arr)
 }
 
 $gen1 = Join-Path $Data "gen1.exe"
 if (-not (Test-Path $gen1)) { throw "missing gen1.exe; run native-selfhost-handoff.ps1 first" }
 
-function Compile-Guest([string]$Src, [string]$Stem) {
+function Compile-Guest($Src, $Stem) {
     $vire = Get-Content -Raw -LiteralPath $Src
     $vire = $vire.Replace("listen with 18080", "listen with 0")
     $outSrc = Join-Path $Data "$Stem.vire"
-    Set-Content -LiteralPath $outSrc -Value $vire -NoNewline
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($outSrc, $vire, $utf8)
     $hex = Join-Path $Data "$Stem.hex"
     $exe = Join-Path $Data "$Stem.exe"
     if (Test-Path $hex) { Remove-Item -Force $hex }
-    $p = Start-Process -FilePath $gen1 -ArgumentList @("data/$Stem.vire", "data/$Stem.hex") -WorkingDirectory $Root -NoNewWindow -PassThru
-    $code = Get-ChildExitCode $p
-    if ($code -ne 0) { throw "gen1 $Stem compile exit $code" }
+    $savedBudget = $env:VIRE_BUDGET
+    Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
+    $clog = Join-Path $Data "$Stem.gen1.log"
+    $cerr = $clog + ".err"
+    $argLine = "data/$Stem.vire data/$Stem.hex"
+    try {
+        $p = Start-Process -FilePath $gen1 -ArgumentList $argLine -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $clog -RedirectStandardError $cerr
+        $code = Get-ChildExitCode $p
+        $text = ""
+        if (Test-Path $clog) { $text = [IO.File]::ReadAllText($clog) }
+        if (Test-Path $cerr) { $text = $text + "`n" + [IO.File]::ReadAllText($cerr) }
+        if ($text) { Write-Host $text }
+        if ($code -ne 0) { throw "gen1 $Stem compile exit $code log=$text" }
+    } finally {
+        if ($savedBudget) { $env:VIRE_BUDGET = $savedBudget }
+    }
     Convert-HexToExe $hex $exe
-    return $exe
+    return [string]$exe
 }
 
 $BlockTok = "test-block-token1"

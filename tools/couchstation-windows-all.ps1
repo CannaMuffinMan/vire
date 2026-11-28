@@ -31,6 +31,7 @@ $fail = 0
 function After-Child {
     Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
     Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+    Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
 }
 function Run-Proof([string]$Name, [scriptblock]$Body) {
     $script:CurrentProof = $Name

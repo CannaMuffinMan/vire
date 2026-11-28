@@ -16,45 +16,80 @@ $gen1 = Join-Path $Data "gen1.exe"
 if (-not (Test-Path $gen1)) { throw "missing data/gen1.exe; run native-selfhost-handoff.ps1 on Windows first" }
 $vire = Get-Content -Raw -LiteralPath (Join-Path $Root "guest-chain.vire")
 $vire = $vire.Replace("listen with 18080", "listen with 0")
-Set-Content -LiteralPath (Join-Path $Data "block-auth.vire") -Value $vire -NoNewline
+$utf8nb = New-Object System.Text.UTF8Encoding $false
+[IO.File]::WriteAllText((Join-Path $Data "block-auth.vire"), $vire, $utf8nb)
 $hex = Join-Path $Data "block-auth.hex"
 $exe = Join-Path $Data "block-auth.exe"
 if (Test-Path $hex) { Remove-Item -Force $hex }
-$p = Start-Process -FilePath $gen1 -ArgumentList @("data/block-auth.vire", "data/block-auth.hex") -WorkingDirectory $Root -NoNewWindow -PassThru
+$p = Start-Process -FilePath $gen1 -ArgumentList "data/block-auth.vire data/block-auth.hex" -WorkingDirectory $Root -NoNewWindow -PassThru
 $code = Get-ChildExitCode $p
 if ($code -ne 0) { throw "gen1 compile exit $code" }
 $h = [IO.File]::ReadAllText($hex).Trim()
-$bytes = New-Object byte[] ($h.Length / 2)
-for ($i = 0; $i -lt $bytes.Length; $i++) { $bytes[$i] = [Convert]::ToByte($h.Substring($i * 2, 2), 16) }
-[IO.File]::WriteAllBytes($exe, $bytes)
+$n = [int]($h.Length / 2)
+$arr = [System.Array]::CreateInstance([byte], $n)
+$i = 0
+while ($i -lt $n) {
+    $arr.SetValue([Convert]::ToByte($h.Substring($i * 2, 2), 16), $i)
+    $i = $i + 1
+}
+[IO.File]::WriteAllBytes($exe, $arr)
 New-Item -ItemType Directory -Force -Path (Join-Path $Data "chain") | Out-Null
 Copy-Item (Join-Path $Root "data/rebuild/chain/head.json") (Join-Path $Data "chain/head.json") -Force
 Copy-Item (Join-Path $Root "data/rebuild/chain/000001.json") (Join-Path $Data "chain/000001.json") -Force
 Copy-Item (Join-Path $Root "data/rebuild/chain/blocks.json") (Join-Path $Data "chain/blocks.json") -Force
 function Stop-StartedPid {
-    param([Parameter(Mandatory = $true)][System.Diagnostics.Process]$Proc)
+    param($Proc)
+    if ($null -eq $Proc) { return }
     $id = $Proc.Id
     if ($id -le 0) { return }
     try { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } catch { }
     try { $null = $Proc.WaitForExit(15000) } catch { }
 }
 
+function Start-PeGuest($ExePath, $OutLog, $ApiToken, $BlockToken) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = [string]$ExePath
+    $psi.WorkingDirectory = $Root
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $psi.EnvironmentVariables["VIRE_HEADLESS"] = "1"
+    foreach ($k in @("VIRE_BUDGET", "FCG_API_TOKEN", "FCG_BLOCK_TOKEN")) {
+        if ($psi.EnvironmentVariables.ContainsKey($k)) { $psi.EnvironmentVariables.Remove($k) }
+    }
+    if ($ApiToken) { $psi.EnvironmentVariables["FCG_API_TOKEN"] = [string]$ApiToken }
+    if ($BlockToken) { $psi.EnvironmentVariables["FCG_BLOCK_TOKEN"] = [string]$BlockToken }
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $null = $proc.Handle
+    $port = 0
+    $buf = New-Object System.Text.StringBuilder
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $deadline) {
+        if ($proc.HasExited) {
+            $tail = ""
+            try { $tail = $proc.StandardOutput.ReadToEnd() } catch { }
+            throw "PE guest exited early code=$($proc.ExitCode) $buf $tail"
+        }
+        $task = $proc.StandardOutput.ReadLineAsync()
+        if (-not $task.Wait(200)) { continue }
+        $line = $task.Result
+        if ($null -eq $line) { continue }
+        [void]$buf.AppendLine($line)
+        if ($line -match "listening on 127.0.0.1:(\d+)") { $port = [int]$Matches[1]; break }
+    }
+    if ($port -lt 1) { throw "PE listen port missing $buf" }
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [IO.File]::WriteAllText($OutLog, $buf.ToString(), $utf8)
+    return @{ Proc = $proc; Port = $port }
+}
+
 $env:FCG_API_TOKEN = "short-token"
 $outLog = Join-Path $Data "block-auth-pe.log"
-$proc = Start-Process -FilePath $exe -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $outLog -RedirectStandardError ($outLog + ".err")
-$null = $proc.Handle
-$port = 0
-$deadline = (Get-Date).AddSeconds(15)
-while ((Get-Date) -lt $deadline) {
-    if (Test-Path $outLog) {
-        $t = Read-SharedText $outLog
-        if ($t -match "listening on 127.0.0.1:(\d+)") { $port = [int]$Matches[1]; break }
-    }
-    if ($proc.HasExited) { throw "PE guest exited early" }
-    Start-Sleep -Milliseconds 50
-}
-if ($port -lt 1) { throw "PE listen port missing" }
-function Invoke-Raw([int]$Port, [string]$Req) {
+$g1 = Start-PeGuest $exe $outLog "short-token" $null
+$proc = $g1.Proc
+$port = $g1.Port
+function Invoke-Raw($Port, $Req) {
     $tcp = New-Object System.Net.Sockets.TcpClient
     $tcp.Connect("127.0.0.1", $Port)
     $s = $tcp.GetStream()
@@ -85,22 +120,13 @@ Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
 Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
 $env:FCG_API_TOKEN = "test-block-token1"
 $outLog2 = Join-Path $Data "block-auth-pe-api.log"
-$proc2 = Start-Process -FilePath $exe -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $outLog2 -RedirectStandardError ($outLog2 + ".err")
-$null = $proc2.Handle
-$port2 = 0
-$deadline2 = (Get-Date).AddSeconds(15)
-while ((Get-Date) -lt $deadline2) {
-    if (Test-Path $outLog2) {
-        $t2 = Read-SharedText $outLog2
-        if ($t2 -match "listening on 127.0.0.1:(\d+)") { $port2 = [int]$Matches[1]; break }
-    }
-    if ($proc2.HasExited) { throw "PE api-token guest exited early" }
-    Start-Sleep -Milliseconds 50
-}
-if ($port2 -lt 1) { throw "PE api-token listen port missing" }
+$g2 = Start-PeGuest $exe $outLog2 "test-block-token1" $null
+$proc2 = $g2.Proc
+$port2 = $g2.Port
 $none = Invoke-Raw $port2 "POST /block HTTP/1.1`r`nHost: x`r`nContent-Length: 16`r`nConnection: close`r`n`r`n{`"text`":`"none`"}"
-Write-Host ("POST api-token no-bearer " + ($none.Split("`r`n")[0]))
-if ($none -notmatch "401") { throw "PE FCG_API_TOKEN write path expected 401 without Bearer" }
+$noneLine = ($none.Split("`r`n")[0])
+Write-Host ("POST api-token no-bearer " + $noneLine)
+if ($none -notmatch "401") { throw "PE FCG_API_TOKEN write path expected 401 without Bearer raw=$none" }
 $wrong = Invoke-Raw $port2 "POST /block HTTP/1.1`r`nHost: x`r`nAuthorization: Bearer wrong-token-16x`r`nContent-Length: 16`r`nConnection: close`r`n`r`n{`"text`":`"wrong`"}"
 if ($wrong -notmatch "401") { throw "PE FCG_API_TOKEN wrong Bearer expected 401" }
 Stop-StartedPid $proc2
