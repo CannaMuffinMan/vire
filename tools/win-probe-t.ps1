@@ -1,4 +1,3 @@
-# Lane T: harness logs, PS 5.1 hex decode, json-map/parse-array compile.
 $ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root

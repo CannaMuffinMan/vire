@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Regression: compile-native PE hex for json-map and parse-array, then ELF run.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"

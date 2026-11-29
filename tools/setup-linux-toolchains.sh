@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Install host C, mingw PE driver link, OpenJDK, Android SDK 35, NDK clang.
-# Idempotent. Does not skip tests. Caps unchanged.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/android-sdk}}"
