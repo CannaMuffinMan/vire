@@ -94,7 +94,7 @@ $psi.RedirectStandardOutput = $true
 $psi.RedirectStandardError = $true
 $psi.UseShellExecute = $false
 $psi.EnvironmentVariables["VIRE_TLS_TRACE"] = "1"
-$proc = [System.Diagnostics.ProcessStart($psi)
+$proc = [System.Diagnostics.Process]::Start($psi)
 $line = $null
 $deadline = [DateTime]::UtcNow.AddSeconds(20)
 while ([DateTime]::UtcNow -lt $deadline) {

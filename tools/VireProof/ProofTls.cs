@@ -104,9 +104,10 @@ static class ProofTls
 
     public static SslServerAuthenticationOptions ServerOpts(X509Certificate2 cert)
     {
+        SslStreamCertificateContext ctx = SslStreamCertificateContext.Create(cert, additionalCertificates: null, offline: true);
         SslServerAuthenticationOptions opts = new SslServerAuthenticationOptions
         {
-            ServerCertificateContext = SslStreamCertificateContext.Create(cert, additionalCertificates: null, offline: true),
+            ServerCertificateContext = ctx,
             EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
             CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
             ClientCertificateRequired = false,

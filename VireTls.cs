@@ -111,6 +111,7 @@ static class VireTls
     internal static void ReleaseListenCertificate(X509Certificate2 cert)
     {
         if (cert == null) return;
+        TrackCertificateKeys(cert);
         string cngName = null;
         string cspName = null;
         bool machine = false;
@@ -342,9 +343,12 @@ static class VireTls
         SslStream ssl = new SslStream(inner, false);
         try
         {
+            SslStreamCertificateContext ctx = SslStreamCertificateContext.Create(cert, additionalCertificates: null, offline: true);
+            TrackCertificateKeys(cert);
+            TrackCertificateKeys(ctx.TargetCertificate);
             SslServerAuthenticationOptions opts = new SslServerAuthenticationOptions
             {
-                ServerCertificateContext = SslStreamCertificateContext.Create(cert, additionalCertificates: null, offline: true),
+                ServerCertificateContext = ctx,
                 EnabledSslProtocols = Tls12Plus,
                 CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
                 ClientCertificateRequired = false,
