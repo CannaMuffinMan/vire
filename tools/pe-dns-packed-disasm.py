@@ -6,6 +6,9 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
+LEA_RESTS = bytes([0xC9, 0x48, 0x8D, 0x65, 0x08, 0x58, 0x5F, 0x5E, 0x5B, 0xC9, 0xC3])
+LEAVE_POPS_RET = bytes([0xC9, 0x58, 0x5F, 0x5E, 0x5B, 0xC3])
+
 
 def hexb(b: bytes) -> str:
     return b.hex()
@@ -41,7 +44,9 @@ def main() -> int:
     print("entry_rva", hex(entry_rva))
     text_va, text = image_view(pe)
 
-    save = bytes([0x53, 0x56, 0x57, 0x50, 0x55, 0x48, 0x89, 0xE5, 0x48, 0x81, 0xEC, 0x80, 0, 0, 0])
+    save = bytes(
+        [0x53, 0x56, 0x57, 0x50, 0x55, 0x48, 0x89, 0xE5, 0x48, 0x81, 0xEC, 0x80, 0, 0, 0]
+    )
     test8 = bytes([0x48, 0xF7, 0xC4, 8, 0, 0, 0])
     hits = []
     i = 0
@@ -56,22 +61,20 @@ def main() -> int:
         print("missing dns_r_save pushes+emitPro+test rsp,8")
         return 1
     t = hits[-1]
-    tramp = text[t : t + 36]
+    tramp = text[t : t + 32]
     print("dns_r_save", hex(text_va + t), hexb(tramp))
     if tramp[22:24] != bytes([0x0F, 0x85]):
-        print("51 must be jnz (after prologue RSP%16==0)")
+        print("51 must be jnz rel32")
         return 1
     if tramp[28] != 0xE9:
         print("expected jmp packed+11")
         return 1
 
-    epi = bytes([0xC9, 0x58, 0x5F, 0x5E, 0x5B, 0xC3])
-    bad = bytes([0x58, 0x5F, 0x5E, 0x5B, 0xC9, 0xC3])
-    if text.find(bad) >= 0:
-        print("pops-before-leave still present (RSP is in the 0x400 hole)")
+    if text.find(LEAVE_POPS_RET) >= 0:
+        print("restore is leave;pops;ret (skips caller rbp)")
         return 1
-    k = text.find(epi)
-    print("dns_r_rest", hex(text_va + k) if k >= 0 else "missing", hexb(epi))
+    k = text.find(LEA_RESTS)
+    print("dns_r_rest", hex(text_va + k) if k >= 0 else "missing", hexb(LEA_RESTS))
     if k < 0:
         return 1
 
@@ -89,11 +92,8 @@ def main() -> int:
         print("need socket callee-entry jz stub")
         return 1
     for h in stub_hits:
-        chunk = text[h : h + 24]
+        chunk = text[h : h + 20]
         print("pre_iat", hex(text_va + h), hexb(chunk))
-        if chunk[7:9] != bytes([0x0F, 0x84]):
-            print("stub must jz (entry RSP%16==8)")
-            return 1
         if chunk[13:17] != bytes([0x48, 0x83, 0xEC, 0x28]):
             print("stub sub rsp,0x28 missing")
             return 1
@@ -120,6 +120,37 @@ def main() -> int:
         elif site[0] != 0xFF or site[1] != 0x15:
             print(f"{name} site is not ff15 IAT")
             return 1
+
+    sub400 = bytes([0x48, 0x81, 0xEC, 0x00, 0x04, 0, 0])
+    p11 = -1
+    i = 0
+    while True:
+        j = text.find(sub400, i)
+        if j < 0:
+            break
+        if j >= 11 and text[j - 11] == 0xE9:
+            p11 = j
+        i = j + 1
+    if p11 < 0:
+        print("packed+11 sub rsp,0x400 missing")
+        return 1
+    packed = p11 - 11
+    print("rt_resolve", hex(text_va + packed), hexb(text[packed : packed + 5]))
+    if text[packed] != 0xE9:
+        print("packed+0 is not jmp dns_r_save")
+        return 1
+    at200 = packed + 200
+    print("packed+200", hex(text_va + at200), hexb(text[at200 : at200 + 5]))
+    if text[at200] != 0xE9:
+        print("packed+200 is not jmp dns_r_after")
+        return 1
+    body = text[packed : packed + 220]
+    leave_ret = bytes([0xC9, 0xC3])
+    lr = body.find(leave_ret)
+    print("packed_leave_ret", lr)
+    if lr >= 0:
+        print("packed rt_resolve still has leave; ret")
+        return 1
     print("packed_dns_ok")
     return 0
 

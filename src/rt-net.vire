@@ -184,15 +184,15 @@ end
 define emitDnsRAfter with image, fixes, labels
   pin with labels, "dns_r_after", image
   emitList with image, [133, 192, 15, 132]
-  emitRel with image, fixes, "dns_x_pz"
+  emitRel with image, fixes, "dns_r_rest"
   emitList with image, [73, 131, 125, 240, 4, 15, 133]
-  emitRel with image, fixes, "dns_x_tg"
+  emitRel with image, fixes, "dns_r_rest"
   emitList with image, [73, 139, 85, 248, 72, 133, 210, 15, 132]
-  emitRel with image, fixes, "dns_x_tg"
+  emitRel with image, fixes, "dns_r_rest"
   emitList with image, [72, 139, 2, 72, 133, 192, 15, 132]
-  emitRel with image, fixes, "dns_x_ln"
+  emitRel with image, fixes, "dns_r_rest"
   pin with labels, "dns_r_rest", image
-  emitList with image, [201, 88, 95, 94, 91, 195]
+  emitList with image, [201, 72, 141, 101, 8, 88, 95, 94, 91, 201, 195]
   return image
 end
 
