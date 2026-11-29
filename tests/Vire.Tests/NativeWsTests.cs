@@ -24,8 +24,10 @@ public class NativeWsTests
         Assert.Contains("ws_clcode", ws);
         Assert.Contains("pin with labels, \"ws_rd0\", image", ws);
         Assert.Contains("emitJmpTo with image, fixes, \"ws_frbad\"", ws);
-        Assert.Contains("emitList with image, [49, 192, 195]", ws);
-        Assert.DoesNotContain("emitEpi with image\n\n  pin with labels, \"ws_rdfr\"", ws.Replace("\r\n", "\n"));
+        Assert.Contains("pin with labels, \"ws_frcc\", image", ws);
+        Assert.Contains("emitCallTo with image, fixes, \"ws_clcode\"", ws);
+        Assert.Contains("emitEpi with image", ws);
+        Assert.DoesNotContain("emitList with image, [49, 192, 195]", ws);
         Assert.Contains("emitU32 with image, 65536", ws);
         Assert.DoesNotContain("VirtualProtect", ws);
         Assert.DoesNotContain("LoadLibraryA", ws);
@@ -184,6 +186,8 @@ public class NativeWsTests
                     Assert.Contains("ok", got);
                     Assert.DoesNotContain("unauthorized", got);
                 }
+                HandshakeEcho(port, "/ws/kick");
+                HandshakeEcho(port, "/ws/chat");
                 try { if (!guest.HasExited) guest.Kill(); } catch (InvalidOperationException) { }
             }
         }

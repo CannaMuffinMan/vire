@@ -32,6 +32,7 @@ public class NativeChainAuthTests
             string net = File.ReadAllText(Path.Combine(root, "src", "rt-net.vire"));
             Assert.Contains("land_block_eax", net);
             Assert.Contains("put 233 into image at (base + 10385)", net);
+            Assert.Contains("land_sock_fini", net);
             Assert.Contains("FCG_API_TOKEN", ascii);
 
             DualMode.Proc elf = DualMode.RunVire(root, new string[] { "compile-native.vire", dir + "/chain.vire", dir + "/chain.elf.hex", "elf" }, root);

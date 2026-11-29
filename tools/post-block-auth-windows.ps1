@@ -113,8 +113,11 @@ function Invoke-Raw($Port, $Req) {
     $s.ReadTimeout = 4000
     try {
         while (($n = $s.Read($tmp, 0, $tmp.Length)) -gt 0) { $ms.Write($tmp, 0, $n) }
-    } catch { }
+    } catch [System.IO.IOException] {
+        if ($ms.Length -lt 1) { $tcp.Close(); throw "Invoke-Raw timeout/error port=$Port $($_.Exception.Message)" }
+    }
     $tcp.Close()
+    if ($ms.Length -lt 1) { throw "Invoke-Raw empty response port=$Port" }
     return [Text.Encoding]::ASCII.GetString($ms.ToArray())
 }
 $before = Invoke-Raw $port "GET /chain HTTP/1.1`r`nHost: x`r`nConnection: close`r`n`r`n"

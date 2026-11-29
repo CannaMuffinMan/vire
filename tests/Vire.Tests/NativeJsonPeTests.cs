@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Net.Sockets;
 using Xunit;
 
 public class NativeJsonPeTests
@@ -105,6 +106,36 @@ public class NativeJsonPeTests
         {
             try { Directory.Delete(work, true); } catch (IOException) { }
         }
+    }
+
+    [Fact]
+    public void NativeListenParseGuestCompilesWithPackedJsonFixes()
+    {
+        string root = DualMode.FindRoot();
+        string net = File.ReadAllText(Path.Combine(root, "src", "rt-net.vire"));
+        Assert.Contains("land_parse_tag", net);
+        string blob = File.ReadAllText(Path.Combine(root, "src", "rt-net-blob.txt")).Trim();
+        Assert.Contains("0fb61180fa7d", blob);
+        const string couchPost = "POST /p HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 7\r\n\r\n{\"a\":1}";
+        Assert.Equal(114, System.Text.Encoding.ASCII.GetByteCount(couchPost));
+        string work = Path.Combine(root, "data", "native-listen-parse", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            File.Copy(Path.Combine(root, "tests", "rebuild", "guests", "listen-parse.vire"), Path.Combine(work, "listen-parse.vire"));
+            string dir = Path.GetRelativePath(root, work).Replace('\\', '/');
+            DualMode.Proc pe = DualMode.RunVire(root, new string[] { "compile-native.vire", dir + "/listen-parse.vire", dir + "/listen-parse.pe.hex", "pe" }, root);
+            Assert.True(pe.Code == 0, DualMode.Norm(pe.Out + pe.Err));
+            byte[] image = HexToBytes(root, dir + "/listen-parse.pe.hex");
+            Assert.Equal(0x4d, image[0]);
+            Assert.Equal(0x5a, image[1]);
+            Assert.Contains("0fb61180fa7d", Convert.ToHexString(image).ToLowerInvariant());
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+        Assert.Equal(5000000, Program.ProgramStepCap);
     }
 
     static string Rel(string work, string root)

@@ -121,6 +121,9 @@ define emitNetRuntime with image, fixes, labels, has_route, need_net, route_npar
   return image
 end
 
+~ Packed json_val leftover skip / land_sock_fini / emitPackedListenFixes stay
+~ in rt-net-blob.txt so gen1 does not grow past the 100000 image list.
+
 ~ mov ecx, code; jmp dns_fail_core (print + ExitProcess).
 define emitDnsX with image, fixes, labels, name, code
   pin with labels, name, image
