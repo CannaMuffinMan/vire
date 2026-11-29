@@ -136,12 +136,19 @@ public class TlsServerTests : IDisposable
         HashSet<string> before = UserPrivateKeyFiles();
         string unique;
         string path;
-        using (RSACng rsa = new RSACng(2048))
+        string keyName = "vire-dispose-" + Guid.NewGuid().ToString("N");
+        CngKeyCreationParameters create = new CngKeyCreationParameters();
+        create.ExportPolicy = CngExportPolicies.AllowExport | CngExportPolicies.AllowPlaintextExport;
+        create.KeyCreationOptions = CngKeyCreationOptions.None;
+        create.Provider = CngProvider.MicrosoftSoftwareKeyStorageProvider;
+        create.Parameters.Add(new CngProperty("Length", BitConverter.GetBytes(2048), CngPropertyOptions.None));
+        using (CngKey persisted = CngKey.Create(CngAlgorithm.Rsa, keyName, create))
+        using (RSACng rsa = new RSACng(persisted))
         {
             unique = rsa.Key.UniqueName;
             Assert.False(string.IsNullOrEmpty(unique));
             path = Path.Combine(keysDir, Path.GetFileName(unique));
-            Assert.True(File.Exists(path), "RSACng(2048) did not persist a CNG key file");
+            Assert.True(File.Exists(path), "named CngKey.Create did not persist a CNG key file");
             CertificateRequest req = new CertificateRequest("CN=vire-key-delete", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
             {

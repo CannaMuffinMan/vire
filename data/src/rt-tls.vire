@@ -355,9 +355,11 @@ define parkTls with image, labels
   end
   pin with labels, "tls_cred", image
   let image be emitU64 with image, 0
+  pin with labels, "tls_cred8", image
   let image be emitU64 with image, 0
   pin with labels, "tls_ctxt", image
   let image be emitU64 with image, 0
+  pin with labels, "tls_ctxt8", image
   let image be emitU64 with image, 0
   pin with labels, "tls_sch", image
   let image be emitU32 with image, 0
@@ -444,6 +446,8 @@ define parkTls with image, labels
   let image be emitU32 with image, 0
   pin with labels, "tls_plain_off", image
   let image be emitU32 with image, 0
+  pin with labels, "tls_dec_have", image
+  let image be emitU32 with image, 0
   pin with labels, "tls_inbuf", image
   let image be emitU32 with image, 0
   pin with labels, "tls_inbuf4", image
@@ -455,6 +459,18 @@ define parkTls with image, labels
   pin with labels, "tls_inbuf20", image
   let image be emitU32 with image, 0
   pin with labels, "tls_inbuf24", image
+  let image be emitU64 with image, 0
+  pin with labels, "tls_inbuf32", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf36", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf40", image
+  let image be emitU64 with image, 0
+  pin with labels, "tls_inbuf48", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf52", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf56", image
   let image be emitU64 with image, 0
   pin with labels, "tls_outbuf", image
   let image be emitU32 with image, 0

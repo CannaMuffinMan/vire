@@ -492,9 +492,13 @@ public class TlsSchannelTests
             Assert.Contains("15, 136", afterSend);
             Assert.DoesNotContain("15, 134", afterSend);
             Assert.Contains("tls_inbuf20", hs);
-            Assert.Contains("emitMovImm32At with image, fixes, \"tls_indesc4\", 2", peSrc);
+            Assert.Contains("emitMovImm32At with image, fixes, \"tls_indesc4\", 4", peSrc);
             Assert.Contains("ths_xgo", peSrc);
-            Assert.Contains("stub_ep_tls", peSrc.Substring(peSrc.IndexOf("pin with labels, \"sac_bad\"", StringComparison.Ordinal)));
+            string sac = peSrc.Substring(peSrc.IndexOf("pin with labels, \"sac_bad\"", StringComparison.Ordinal));
+            Assert.Contains("iat_dsc", sac);
+            Assert.Contains("iat_fch", sac);
+            Assert.Contains("tls_ep_raw", sac);
+            Assert.DoesNotContain("stub_ep_tls", sac.Substring(0, sac.IndexOf("pin with labels, \"sac_fail\"", StringComparison.Ordinal)));
             string enc = peSrc.Substring(peSrc.IndexOf("define emitTlsCrypt", StringComparison.Ordinal));
             int dataPv = enc.IndexOf("fixes, \"tls_bufs24\"", StringComparison.Ordinal);
             Assert.True(dataPv > 0);
@@ -504,6 +508,14 @@ public class TlsSchannelTests
             int trailPv = enc.IndexOf("fixes, \"tls_bufs40\"", StringComparison.Ordinal);
             string beforeTrail = enc.Substring(Math.Max(0, trailPv - 220), 220);
             Assert.Contains("72, 1, 200, 139, 77, 232, 72, 1, 200, 72, 137, 5", beforeTrail);
+            int decAt = enc.IndexOf("pin with labels, \"tls_dec\"", StringComparison.Ordinal);
+            string dec = enc.Substring(decAt);
+            Assert.Contains("emitMovImm32At with image, fixes, \"tls_desc4\", 4", dec);
+            Assert.Contains("72, 141, 21", dec);
+            Assert.Contains("fixes, \"tls_desc\"", dec);
+            Assert.Contains("69, 49, 192, 69, 49, 201", dec);
+            Assert.DoesNotContain("49, 210, 76, 141, 5", dec.Substring(0, dec.IndexOf("iat_dec", StringComparison.Ordinal)));
+            Assert.Contains("72, 137, 5", dec.Substring(0, dec.IndexOf("tls_desc8", StringComparison.Ordinal)));
         }
         finally
         {

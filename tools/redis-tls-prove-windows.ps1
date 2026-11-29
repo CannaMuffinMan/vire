@@ -173,5 +173,5 @@ try {
     Write-Output "redis windows tls prove ok"
 } finally {
     try { if ($proc -and -not $proc.HasExited) { $proc.Kill() } } catch { }
-    Forget-NewUserCngKeys $script:cngBefore
+    Forget-NewUserCngKeys $script:cngBefore "redis-tls-prove"
 }

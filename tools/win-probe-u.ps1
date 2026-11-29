@@ -68,12 +68,20 @@ function Snapshot-UserCngKeys {
     }
     return $h
 }
-function Forget-NewUserCngKeys($before) {
+function Forget-NewUserCngKeys($before, $item) {
+    if ($null -eq $before) { return }
+    if (-not $item) { $item = "item" }
     $d = Join-Path $env:APPDATA "Microsoft\Crypto\Keys"
     if (-not (Test-Path -LiteralPath $d)) { return }
     Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | ForEach-Object {
         if (-not $before.ContainsKey($_.Name)) {
-            try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop } catch { }
+            $n = $_.Length
+            try {
+                Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop
+                P ("KEY_CLEANUP item=" + $item + " file=" + $_.Name + " bytes=" + $n)
+            } catch {
+                P ("KEY_CLEANUP_FAIL item=" + $item + " file=" + $_.Name + " bytes=" + $n)
+            }
         }
     }
 }
@@ -95,12 +103,12 @@ function Run-Item([string]$Name, [string]$Rel, [string[]]$DotnetArgs) {
     $null = $p.Handle
     if (-not $p.WaitForExit(900000)) {
         Stop-Tree $p.Id
-        Forget-NewUserCngKeys $keysBefore
+        Forget-NewUserCngKeys $keysBefore $Name
         Fail ($Name + " wall timeout")
         return
     }
     $p.WaitForExit()
-    Forget-NewUserCngKeys $keysBefore
+    Forget-NewUserCngKeys $keysBefore $Name
     $out = ""
     $err = ""
     if (Test-Path $outLog) { $out = [IO.File]::ReadAllText($outLog) }

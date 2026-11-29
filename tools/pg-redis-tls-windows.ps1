@@ -187,7 +187,7 @@ Write-Output "pe_untrusted_ca_fail_closed"
             try { $echoProc.Kill() } catch { }
         }
     } catch { }
-    Forget-NewUserCngKeys $script:cngBefore
+    Forget-NewUserCngKeys $script:cngBefore "pg-redis-tls"
 }
 Write-Output "PASS_AFTER at $AfterSha PE wrap/pg/redis import SChannel; wrap ping; hostname mismatch and untrusted CA fail closed"
 Write-Output "pg_redis_tls_windows ok"

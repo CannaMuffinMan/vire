@@ -190,6 +190,6 @@ try {
     try { if ($mitmProc -and -not $mitmProc.HasExited) { Stop-Process -Id $mitmProc.Id -Force } } catch { }
 }
 
-Forget-NewUserCngKeys $script:cngBefore
+Forget-NewUserCngKeys $script:cngBefore "pg-peercert"
 Write-Output "PASS_AFTER at $AfterSha PE tls_peer_cert PLUS vs pg-tls-stub; MITM cert fail-closed; PE tls_end_point SHA-384/512"
 Write-Output "pg_peercert_windows pass"

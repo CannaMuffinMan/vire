@@ -7,13 +7,20 @@ function Snapshot-UserCngKeys {
     return $h
 }
 
-function Forget-NewUserCngKeys($before) {
+function Forget-NewUserCngKeys($before, $item) {
     if ($null -eq $before) { return }
+    if (-not $item) { $item = "item" }
     $d = Join-Path $env:APPDATA "Microsoft\Crypto\Keys"
     if (-not (Test-Path -LiteralPath $d)) { return }
     Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | ForEach-Object {
         if (-not $before.ContainsKey($_.Name)) {
-            try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop } catch { }
+            $n = $_.Length
+            try {
+                Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop
+                Write-Output ("KEY_CLEANUP item=" + $item + " file=" + $_.Name + " bytes=" + $n)
+            } catch {
+                Write-Output ("KEY_CLEANUP_FAIL item=" + $item + " file=" + $_.Name + " bytes=" + $n)
+            }
         }
     }
 }

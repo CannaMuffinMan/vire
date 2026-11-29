@@ -172,5 +172,5 @@ try {
 } finally {
     try { if ($echoProc -and -not $echoProc.HasExited) { $echoProc.Kill() } } catch { }
     try { if ($nProc -and -not $nProc.HasExited) { $nProc.Kill() } } catch { }
-    Forget-NewUserCngKeys $script:cngBefore
+    Forget-NewUserCngKeys $script:cngBefore "pg-tls-prove"
 }
