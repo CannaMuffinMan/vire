@@ -38,6 +38,7 @@ static class ProofTls
             Encoding utf8 = new UTF8Encoding(false);
             File.WriteAllText(certPath, cert.ExportCertificatePem(), utf8);
             File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem(), utf8);
+            ForgetWindowsKey(cert);
         }
     }
 
@@ -57,6 +58,10 @@ static class ProofTls
             X509Certificate2 exportCert = cert.HasPrivateKey ? cert : cert.CopyWithPrivateKey(rsa);
             File.WriteAllBytes(pfxPath, exportCert.Export(X509ContentType.Pfx, pw));
             File.WriteAllText(cerPath, Pem("CERTIFICATE", exportCert.Export(X509ContentType.Cert)), new UTF8Encoding(false));
+            ForgetWindowsKey(exportCert);
+            if (!object.ReferenceEquals(exportCert, cert))
+                exportCert.Dispose();
+            ForgetWindowsKey(cert);
         }
     }
 
@@ -121,9 +126,37 @@ static class ProofTls
         return opts;
     }
 
+    static void ForgetWindowsKey(X509Certificate2 cert)
+    {
+        if (cert == null || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            using (RSA rsa = cert.GetRSAPrivateKey())
+            {
+                RSACng cng = rsa as RSACng;
+                if (cng != null && cng.Key != null)
+                {
+                    try { cng.Key.Delete(); } catch (CryptographicException) { }
+                }
+                RSACryptoServiceProvider csp = rsa as RSACryptoServiceProvider;
+                if (csp != null)
+                {
+                    try { csp.PersistKeyInCsp = false; } catch (CryptographicException) { }
+                }
+            }
+        }
+        catch (CryptographicException) { }
+        catch (PlatformNotSupportedException) { }
+    }
+
+    public static X509Certificate2 LoadStubPfx(string pfxPath, string password)
+    {
+        return X509CertificateLoader.LoadPkcs12FromFile(pfxPath, password, X509KeyStorageFlags.Exportable);
+    }
+
     public static int TlsEcho(string pfxPath, string password)
     {
-        X509Certificate2 cert = X509CertificateLoader.LoadPkcs12FromFile(pfxPath, password);
+        X509Certificate2 cert = LoadStubPfx(pfxPath, password);
         TcpListener l = new TcpListener(IPAddress.Loopback, 0);
         l.Start();
         int port = ((IPEndPoint)l.LocalEndpoint).Port;

@@ -138,6 +138,9 @@ try {
     Write-Output "pg_tls_stub_honest 127.0.0.1:$port"
     $r = Invoke-PePg $port "data/pg-peercert.pem" "honest"
     Write-Output $r.Out
+    Write-Output "honest_pe_exit $($r.Code)"
+    Write-Output ("honest_pe_status_hex 0x{0:X8}" -f $r.Code)
+    if ($r.Out -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("honest_pe_schannel_status 0x" + $Matches[1]) }
     if ($r.Code -ne 0) { throw "honest PE exit $($r.Code)" }
     if ($r.Out -notmatch "ok") { throw "honest PE missing ok" }
     if ($r.Out -notmatch "scram-sha-256-plus") { throw "honest PE missing PLUS" }

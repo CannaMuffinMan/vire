@@ -44,10 +44,10 @@ elif grep -q "PersistKeySet" "$tls"; then
 else
   echo "PASS host_pem_no_persistkeyset"
 fi
-if grep -F -q "65537" "$pe"; then
-  echo "PASS pe_pfx_virtual_isolation"
+if grep -F -q "32769" "$pe" && ! grep -q "emitU32 with image, 65537" "$pe"; then
+  echo "PASS pe_pfx_no_persist_exportable"
 else
-  echo "FAIL pe_pfx_virtual_isolation (want PKCS12_VIRTUAL_ISOLATION_KEY|CRYPT_EXPORTABLE=65537)"
+  echo "FAIL pe_pfx_no_persist_exportable (want PKCS12_NO_PERSIST_KEY|CRYPT_EXPORTABLE=32769)"
   fail=1
 fi
 if grep -F -q "tls_sch44" "$pe" && grep -F -q "tls_sch44" "$ROOT/src/rt-tls.vire"; then
@@ -56,10 +56,10 @@ else
   echo "FAIL pe_schannel_dwflags_offset44"
   fail=1
 fi
-if grep -q "Exportable | X509KeyStorageFlags.EphemeralKeySet" "$tls"; then
-  echo "PASS host_pem_ephemeralkeyset"
+if grep -q "EphemeralKeySet" "$tls" && grep -q "X509KeyStorageFlags.Exportable" "$tls" && grep -q "return ImportPemThenPfx(certPem, keyPem);" "$tls"; then
+  echo "PASS host_pem_windows_exportable_no_createfrompem"
 else
-  echo "FAIL host_pem_ephemeralkeyset"
+  echo "FAIL host_pem_windows_exportable_no_createfrompem"
   fail=1
 fi
 if grep -q "CRYPT_STRING_BASE64_ANY" "$pe" && grep -F -q "emitRel with image, fixes, \"tls_plain\"" "$pe"; then

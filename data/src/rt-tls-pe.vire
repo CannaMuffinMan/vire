@@ -224,7 +224,9 @@ define emitTlsLoadPfx with image, fixes, labels
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_pw"
   emitList with image, [65, 184]
-  emitU32 with image, 65537
+  ~ PKCS12_NO_PERSIST_KEY|CRYPT_EXPORTABLE. VIRTUAL_ISOLATION_KEY (65537) needs VBS
+  ~ and PFXImportCertStore returns NULL on stock Windows 11 → tls_listen exit 1.
+  emitU32 with image, 32769
   let image be emitIat with image, fixes, "iat_pfx"
   emitList with image, [72, 133, 192, 15, 132]
   emitRel with image, fixes, "tpx_fail"

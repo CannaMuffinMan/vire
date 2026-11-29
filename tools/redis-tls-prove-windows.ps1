@@ -49,12 +49,16 @@ function Invoke-Vire {
 
 git cat-file -e "$PinSha^{commit}" 2>$null
 if ($LASTEXITCODE -ne 0) { git fetch --depth 1 origin $PinSha }
-$pinRedis = ""
-try { $pinRedis = (& git -C $Root show "${PinSha}:src/rt-redis.vire") -join "`n" } catch { $pinRedis = "" }
+function Get-GitBlob([string]$Sha, [string]$Path) {
+    git -C $Root cat-file -e "${Sha}:${Path}" 2>$null
+    if ($LASTEXITCODE -ne 0) { return "" }
+    return (& git -C $Root cat-file -p "${Sha}:${Path}") -join "`n"
+}
+$pinRedis = Get-GitBlob $PinSha "src/rt-redis.vire"
 if ($pinRedis -match "redis_open_tls") {
     throw "FAIL_BEFORE expected missing redis_open_tls at $PinSha"
 }
-Write-Output "FAIL_BEFORE at $PinSha source pin: missing redis_open_tls (no worktree rebuild)"
+Write-Output "FAIL_BEFORE at $PinSha source pin: missing redis_open_tls (git cat-file; path absent is the pin)"
 
 # CouchStation has no Redis. This script starts a loopback rediss stub via VireProof.
 $ProofDll = Get-VireProofDll
@@ -145,6 +149,8 @@ try {
         $peCode = $LASTEXITCODE
         Write-Output $peOut
         Write-Output "redis_tls_pe_exit $peCode"
+        Write-Output ("redis_tls_pe_status_hex 0x{0:X8}" -f $peCode)
+        if ("$peOut" -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("redis_tls_pe_schannel_status 0x" + $Matches[1]) }
         if ($peCode -ne 0) { throw "redis TLS PE exit $peCode" }
         $hostNorm = (($hostOut | Out-String) -replace '\r', '').Trim()
         $peNorm = (($peOut | Out-String) -replace '\r', '').Trim()

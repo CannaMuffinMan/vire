@@ -74,7 +74,8 @@ public class TlsTests
         Assert.Contains("76, 137, 77, 208", File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")));
         Assert.Contains("4c894dd0", File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-blob.txt")));
         string peTlsSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
-        Assert.Contains("65537", peTlsSrc);
+        Assert.Contains("32769", peTlsSrc);
+        Assert.DoesNotContain("emitU32 with image, 65537", peTlsSrc);
         Assert.Contains("CRYPT_STRING_BASE64_ANY", peTlsSrc);
         Assert.Contains("[49, 210, 65, 184]\n  emitU32 with image, 6", peTlsSrc);
         Assert.DoesNotContain("[49, 210, 65, 184]\n  emitU32 with image, 1", peTlsSrc);

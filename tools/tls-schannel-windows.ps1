@@ -96,7 +96,15 @@ $proc = [System.Diagnostics.Process]::Start($psi)
 $line = $null
 $deadline = [DateTime]::UtcNow.AddSeconds(20)
 while ([DateTime]::UtcNow -lt $deadline) {
-    if ($proc.HasExited) { throw "PE tls_listen exited $($proc.ExitCode) $($proc.StandardError.ReadToEnd())" }
+    if ($proc.HasExited) {
+        $err = $proc.StandardError.ReadToEnd()
+        $so = $proc.StandardOutput.ReadToEnd()
+        Write-Output $so
+        Write-Output "tls_listen_pe_exit $($proc.ExitCode)"
+        Write-Output ("tls_listen_pe_status_hex 0x{0:X8}" -f $proc.ExitCode)
+        if ("$so$err" -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("tls_listen_pe_schannel_status 0x" + $Matches[1]) }
+        throw "PE tls_listen exited $($proc.ExitCode) $err"
+    }
     if ($proc.StandardOutput.Peek() -ge 0) {
         $line = $proc.StandardOutput.ReadLine()
         if ($line -match "listening on 127.0.0.1:(\d+)") {

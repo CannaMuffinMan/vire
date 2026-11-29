@@ -49,13 +49,17 @@ function Invoke-Vire {
 
 git cat-file -e "$PinSha^{commit}" 2>$null
 if ($LASTEXITCODE -ne 0) { git fetch --depth 1 origin $PinSha }
-$pinTls = (& git -C $Root show "${PinSha}:src/rt-tls.vire") -join "`n"
-$pinPg = ""
-try { $pinPg = (& git -C $Root show "${PinSha}:src/rt-pg.vire") -join "`n" } catch { $pinPg = "" }
+function Get-GitBlob([string]$Sha, [string]$Path) {
+    git -C $Root cat-file -e "${Sha}:${Path}" 2>$null
+    if ($LASTEXITCODE -ne 0) { return "" }
+    return (& git -C $Root cat-file -p "${Sha}:${Path}") -join "`n"
+}
+$pinTls = Get-GitBlob $PinSha "src/rt-tls.vire"
+$pinPg = Get-GitBlob $PinSha "src/rt-pg.vire"
 if ($pinTls -match "rt_tls_wrap" -and $pinPg -match "pg_open_ssl") {
     throw "FAIL_BEFORE expected missing tls_wrap/pg_open_ssl at $PinSha"
 }
-Write-Output "FAIL_BEFORE at $PinSha source pin: missing tls_wrap/pg_open_ssl (no worktree rebuild)"
+Write-Output "FAIL_BEFORE at $PinSha source pin: missing tls_wrap/pg_open_ssl (git cat-file; path absent is the pin)"
 
 # CouchStation has no PostgreSQL 16. This script starts a loopback SSLRequest TLS stub
 # via tools/VireProof (pg-tls-stub). Named skip only if vire-proof cannot start.
@@ -143,6 +147,8 @@ try {
         $peCode = $LASTEXITCODE
         Write-Output $peOut
         Write-Output "pg_tls_pe_exit $peCode"
+        Write-Output ("pg_tls_pe_status_hex 0x{0:X8}" -f $peCode)
+        if ("$peOut" -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("pg_tls_pe_schannel_status 0x" + $Matches[1]) }
         if ($peCode -ne 0) { throw "pg TLS PE exit $peCode" }
         $hostNorm = (($hostOut | Out-String) -replace '\r', '').Trim()
         $peNorm = (($peOut | Out-String) -replace '\r', '').Trim()

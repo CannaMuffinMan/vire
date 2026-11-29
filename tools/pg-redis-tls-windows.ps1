@@ -137,8 +137,12 @@ if ($code -ne 0) { throw "PE wrap-run compile failed" }
 $env:VIRE_BUDGET = "5000000"
 Convert-HexToExe (Join-Path $Data "pg-redis-wrap-run.hex") (Join-Path $Data "pg-redis-wrap-run.exe")
 $wrapOut = & (Join-Path $Data "pg-redis-wrap-run.exe")
+$wrapCode = $LASTEXITCODE
 Write-Output $wrapOut
-if ("$wrapOut" -notmatch "PONG") { throw "PE tls_wrap ping missing PONG" }
+Write-Output "wrap_pe_exit $wrapCode"
+Write-Output ("wrap_pe_status_hex 0x{0:X8}" -f $wrapCode)
+if ("$wrapOut" -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("wrap_pe_schannel_status 0x" + $Matches[1]) }
+if ("$wrapOut" -notmatch "PONG") { throw "PE tls_wrap ping missing PONG (exit $wrapCode)" }
 Write-Output "pe_tls_wrap_ping_ok"
 
 $bad = @"

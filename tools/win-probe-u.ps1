@@ -34,10 +34,15 @@ if ($pe -match 'fixes, "tls_plain"' -and $pe -match 'fixes, "tls_outbuf8"') {
 } else {
     Fail "src_hs_out_tls_plain"
 }
-if ($tlsCs -match "Exportable \| X509KeyStorageFlags.EphemeralKeySet") {
-    P "PASS src_host_ephemeral_exportable"
+if ($tlsCs -match "X509KeyStorageFlags.Exportable" -and $tlsCs -match "return ImportPemThenPfx\(certPem, keyPem\);") {
+    P "PASS src_host_exportable_no_createfrompem"
 } else {
-    Fail "src_host_ephemeral_exportable"
+    Fail "src_host_exportable_no_createfrompem"
+}
+if ($pe -match "emitU32 with image, 32769" -and $pe -notmatch "emitU32 with image, 65537") {
+    P "PASS src_pe_pfx_32769"
+} else {
+    Fail "src_pe_pfx_32769"
 }
 if ($tlsCs -match "PersistKeySet" -or $tlsCs -match "MachineKeySet") {
     Fail "src_host_no_persist_flags"
@@ -80,7 +85,24 @@ function Run-Item([string]$Name, [string]$Rel, [string[]]$DotnetArgs) {
         Write-Host $err
     }
     $code = [int]$p.ExitCode
-    $ok = ($code -eq 0) -and (($out + $err) -match "PASS_AFTER|\bPASS\b|Passed!")
+    $blob = $out + $err
+    foreach ($pat in @(
+        "tls_listen_pe_exit \d+",
+        "tls_listen_pe_schannel_status 0x[0-9A-Fa-f]+",
+        "pg_tls_pe_exit \d+",
+        "pg_tls_pe_schannel_status 0x[0-9A-Fa-f]+",
+        "redis_tls_pe_exit \d+",
+        "redis_tls_pe_schannel_status 0x[0-9A-Fa-f]+",
+        "honest_pe_exit \d+",
+        "honest_pe_schannel_status 0x[0-9A-Fa-f]+",
+        "wrap_pe_exit \d+",
+        "wrap_pe_schannel_status 0x[0-9A-Fa-f]+",
+        "schannel_status 0x[0-9A-Fa-f]+"
+    )) {
+        $m = [regex]::Matches($blob, $pat)
+        foreach ($hit in $m) { P ("PE_STAGE " + $Name + " " + $hit.Value) }
+    }
+    $ok = ($code -eq 0) -and ($blob -match "PASS_AFTER|\bPASS\b|Passed!")
     if ($ok) { P ("PASS " + $Name + " exit " + $code) }
     else { Fail ($Name + " exit " + $code) }
 }

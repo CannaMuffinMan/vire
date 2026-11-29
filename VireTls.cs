@@ -51,18 +51,9 @@ static class VireTls
 
     static X509Certificate2 LoadWindowsPemPair(string certPem, string keyPem)
     {
-        Exception first = null;
-        try
-        {
-            using (X509Certificate2 loaded = X509Certificate2.CreateFromPem(certPem, keyPem))
-                return ExportAndReloadPfx(loaded);
-        }
-        catch (Exception ex) { first = ex; }
-        try { return ImportPemThenPfx(certPem, keyPem); }
-        catch (Exception ex)
-        {
-            throw new CryptographicException("CreateFromPem " + ExceptionChain(first) + " ; ImportFromPem " + ExceptionChain(ex));
-        }
+        // CreateFromPem(cert, key) persists a CNG file under %APPDATA%\Microsoft\Crypto\Keys
+        // before any PFX reload. Import the key in memory, then load PKCS#12 once.
+        return ImportPemThenPfx(certPem, keyPem);
     }
 
     static X509Certificate2 ImportPemThenPfx(string certPem, string keyPem)
@@ -98,10 +89,13 @@ static class VireTls
 
     internal static X509Certificate2 LoadPkcs12ForListen(byte[] pfx, string password)
     {
-        return X509CertificateLoader.LoadPkcs12(
-            pfx,
-            password,
-            X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
+        // Windows Schannel AuthenticateAsServer / AcceptSecurityContext cannot use
+        // EphemeralKeySet private keys (handshake EOF). Exportable persist + DeleteImportedKey
+        // on release. Non-Windows keeps EphemeralKeySet so the key never hits disk.
+        X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable;
+        if (!OperatingSystem.IsWindows())
+            flags |= X509KeyStorageFlags.EphemeralKeySet;
+        return X509CertificateLoader.LoadPkcs12(pfx, password, flags);
     }
 
     internal static void ReleaseListenCertificate(X509Certificate2 cert)
