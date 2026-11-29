@@ -122,6 +122,7 @@ static class VireTls
         if (cert == null) return;
         LastKeyDeleteNote = "";
         HashSet<string> beforeKeys = ListenKeysBefore != null ? ListenKeysBefore : SnapshotUserKeyFiles();
+        RememberAppearedKeys(beforeKeys);
         X509Certificate2[] extra;
         lock (TrackedKeyLock)
         {
@@ -156,6 +157,8 @@ static class VireTls
     {
         if (cert == null) return;
         TrackCertificateKeys(cert);
+        if (ListenKeysBefore != null)
+            RememberAppearedKeys(ListenKeysBefore);
         lock (TrackedKeyLock)
             HeldCerts.Add(cert);
     }
@@ -333,9 +336,12 @@ static class VireTls
                 Thread.Sleep(50);
             }
             if (!KeyFileStillPresent(leaf))
-                NoteDelete("ok");
-            else if (LastKeyDeleteNote.Length == 0)
-                NoteDelete("notfound");
+            {
+                if (LastKeyDeleteNote.Length == 0)
+                    NoteDelete("ok");
+            }
+            else
+                NoteDelete("leftover");
         }
     }
 
@@ -575,7 +581,8 @@ static class VireTls
         }
         catch (CryptographicException ex)
         {
-            NoteDelete(KeysetDoesNotExist(ex) ? "notfound" : ex.GetType().Name);
+            if (!KeysetDoesNotExist(ex))
+                NoteDelete(ex.GetType().Name);
         }
     }
 
@@ -600,7 +607,8 @@ static class VireTls
             }
             catch (CryptographicException ex)
             {
-                NoteDelete(KeysetDoesNotExist(ex) ? "notfound" : ex.GetType().Name);
+                if (!KeysetDoesNotExist(ex))
+                    NoteDelete(ex.GetType().Name);
             }
         }
         foreach (string path in EnumerateMatchingKeyFiles(name))
@@ -617,9 +625,7 @@ static class VireTls
             }
             catch (CryptographicException ex)
             {
-                if (KeysetDoesNotExist(ex))
-                    NoteDelete("notfound");
-                else
+                if (!KeysetDoesNotExist(ex))
                 {
                     try { File.Delete(path); NoteDelete("ok"); }
                     catch (Exception ex2) { NoteDelete(ex2.GetType().Name); }

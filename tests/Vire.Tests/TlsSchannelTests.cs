@@ -708,11 +708,11 @@ public class TlsSchannelTests
             int dataPv = enc.IndexOf("fixes, \"tls_bufs24\"", StringComparison.Ordinal);
             Assert.True(dataPv > 0);
             string beforePv = enc.Substring(Math.Max(0, dataPv - 180), 180);
-            Assert.Contains("76, 1, 240, 72, 137, 5", beforePv);
+            Assert.Contains("139, 77, 224, 72, 1, 200, 72, 137, 5", beforePv);
             Assert.DoesNotContain("3, 69, 224, 72, 137, 5", enc.Substring(0, dataPv + 20));
             int trailPv = enc.IndexOf("fixes, \"tls_bufs40\"", StringComparison.Ordinal);
             string beforeTrail = enc.Substring(Math.Max(0, trailPv - 220), 220);
-            Assert.Contains("76, 1, 240, 76, 1, 232, 72, 137, 5", beforeTrail);
+            Assert.Contains("72, 1, 200, 139, 77, 176, 72, 1, 200, 72, 137, 5", beforeTrail);
             int decAt = enc.IndexOf("pin with labels, \"tls_dec\"", StringComparison.Ordinal);
             string dec = enc.Substring(decAt);
             Assert.Contains("emitMovImm32At with image, fixes, \"tls_desc4\", 4", dec);
@@ -740,12 +740,12 @@ public class TlsSchannelTests
             Assert.Contains("tenc_havemax", enc);
             Assert.Contains("tenc_chunk", enc);
             Assert.Contains("tls_sizes8", enc);
-            Assert.Contains("83, 86, 87, 65, 84, 65, 85, 65, 86", enc);
             int maxLoad = enc.IndexOf("emitRel with image, fixes, \"tls_sizes8\"", StringComparison.Ordinal);
             Assert.True(maxLoad > 0);
-            Assert.Contains("68, 139, 37", enc.Substring(Math.Max(0, maxLoad - 80), 80));
+            Assert.Contains("139, 13", enc.Substring(Math.Max(0, maxLoad - 80), 80));
             Assert.DoesNotContain("emitRelTail with image, fixes, \"tls_sizes8\"", enc);
-            Assert.Contains("76, 1, 238, 68, 41, 235", enc);
+            Assert.Contains("139, 69, 176, 72, 1, 69, 240, 41, 69, 192", enc);
+            Assert.DoesNotContain("76, 1, 238", enc);
             Assert.Contains("emitJmpTo with image, fixes, \"tenc_more\"", enc);
             string park = File.ReadAllText(Path.Combine(root, "src", "rt-tls.vire"));
             int sizes = park.IndexOf("pin with labels, \"tls_sizes\"", StringComparison.Ordinal);
@@ -782,6 +782,9 @@ public class TlsSchannelTests
         Assert.Equal(100, sum);
         Assert.Equal(new int[] { 10 }, EncChunks(10, 0));
         Assert.Equal(-1, EncLoopStatus(8, 0, false));
+        int[] big = EncChunks(0x10000, 0x4000);
+        Assert.Equal(4, big.Length);
+        Assert.Equal(new int[] { 0x4000, 0x4000, 0x4000, 0x4000 }, big);
         string root = DualMode.FindRoot();
         byte[] blob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-blob.txt")));
         string[] names = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
@@ -789,8 +792,12 @@ public class TlsSchannelTests
         int more = pins["tenc_more"];
         int chunk = pins["tenc_chunk"];
         byte[] loop = Slice(blob, more, chunk);
-            Assert.True(IndexOf(loop, new byte[] { 0x44, 0x8B, 0x25 }) >= 0, "mov r12d, [tls_sizes8] (cbMaximumMessage at +8)");
-            Assert.True(IndexOf(loop, new byte[] { 0x41, 0xBC, 0x00, 0x40, 0x00, 0x00 }) >= 0, "default 16384 in r12d");
+        Assert.True(IndexOf(loop, new byte[] { 0x8B, 0x0D }) >= 0, "mov ecx, [tls_sizes8] (cbMaximumMessage at +8)");
+        Assert.True(IndexOf(loop, new byte[] { 0xB9, 0x00, 0x40, 0x00, 0x00 }) >= 0, "default 16384 in ecx");
+        byte[] enc = Slice(blob, pins["tls_enc"], pins["tls_dec"]);
+        Assert.True(IndexOf(enc, new byte[] { 0x8B, 0x45, 0xB0, 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0 }) >= 0,
+            "ptr += chunk; remaining -= chunk from the chunk slot, not SecBuffer cbBuffer");
+        Assert.True(IndexOf(enc, new byte[] { 0x01, 0x45, 0xC0 }) < 0, "remaining must not be added to");
     }
 
     [Fact]

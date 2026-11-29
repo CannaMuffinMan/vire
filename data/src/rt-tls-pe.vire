@@ -708,49 +708,49 @@ end
 define emitTlsCrypt with image, fixes, labels
   ~ tls_enc: rcx unused, rdx=src, r8=len. uses tls_fd. eax=bytes or -1
   pin with labels, "tls_enc", image
-  ~ rsi=src rbx=remaining rdi=orig r12=maxmsg r13=chunk r14=hdr. All callee-saved.
+  ~ stack slots: [rbp-16]=ptr [rbp-64]=remaining [rbp-32]=hdr [rbp-40]=send [rbp-80]=chunk [rbp-8]=orig
+  ~ remaining is only written as remaining -= chunk (29 45 C0) from chunk slot only after send.
   emitPro with image
-  emitList with image, [83, 86, 87, 65, 84, 65, 85, 65, 86]
-  emitList with image, [72, 137, 214, 76, 137, 195, 76, 137, 199]
+  emitList with image, [72, 137, 85, 240, 76, 137, 69, 192, 68, 137, 69, 248]
   pin with labels, "tenc_more", image
-  emitList with image, [133, 219, 15, 132]
+  emitList with image, [139, 69, 192, 133, 192, 15, 132]
   emitRel with image, fixes, "tenc_ok"
-  emitList with image, [68, 139, 37]
+  emitList with image, [139, 13]
   emitRel with image, fixes, "tls_sizes8"
-  emitList with image, [69, 133, 228, 15, 133]
+  emitList with image, [133, 201, 15, 133]
   emitRel with image, fixes, "tenc_havemax"
-  emitList with image, [65, 188]
+  emitList with image, [185]
   emitU32 with image, 16384
   pin with labels, "tenc_havemax", image
-  emitList with image, [69, 133, 228, 15, 132]
+  emitList with image, [133, 201, 15, 132]
   emitRel with image, fixes, "tenc_fail"
-  emitList with image, [137, 216, 68, 57, 224, 15, 134]
+  emitList with image, [139, 69, 192, 57, 200, 15, 134]
   emitRel with image, fixes, "tenc_chunk"
-  emitList with image, [68, 137, 224]
+  emitList with image, [137, 200]
   pin with labels, "tenc_chunk", image
   emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "tenc_fail"
-  emitList with image, [65, 137, 197, 137, 29]
+  emitList with image, [137, 69, 176, 139, 69, 192, 137, 5]
   emitRel with image, fixes, "tls_dec_have"
-  emitList with image, [68, 139, 53]
+  emitList with image, [139, 5]
   emitRel with image, fixes, "tls_sizes"
-  emitList with image, [72, 141, 13]
+  emitList with image, [137, 69, 224, 72, 141, 13]
   emitRel with image, fixes, "tls_iobuf"
-  emitList with image, [76, 1, 241, 72, 137, 242, 69, 137, 232]
+  emitList with image, [72, 1, 193, 72, 139, 85, 240, 76, 139, 69, 176]
   emitCallTo with image, fixes, "tls_copy"
-  emitList with image, [68, 137, 240, 137, 5]
+  emitList with image, [139, 69, 224, 137, 5]
   emitRel with image, fixes, "tls_bufs"
   emitMovImm32At with image, fixes, "tls_bufs4", 7
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "tls_iobuf"
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_bufs8"
-  emitList with image, [68, 137, 232, 137, 5]
+  emitList with image, [139, 69, 176, 137, 5]
   emitRel with image, fixes, "tls_bufs16"
   emitMovImm32At with image, fixes, "tls_bufs20", 1
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "tls_iobuf"
-  emitList with image, [76, 1, 240, 72, 137, 5]
+  emitList with image, [139, 77, 224, 72, 1, 200, 72, 137, 5]
   emitRel with image, fixes, "tls_bufs24"
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_sizes4"
@@ -759,7 +759,7 @@ define emitTlsCrypt with image, fixes, labels
   emitMovImm32At with image, fixes, "tls_bufs36", 6
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "tls_iobuf"
-  emitList with image, [76, 1, 240, 76, 1, 232, 72, 137, 5]
+  emitList with image, [139, 77, 224, 72, 1, 200, 139, 77, 176, 72, 1, 200, 72, 137, 5]
   emitRel with image, fixes, "tls_bufs40"
   emitMovImm32At with image, fixes, "tls_bufs48", 0
   emitMovImm32At with image, fixes, "tls_bufs52", 0
@@ -802,13 +802,13 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_bufs48"
   emitList with image, [133, 192, 15, 136]
   emitRel with image, fixes, "tenc_fail"
-  emitList with image, [76, 1, 238, 68, 41, 235]
+  emitList with image, [139, 69, 176, 72, 1, 69, 240, 41, 69, 192]
   emitJmpTo with image, fixes, "tenc_more"
   pin with labels, "tenc_ok", image
-  emitList with image, [137, 248, 65, 94, 65, 93, 65, 92, 95, 94, 91]
+  emitList with image, [139, 69, 248]
   emitEpi with image
   pin with labels, "tenc_fail", image
-  emitList with image, [65, 94, 65, 93, 65, 92, 95, 94, 91, 184]
+  emitList with image, [184]
   emitU32 with image, 4294967295
   emitEpi with image
 
