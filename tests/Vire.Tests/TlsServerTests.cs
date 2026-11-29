@@ -324,11 +324,13 @@ public class TlsServerTests : IDisposable
             san.AddDnsName("localhost");
             san.AddIpAddress(IPAddress.Loopback);
             req.CertificateExtensions.Add(san.Build());
-            using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+            X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1));
+            try
             {
                 File.WriteAllText(certPath, cert.ExportCertificatePem());
                 File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem());
             }
+            finally { VireTls.ReleaseListenCertificate(cert); }
         }
     }
 

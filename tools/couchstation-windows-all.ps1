@@ -36,6 +36,20 @@ function After-Child {
     Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
     Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
 }
+function Get-UserKeysSnapshot {
+    $dirs = New-Object System.Collections.Generic.List[string]
+    if ($env:APPDATA) { [void]$dirs.Add((Join-Path $env:APPDATA "Microsoft\Crypto\Keys")) }
+    if ($env:LOCALAPPDATA) { [void]$dirs.Add((Join-Path $env:LOCALAPPDATA "Microsoft\Crypto\Keys")) }
+    $n = 0
+    $i = 0
+    while ($i -lt $dirs.Count) {
+        $d = $dirs[$i]
+        $i = $i + 1
+        if (-not (Test-Path -LiteralPath $d)) { continue }
+        $n = $n + @(Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue).Count
+    }
+    return $n
+}
 function Write-ProofLog([string]$msg) {
     Add-Content -LiteralPath $script:ProofLog -Value $msg
 }
@@ -54,8 +68,13 @@ function Run-Proof([string]$Name, [scriptblock]$Body) {
     $script:ProofLog = Join-Path $Data ("couchstation-" + $Name + ".log")
     Set-Content -LiteralPath $script:ProofLog -Value "BEGIN $Name sha $Head"
     Log "BEGIN $Name sha $Head log $($script:ProofLog)"
+    $keysBefore = Get-UserKeysSnapshot
     try {
         & $Body
+        $keysAfter = Get-UserKeysSnapshot
+        if ($keysAfter -ne $keysBefore) {
+            throw ("UserKeys $keysBefore -> $keysAfter after $Name")
+        }
         Log "PASS $Name sha $Head exit 0"
         $script:Results.Add("PASS $Name exit 0")
         $script:ExitCodes.Add("$Name 0")
@@ -166,7 +185,6 @@ function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
 
 Run-Proof "ps51-parse" { Run-Script "tools/check-ps51-parse.ps1" }
 Run-Proof "harness-exit-guard" { Test-HarnessExitGuard }
-Run-Proof "win-probe-t" { Run-Script "tools/win-probe-t.ps1" }
 
 Run-Proof "dotnet-build" {
     dotnet build (Join-Path $Root "vire.csproj") -c Release --nologo
@@ -175,6 +193,8 @@ Run-Proof "dotnet-build" {
     dotnet build (Join-Path $Root "tools/VireProof/VireProof.csproj") -c Release --nologo
     if ($LASTEXITCODE -ne 0) { throw "vire-proof build failed" }
 }
+
+Run-Proof "win-probe-t" { Run-Script "tools/win-probe-t.ps1" }
 
 Run-Proof "windows-host-csproj" { Run-Script "tools/windows-host-csproj-windows.ps1" }
 

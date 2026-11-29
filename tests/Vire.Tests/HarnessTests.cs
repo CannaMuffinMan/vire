@@ -217,6 +217,10 @@ public class HarnessTests
         Assert.Contains("Get-ProofTail", all);
         Assert.Contains("check-ps51-parse.ps1", all);
         Assert.Contains("ps51-parse", all);
+        Assert.Contains("Get-UserKeysSnapshot", all);
+        int buildAt = all.IndexOf("Run-Proof \"dotnet-build\"", StringComparison.Ordinal);
+        int probeAt = all.IndexOf("Run-Proof \"win-probe-t\"", StringComparison.Ordinal);
+        Assert.True(buildAt >= 0 && probeAt > buildAt, "win-probe-t must run after dotnet-build");
         Assert.DoesNotContain("[char]96.ToString()", all);
         Assert.Contains("([string][char]96)", all);
         Assert.Contains("native-loopback-proof.ps1", all);

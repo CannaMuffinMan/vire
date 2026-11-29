@@ -356,3 +356,12 @@ Linux after the fix:
 - gen1 **999424** bytes
 - Full xUnit **312 executed, 0 skipped, 312 passed, 0 failed**
 
+## CouchStation non-TLS FAILs after `bf2cf45`
+
+Official `tools/couchstation-windows-all.ps1`: PASS 38 / FAIL 8 / SKIP 0. Five FAILs are TLS (#172 not folded).
+
+- `win-probe-t` ran before `dotnet-build` and died on missing `vire.dll`. Moved after the build.
+- `DebugStepTests.PauseStepSetThenContinue` expected `17\r\n`. Host `VireThreads.Say` and PE `rt_say` write `\n`. Assert `"17\n"`.
+- PE heartbeat 400: unread POST body plus `closesocket` is RST. r4 fini now `recv` 64 then close. linux_flag skips drain. Linger immediates stay (u16 pair / optlen 4). Heartbeat client writes one buffer. Replay 400 cases 20 times.
+- UserKeys: delete via `VireTls.ReleaseListenCertificate` after `CreateSelfSigned` / PFX load in tests and `ProofTls`. Harness `Get-UserKeysSnapshot` must match after each proof. `TlsListenDisposeLeavesNoPersistedPrivateKey` stays Lane U.
+

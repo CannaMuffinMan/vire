@@ -11,6 +11,29 @@ using System.Text;
 
 static class ProofTls
 {
+    static void DropPersistedKey(X509Certificate2 cert)
+    {
+        if (cert == null) return;
+        try
+        {
+            using (RSA rsa = cert.GetRSAPrivateKey())
+            {
+                RSACng cng = rsa as RSACng;
+                if (cng != null && cng.Key != null)
+                {
+                    try { cng.Key.Delete(); } catch (CryptographicException) { }
+                }
+                RSACryptoServiceProvider csp = rsa as RSACryptoServiceProvider;
+                if (csp != null)
+                {
+                    try { csp.PersistKeyInCsp = false; } catch (CryptographicException) { }
+                }
+            }
+        }
+        catch (CryptographicException) { }
+        try { cert.Dispose(); } catch (Exception) { }
+    }
+
     static string Pem(string type, byte[] der)
     {
         return "-----BEGIN " + type + "-----\n"
@@ -33,11 +56,15 @@ static class ProofTls
     public static void WritePem(string certPath, string keyPath)
     {
         using (RSA rsa = RSA.Create(2048))
-        using (X509Certificate2 cert = MakeCert(rsa, HashAlgorithmName.SHA256, false))
         {
-            Encoding utf8 = new UTF8Encoding(false);
-            File.WriteAllText(certPath, cert.ExportCertificatePem(), utf8);
-            File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem(), utf8);
+            X509Certificate2 cert = MakeCert(rsa, HashAlgorithmName.SHA256, false);
+            try
+            {
+                Encoding utf8 = new UTF8Encoding(false);
+                File.WriteAllText(certPath, cert.ExportCertificatePem(), utf8);
+                File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem(), utf8);
+            }
+            finally { DropPersistedKey(cert); }
         }
     }
 
@@ -51,12 +78,24 @@ static class ProofTls
     public static void WritePfx(string pfxPath, string cerPath, string password, bool expired, string hashName)
     {
         using (RSA rsa = RSA.Create(2048))
-        using (X509Certificate2 cert = MakeCert(rsa, ParseHash(hashName), expired))
         {
-            string pw = password ?? "";
-            X509Certificate2 exportCert = cert.HasPrivateKey ? cert : cert.CopyWithPrivateKey(rsa);
-            File.WriteAllBytes(pfxPath, exportCert.Export(X509ContentType.Pfx, pw));
-            File.WriteAllText(cerPath, Pem("CERTIFICATE", exportCert.Export(X509ContentType.Cert)), new UTF8Encoding(false));
+            X509Certificate2 cert = MakeCert(rsa, ParseHash(hashName), expired);
+            try
+            {
+                string pw = password ?? "";
+                X509Certificate2 exportCert = cert.HasPrivateKey ? cert : cert.CopyWithPrivateKey(rsa);
+                try
+                {
+                    File.WriteAllBytes(pfxPath, exportCert.Export(X509ContentType.Pfx, pw));
+                    File.WriteAllText(cerPath, Pem("CERTIFICATE", exportCert.Export(X509ContentType.Cert)), new UTF8Encoding(false));
+                }
+                finally
+                {
+                    if (!object.ReferenceEquals(exportCert, cert))
+                        DropPersistedKey(exportCert);
+                }
+            }
+            finally { DropPersistedKey(cert); }
         }
     }
 
