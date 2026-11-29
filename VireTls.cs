@@ -98,9 +98,10 @@ static class VireTls
 
     internal static X509Certificate2 LoadPkcs12ForListen(byte[] pfx, string password)
     {
-        if (!OperatingSystem.IsWindows())
-            return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
-        return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.Exportable);
+        return X509CertificateLoader.LoadPkcs12(
+            pfx,
+            password,
+            X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
     }
 
     internal static void ReleaseListenCertificate(X509Certificate2 cert)

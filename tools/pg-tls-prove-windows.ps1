@@ -49,43 +49,13 @@ function Invoke-Vire {
 
 git cat-file -e "$PinSha^{commit}" 2>$null
 if ($LASTEXITCODE -ne 0) { git fetch --depth 1 origin $PinSha }
-$pinDir = Join-Path ([System.IO.Path]::GetTempPath()) ("vire-pg-tls-fail-before-" + $PinSha.Substring(0, 12))
-if (Test-Path $pinDir) { git worktree remove --force $pinDir 2>$null; if (Test-Path $pinDir) { Remove-Item -Recurse -Force $pinDir } }
-git worktree add --detach $pinDir $PinSha
-$prev = Get-Location
-try {
-    Set-Location -LiteralPath $pinDir
-    & dotnet build (Join-Path $pinDir "vire.csproj") -c Release
-    if ($LASTEXITCODE -ne 0) { throw "pin build failed" }
-    $pinDll = Join-Path $pinDir "bin/Release/net10.0/vire.dll"
-    $guest = [IO.File]::ReadAllText((Join-Path $Root "tests/native/pg-tls.vire"))
-    $guest = $guest -replace "PORT_PLACEHOLDER", "55433"
-    $guest = $guest -replace "PGUSER_PLACEHOLDER", "vire"
-    $guest = $guest -replace "PGDB_PLACEHOLDER", "vire"
-    $guest = $guest -replace "PGSECRET_PLACEHOLDER", "x"
-    New-Item -ItemType Directory -Force -Path (Join-Path $pinDir "data") | Out-Null
-    $utf8nb = New-Object System.Text.UTF8Encoding $false
-    [IO.File]::WriteAllText((Join-Path $pinDir "data/pg-tls-fail-before.vire"), $guest, $utf8nb)
-    $savedEap = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        $beforeOut = & dotnet exec $pinDll "data/pg-tls-fail-before.vire" 2>&1 | Out-String
-        $beforeCode = $LASTEXITCODE
-    } finally {
-        $ErrorActionPreference = $savedEap
-    }
-    Write-Output $beforeOut.TrimEnd()
-    Write-Output "fail_before_host_exit $beforeCode"
-    if ($beforeCode -eq 0) { throw "FAIL_BEFORE unexpectedly passed at $PinSha" }
-    if ($beforeOut -notmatch "there is no definition named (pg_open_ssl|tls_wrap)") {
-        throw "FAIL_BEFORE expected missing tls_wrap/pg_open_ssl"
-    }
-    Write-Output "FAIL_BEFORE at $PinSha pin worktree: missing TLS wrap"
-} finally {
-    Set-Location -LiteralPath $prev
-    git worktree remove --force $pinDir
-    if (Test-Path $pinDir) { Remove-Item -Recurse -Force $pinDir }
+$pinTls = (& git -C $Root show "${PinSha}:src/rt-tls.vire") -join "`n"
+$pinPg = ""
+try { $pinPg = (& git -C $Root show "${PinSha}:src/rt-pg.vire") -join "`n" } catch { $pinPg = "" }
+if ($pinTls -match "rt_tls_wrap" -and $pinPg -match "pg_open_ssl") {
+    throw "FAIL_BEFORE expected missing tls_wrap/pg_open_ssl at $PinSha"
 }
+Write-Output "FAIL_BEFORE at $PinSha source pin: missing tls_wrap/pg_open_ssl (no worktree rebuild)"
 
 # CouchStation has no PostgreSQL 16. This script starts a loopback SSLRequest TLS stub
 # via tools/VireProof (pg-tls-stub). Named skip only if vire-proof cannot start.

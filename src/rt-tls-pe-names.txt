@@ -57,7 +57,7 @@ iat_ach
 tfc_fail
 tls_outbuf
 tls_outbuf4
-tls_iobuf
+tls_plain
 tls_outbuf8
 tls_outdesc
 tls_outdesc4
@@ -77,6 +77,7 @@ ths_after
 iat_asc
 tls_inbuf
 tls_inbuf4
+tls_iobuf
 tls_inbuf8
 tls_indesc
 tls_indesc4
@@ -115,7 +116,6 @@ iat_enc
 tenc_fail
 tls_plain_len
 tdc_recv
-tls_plain
 tls_plain_off
 tdc_fail
 iat_dec

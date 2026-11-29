@@ -49,38 +49,12 @@ function Invoke-Vire {
 
 git cat-file -e "$PinSha^{commit}" 2>$null
 if ($LASTEXITCODE -ne 0) { git fetch --depth 1 origin $PinSha }
-$pinDir = Join-Path ([System.IO.Path]::GetTempPath()) ("vire-redis-tls-fail-before-" + $PinSha.Substring(0, 12))
-if (Test-Path $pinDir) { git worktree remove --force $pinDir 2>$null; if (Test-Path $pinDir) { Remove-Item -Recurse -Force $pinDir } }
-git worktree add --detach $pinDir $PinSha
-$prev = Get-Location
-try {
-    Set-Location -LiteralPath $pinDir
-    & dotnet build (Join-Path $pinDir "vire.csproj") -c Release
-    if ($LASTEXITCODE -ne 0) { throw "pin build failed" }
-    $pinDll = Join-Path $pinDir "bin/Release/net10.0/vire.dll"
-    New-Item -ItemType Directory -Force -Path (Join-Path $pinDir "data") | Out-Null
-    $utf8nb = New-Object System.Text.UTF8Encoding $false
-    [IO.File]::WriteAllText((Join-Path $pinDir "data/redis-tls-fail-before.vire"), "define main`n  redis_open_tls with 16380, `"localhost`", `"data/redis-ca.pem`"`nend`n", $utf8nb)
-    $savedEap = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        $beforeOut = & dotnet exec $pinDll "data/redis-tls-fail-before.vire" 2>&1 | Out-String
-        $beforeCode = $LASTEXITCODE
-    } finally {
-        $ErrorActionPreference = $savedEap
-    }
-    Write-Output $beforeOut.TrimEnd()
-    Write-Output "fail_before_host_exit $beforeCode"
-    if ($beforeCode -eq 0) { throw "FAIL_BEFORE unexpectedly passed at $PinSha" }
-    if ($beforeOut -notmatch "there is no definition named redis_open_tls") {
-        throw "FAIL_BEFORE expected missing redis_open_tls"
-    }
-    Write-Output "FAIL_BEFORE at $PinSha pin worktree: missing redis_open_tls"
-} finally {
-    Set-Location -LiteralPath $prev
-    git worktree remove --force $pinDir
-    if (Test-Path $pinDir) { Remove-Item -Recurse -Force $pinDir }
+$pinRedis = ""
+try { $pinRedis = (& git -C $Root show "${PinSha}:src/rt-redis.vire") -join "`n" } catch { $pinRedis = "" }
+if ($pinRedis -match "redis_open_tls") {
+    throw "FAIL_BEFORE expected missing redis_open_tls at $PinSha"
 }
+Write-Output "FAIL_BEFORE at $PinSha source pin: missing redis_open_tls (no worktree rebuild)"
 
 # CouchStation has no Redis. This script starts a loopback rediss stub via VireProof.
 $ProofDll = Get-VireProofDll

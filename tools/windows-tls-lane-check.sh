@@ -56,10 +56,16 @@ else
   echo "FAIL pe_schannel_dwflags_offset44"
   fail=1
 fi
-if grep -q "EphemeralKeySet" "$tls"; then
+if grep -q "Exportable | X509KeyStorageFlags.EphemeralKeySet" "$tls"; then
   echo "PASS host_pem_ephemeralkeyset"
 else
   echo "FAIL host_pem_ephemeralkeyset"
+  fail=1
+fi
+if grep -q "CRYPT_STRING_BASE64_ANY" "$pe" && grep -F -q "emitRel with image, fixes, \"tls_plain\"" "$pe"; then
+  echo "PASS pe_pem_any_and_hs_outbuf"
+else
+  echo "FAIL pe_pem_any_and_hs_outbuf"
   fail=1
 fi
 if grep -q "SslStreamCertificateContext" "$tls" && ! grep -q "UserKeySet" "$tls"; then

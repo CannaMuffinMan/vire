@@ -133,8 +133,10 @@ define emitTlsLoadCa with image, fixes, labels
   emitList with image, [0, 0, 0, 0]
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_fileptr"
+  ~ CRYPT_STRING_BASE64_ANY (6): PEM headers or raw base64. Flag 1 is
+  ~ CRYPT_STRING_BASE64 and rejects -----BEGIN CERTIFICATE----- files.
   emitList with image, [49, 210, 65, 184]
-  emitU32 with image, 1
+  emitU32 with image, 6
   emitList with image, [69, 49, 201, 72, 141, 5]
   emitRel with image, fixes, "tls_dersz"
   emitList with image, [72, 137, 68, 36, 32, 72, 199, 68, 36, 40, 0, 0, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0]
@@ -151,7 +153,7 @@ define emitTlsLoadCa with image, fixes, labels
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_fileptr"
   emitList with image, [49, 210, 65, 184]
-  emitU32 with image, 1
+  emitU32 with image, 6
   emitList with image, [76, 139, 77, 240, 72, 141, 5]
   emitRel with image, fixes, "tls_dersz"
   emitList with image, [72, 137, 68, 36, 32, 72, 199, 68, 36, 40, 0, 0, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0]
@@ -342,8 +344,10 @@ define emitTlsSetupOut with image, fixes, labels
   emitList with image, [199, 5]
   emitRel with image, fixes, "tls_outbuf4"
   emitU32 with image, 2
+  ~ Handshake ciphertext goes in tls_plain. Recv still fills tls_iobuf.
+  ~ One buffer for both SECBUFFER_TOKENs overwrites the peer record.
   emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_iobuf"
+  emitRel with image, fixes, "tls_plain"
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_outbuf8"
   emitList with image, [199, 5]
