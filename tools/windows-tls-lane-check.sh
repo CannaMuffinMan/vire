@@ -36,11 +36,25 @@ else
   echo "PASS pe_tls_listen_password_not_rcx"
 fi
 
-if grep -q "PersistKeySet" "$tls"; then
-  echo "FAIL host_pem_no_persistkeyset (unpassworded PKCS#12 must not persist in the user store)"
+if grep -q "DeleteImportedKey" "$tls" && grep -q "PersistKeySet" "$tls"; then
+  echo "PASS host_persist_only_as_deleted_import"
+elif grep -q "PersistKeySet" "$tls"; then
+  echo "FAIL host_persistkeyset_without_delete"
   fail=1
 else
   echo "PASS host_pem_no_persistkeyset"
+fi
+if grep -F -q "65537" "$pe"; then
+  echo "PASS pe_pfx_virtual_isolation"
+else
+  echo "FAIL pe_pfx_virtual_isolation (want PKCS12_VIRTUAL_ISOLATION_KEY|CRYPT_EXPORTABLE=65537)"
+  fail=1
+fi
+if grep -F -q "tls_sch44" "$pe" && grep -F -q "tls_sch44" "$ROOT/src/rt-tls.vire"; then
+  echo "PASS pe_schannel_dwflags_offset44"
+else
+  echo "FAIL pe_schannel_dwflags_offset44"
+  fail=1
 fi
 if grep -q "EphemeralKeySet" "$tls"; then
   echo "PASS host_pem_ephemeralkeyset"

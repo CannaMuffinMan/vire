@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 
 static class VireTls
 {
@@ -19,6 +20,8 @@ static class VireTls
         {
             string certPem = File.ReadAllText(certPath);
             string keyPem = File.ReadAllText(keyPath);
+            if (OperatingSystem.IsWindows())
+                return LoadWindowsPemPair(certPem, keyPem);
             using (X509Certificate2 loaded = X509Certificate2.CreateFromPem(certPem, keyPem))
             {
                 string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
@@ -28,43 +31,180 @@ static class VireTls
             }
         }
         catch (VireError) { throw; }
-        catch (Exception)
+        catch (Exception ex)
         {
-            throw new VireError("could not load that tls certificate", line, column);
+            throw new VireError("could not load that tls certificate: " + ExceptionChain(ex), line, column);
         }
+    }
+
+    static string ExceptionChain(Exception ex)
+    {
+        StringBuilder sb = new StringBuilder();
+        for (Exception e = ex; e != null; e = e.InnerException)
+        {
+            if (sb.Length > 0) sb.Append(" => ");
+            string m = e.Message == null ? "" : e.Message.Replace("\r", " ").Replace("\n", " ");
+            sb.Append(e.GetType().Name).Append(": ").Append(m);
+        }
+        return sb.ToString();
+    }
+
+    static X509Certificate2 LoadWindowsPemPair(string certPem, string keyPem)
+    {
+        Exception first = null;
+        try
+        {
+            using (X509Certificate2 loaded = X509Certificate2.CreateFromPem(certPem, keyPem))
+                return ExportAndReloadPfx(loaded);
+        }
+        catch (Exception ex) { first = ex; }
+        try { return ImportPemThenPfx(certPem, keyPem); }
+        catch (Exception ex)
+        {
+            throw new CryptographicException("CreateFromPem " + ExceptionChain(first) + " ; ImportFromPem " + ExceptionChain(ex));
+        }
+    }
+
+    static X509Certificate2 ImportPemThenPfx(string certPem, string keyPem)
+    {
+        using (X509Certificate2 pub = X509Certificate2.CreateFromPem(certPem))
+        {
+            using (RSA rsa = RSA.Create())
+            {
+                try
+                {
+                    rsa.ImportFromPem(keyPem);
+                    using (X509Certificate2 withKey = pub.CopyWithPrivateKey(rsa))
+                        return ExportAndReloadPfx(withKey);
+                }
+                catch (CryptographicException) { }
+            }
+            using (ECDsa ecdsa = ECDsa.Create())
+            {
+                ecdsa.ImportFromPem(keyPem);
+                using (X509Certificate2 withKey = pub.CopyWithPrivateKey(ecdsa))
+                    return ExportAndReloadPfx(withKey);
+            }
+        }
+    }
+
+    static X509Certificate2 ExportAndReloadPfx(X509Certificate2 withKey)
+    {
+        string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        byte[] pfx = withKey.Export(X509ContentType.Pfx, password);
+        try { return LoadPkcs12ForListen(pfx, password); }
+        finally { CryptographicOperations.ZeroMemory(pfx); }
     }
 
     internal static X509Certificate2 LoadPkcs12ForListen(byte[] pfx, string password)
     {
-        X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(
-            pfx, password, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
-        if (!OperatingSystem.IsWindows()) return loaded;
-        X509Certificate2 bound = BindWindowsSchannelKey(loaded);
-        if (!object.ReferenceEquals(bound, loaded)) loaded.Dispose();
-        return bound;
+        if (!OperatingSystem.IsWindows())
+            return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
+        return X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.Exportable);
     }
 
-    static X509Certificate2 BindWindowsSchannelKey(X509Certificate2 loaded)
+    internal static void ReleaseListenCertificate(X509Certificate2 cert)
     {
-        using (RSA rsa = loaded.GetRSAPrivateKey())
+        if (cert == null) return;
+        string cngName = null;
+        string cspName = null;
+        bool machine = false;
+        DeleteImportedKey(cert, out cngName, out cspName, out machine);
+        try { cert.Dispose(); } catch (Exception) { }
+        if (cngName != null)
         {
-            if (rsa != null)
+            TryDeleteCng(cngName, true);
+            TryDeleteCng(cngName, false);
+        }
+        if (cspName != null)
+            TryDeleteCsp(cspName, machine);
+    }
+
+    static void DeleteImportedKey(X509Certificate2 cert)
+    {
+        string cngName;
+        string cspName;
+        bool machine;
+        DeleteImportedKey(cert, out cngName, out cspName, out machine);
+        if (cngName != null)
+        {
+            TryDeleteCng(cngName, true);
+            TryDeleteCng(cngName, false);
+        }
+        if (cspName != null)
+            TryDeleteCsp(cspName, machine);
+    }
+
+    static void DeleteImportedKey(X509Certificate2 cert, out string cngName, out string cspName, out bool machine)
+    {
+        cngName = null;
+        cspName = null;
+        machine = false;
+        if (cert == null || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            using (RSA rsa = cert.GetRSAPrivateKey())
             {
-                RSA eph = RSA.Create();
-                eph.ImportParameters(rsa.ExportParameters(true));
-                return loaded.CopyWithPrivateKey(eph);
+                RSACng cng = rsa as RSACng;
+                if (cng != null && cng.Key != null)
+                {
+                    try { cngName = cng.Key.KeyName; } catch (CryptographicException) { }
+                    if (cngName == null)
+                    {
+                        try { cngName = cng.Key.UniqueName; } catch (CryptographicException) { }
+                    }
+                    try { machine = cng.Key.IsMachineKey; } catch (CryptographicException) { }
+                    try { cng.Key.Delete(); } catch (CryptographicException) { }
+                }
+                RSACryptoServiceProvider csp = rsa as RSACryptoServiceProvider;
+                if (csp != null)
+                {
+                    try
+                    {
+                        cspName = csp.CspKeyContainerInfo.KeyContainerName;
+                        machine = csp.CspKeyContainerInfo.MachineKeyStore;
+                    }
+                    catch (CryptographicException) { }
+                    try { csp.PersistKeyInCsp = false; } catch (CryptographicException) { }
+                }
+            }
+            using (ECDsa ecdsa = cert.GetECDsaPrivateKey())
+            {
+                ECDsaCng ec = ecdsa as ECDsaCng;
+                if (ec != null && ec.Key != null)
+                {
+                    try { if (cngName == null) cngName = ec.Key.KeyName; } catch (CryptographicException) { }
+                    try { ec.Key.Delete(); } catch (CryptographicException) { }
+                }
             }
         }
-        using (ECDsa ecdsa = loaded.GetECDsaPrivateKey())
+        catch (CryptographicException) { }
+    }
+
+    static void TryDeleteCng(string name, bool machine)
+    {
+        if (string.IsNullOrEmpty(name) || !OperatingSystem.IsWindows()) return;
+        try
         {
-            if (ecdsa != null)
-            {
-                ECDsa eph = ECDsa.Create();
-                eph.ImportParameters(ecdsa.ExportParameters(true));
-                return loaded.CopyWithPrivateKey(eph);
-            }
+            CngKeyOpenOptions opt = machine ? CngKeyOpenOptions.MachineKey : CngKeyOpenOptions.None;
+            using (CngKey key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, opt))
+                key.Delete();
         }
-        return loaded;
+        catch (CryptographicException) { }
+    }
+
+    static void TryDeleteCsp(string container, bool machine)
+    {
+        if (string.IsNullOrEmpty(container) || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            CspParameters p = new CspParameters();
+            p.KeyContainerName = container;
+            if (machine) p.Flags = CspProviderFlags.UseMachineKeyStore;
+            using (RSACryptoServiceProvider rsa = new RSACryptoServiceProvider(p))
+                rsa.PersistKeyInCsp = false;
+        }
+        catch (CryptographicException) { }
     }
 
     internal static SslStream WrapServer(Stream inner, X509Certificate2 cert, int line)
