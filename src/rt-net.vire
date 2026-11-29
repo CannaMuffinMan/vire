@@ -89,6 +89,10 @@ end
 ~ POST /block is deny-by-default Bearer (FCG_BLOCK_TOKEN else FCG_API_TOKEN,
 ~ length at least 16). Write-secret compare walks the full token (pads 4096).
 ~ GET/HEAD /health /info /chain stay open.
+~ cl_more (need more body) jumps cl_blockgate first so a missing Bearer
+~ answers 401 without a second recv / SO_RCVTIMEO wait. After a passing
+~ compare, trampoline at tokengate+5 resumes GetTickCount+recv when
+~ ctx+0x40 is still 0; a body already parked takes rt_net_pushroute.
 
 define emitNetRuntime with image, fixes, labels, has_route, need_net, route_nparams
   let base be length with image

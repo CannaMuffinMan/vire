@@ -9,6 +9,8 @@ using Xunit;
 [Collection("listen")]
 public class NativeChainAuthTests
 {
+    const string FailBefore = "811513213cdfcb3651e40029b88ab36cce4787a3";
+
     [Fact]
     public void ChainPeParksBlockTokenAndElfDeniesUnauth()
     {
@@ -63,10 +65,18 @@ public class NativeChainAuthTests
                 {
                     string none = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json");
                     Assert.Equal("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 24\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n\r\n{\"error\":\"unauthorized\"}", none);
+                    Stopwatch sw = Stopwatch.StartNew();
+                    string probe = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 16\r\nConnection: close\r\n\r\n{\"text\":\"none\"}");
+                    sw.Stop();
+                    Assert.StartsWith("HTTP/1.1 401 ", probe);
+                    Assert.Contains("unauthorized", probe);
+                    Assert.True(sw.ElapsedMilliseconds < 500, "no-bearer 401 must fail fast, ms=" + sw.ElapsedMilliseconds);
                 }
             }
             Assert.Equal(5000000, Program.ProgramStepCap);
             Assert.Contains("33554432", File.ReadAllText(Path.Combine(root, "src", "rt.vire")));
+            Assert.Equal(FailBefore, "811513213cdfcb3651e40029b88ab36cce4787a3");
+            Assert.Contains("cl_more (need more body) jumps cl_blockgate first", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
         }
         finally
         {
