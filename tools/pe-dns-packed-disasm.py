@@ -6,9 +6,19 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
-LEA_RESTS = bytes([0xC9, 0x48, 0x8D, 0x65, 0x08, 0x59, 0x5F, 0x5E, 0x5B, 0xC9, 0xC3])
-POP_RAX_REST = bytes([0xC9, 0x48, 0x8D, 0x65, 0x08, 0x58])
-LEAVE_POPS_RET = bytes([0xC9, 0x58, 0x5F, 0x5E, 0x5B, 0xC3])
+REST = bytes([0xC9, 0xC9, 0x59, 0x5F, 0x5E, 0x5B, 0x90, 0x90, 0x90, 0x90, 0xC3])
+OLD_LEA_POP_RAX = bytes([0xC9, 0x48, 0x8D, 0x65, 0x08, 0x58])
+OLD_LEA_POP_RCX = bytes([0xC9, 0x48, 0x8D, 0x65, 0x08, 0x59])
+OLD_LEAVE_POPS_RET = bytes([0xC9, 0x58, 0x5F, 0x5E, 0x5B, 0xC3])
+OLD_LEAVE_LEAVE_RET = bytes([0xC9, 0xC9, 0xC3])
+
+RET_SENTINEL = 0xA11A11A11A11A11A
+CALLER_RBP = 0xB100B100B100B100
+SAVE_RBX = 0xBB00000000000001
+SAVE_RSI = 0x5100000000000002
+SAVE_RDI = 0xD100000000000003
+ENTRY_RAX = 0xAA00000000000004
+RESULT_RAX = 0xEE00000000000005
 
 
 def hexb(b: bytes) -> str:
@@ -31,6 +41,93 @@ def image_view(pe: bytes) -> tuple[int, bytes]:
     sec = e_lfanew + 24 + soh
     va = int.from_bytes(pe[sec + 12 : sec + 16], "little")
     return va, pe[size_of_headers:]
+
+
+def simulate_restore(rest: bytes) -> tuple[int, int, int, int, int, int]:
+    mem: dict[int, int] = {}
+    rsp = 0x1010
+    rbp = CALLER_RBP
+    rax = ENTRY_RAX
+    rbx = SAVE_RBX
+    rsi = SAVE_RSI
+    rdi = SAVE_RDI
+    rcx = 0
+
+    def push(v: int) -> None:
+        nonlocal rsp
+        rsp -= 8
+        mem[rsp] = v & 0xFFFFFFFFFFFFFFFF
+
+    def pop() -> int:
+        nonlocal rsp
+        v = mem[rsp]
+        rsp += 8
+        return v
+
+    # call rt_resolve
+    push(RET_SENTINEL)
+    call_ret_slot = rsp
+
+    # dns_r_save
+    push(rbx)
+    push(rsi)
+    push(rdi)
+    push(rax)
+    push(rbp)
+    rbp = rsp
+    rsp -= 0x80
+
+    # packed rt_resolve prologue (offset 11)
+    push(rbp)
+    rbp = rsp
+    rsp -= 0x400
+
+    rax = RESULT_RAX
+
+    i = 0
+    while i < len(rest):
+        op = rest[i]
+        if op == 0x90:
+            i += 1
+            continue
+        if op == 0xC9:
+            rsp = rbp
+            rbp = pop()
+            i += 1
+            continue
+        if op == 0xC3:
+            rip = pop()
+            return rip, rax, rbx, rsi, rdi, rbp
+        if op == 0x58:
+            rax = pop()
+            i += 1
+            continue
+        if op == 0x59:
+            rcx = pop()
+            i += 1
+            continue
+        if op == 0x5B:
+            rbx = pop()
+            i += 1
+            continue
+        if op == 0x5E:
+            rsi = pop()
+            i += 1
+            continue
+        if op == 0x5F:
+            rdi = pop()
+            i += 1
+            continue
+        if rest[i : i + 4] == bytes([0x48, 0x8D, 0x65, 0x08]):
+            rsp = rbp + 8
+            i += 4
+            continue
+        if rest[i : i + 4] == bytes([0x48, 0x8D, 0x65, 0x10]):
+            rsp = rbp + 16
+            i += 4
+            continue
+        raise SystemExit("unhandled restore opcode " + hexb(rest[i : i + 8]))
+    raise SystemExit("restore did not ret")
 
 
 def main() -> int:
@@ -71,16 +168,49 @@ def main() -> int:
         print("expected jmp packed+11")
         return 1
 
-    if text.find(LEAVE_POPS_RET) >= 0:
-        print("restore is leave;pops;ret (skips caller rbp)")
-        return 1
-    if text.find(POP_RAX_REST) >= 0:
-        print("restore pops rax over the return value")
-        return 1
-    k = text.find(LEA_RESTS)
-    print("dns_r_rest", hex(text_va + k) if k >= 0 else "missing", hexb(LEA_RESTS))
+    for name, pat in (
+        ("old_lea_pop_rax", OLD_LEA_POP_RAX),
+        ("old_lea_pop_rcx", OLD_LEA_POP_RCX),
+        ("old_leave_pops_ret", OLD_LEAVE_POPS_RET),
+        ("old_double_leave_ret", OLD_LEAVE_LEAVE_RET),
+    ):
+        if text.find(pat) >= 0:
+            print("stale restore", name)
+            return 1
+
+    k = text.find(REST)
+    print("dns_r_rest", hex(text_va + k) if k >= 0 else "missing", hexb(REST))
     if k < 0:
         return 1
+
+    rip, rax, rbx, rsi, rdi, rbp = simulate_restore(REST)
+    print(
+        "sim_ret",
+        hex(rip),
+        "sim_rax",
+        hex(rax),
+        "sim_rbx",
+        hex(rbx),
+        "sim_rsi",
+        hex(rsi),
+        "sim_rdi",
+        hex(rdi),
+        "sim_rbp",
+        hex(rbp),
+    )
+    if rip != RET_SENTINEL:
+        print("ret does not pop the caller's return slot")
+        return 1
+    if rax != RESULT_RAX:
+        print("restore clobbers rax")
+        return 1
+    if rbx != SAVE_RBX or rsi != SAVE_RSI or rdi != SAVE_RDI:
+        print("restore missed rbx/rsi/rdi")
+        return 1
+    if rbp != CALLER_RBP:
+        print("restore missed caller rbp")
+        return 1
+    print("sim_ret_slot_ok")
 
     stub = bytes([0x48, 0xF7, 0xC4, 8, 0, 0, 0, 0x0F, 0x84])
     stub_hits = []
