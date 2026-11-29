@@ -223,7 +223,8 @@ static class VireTls
                 EnabledSslProtocols = Tls12Plus,
                 CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
                 ClientCertificateRequired = false,
-                EncryptionPolicy = EncryptionPolicy.RequireEncryption
+                EncryptionPolicy = EncryptionPolicy.RequireEncryption,
+                AllowRenegotiation = false
             };
             if (!OperatingSystem.IsWindows())
             {

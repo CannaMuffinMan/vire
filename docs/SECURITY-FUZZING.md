@@ -1,3 +1,39 @@
+# Security fuzzing (round 4c)
+
+Replay host IL campaign:
+
+```bash
+VIRE_FUZZ_SECONDS=900 VIRE_FUZZ_SEED=20261129 bash tools/fuzz/campaign2.sh
+```
+
+Native ELF sockets:
+
+```bash
+VIRE_FUZZ_NATIVE_SECONDS=600 VIRE_FUZZ_SEED=20261129 python3 tools/fuzz/native-net.py
+```
+
+`IlInstrument` (Mono.Cecil, AFL `loc ^ prev` map) probes Lexer/Parser/Json/HttpWire/VireDns/VireTls/TlsWire. Methods with exception handlers get a method-entry probe only (full-block rewrite made `InvalidProgramException`). Dictionaries in `tools/fuzz/dict/`.
+
+Host 900 s × 4 cores, seed `20261129`. Crashes/hangs/OOM: **0**.
+
+| Target | Execs | execs/s | IL edges before→after | Corpus in→out | Findings |
+|---|---:|---:|---|---|---:|
+| lexer | 48535892 | 53929 | 86→125 | 67→156 | 0 |
+| HttpWire | 73957282 | 82175 | 39→39 | 15→15 | 0 |
+| JSON | 49272563 | 54747 | 42→72 | 28→93 | 0 |
+| DNS | 75121208 | 83468 | 13→13 | 11→11 | 0 |
+| TLS DER | 49198731 | 54665 | 6→6 | 14→14 | 0 |
+| handshake | 57974184 | 64416 | 15→17 | 12→16 | 0 |
+| Redis | 37213509 | 41348 | 110→110 | 3→3 | 0 |
+| PG | 5831649 | 6480 | 112→112 | 2→2 | 0 |
+| caps | 5037549 | 5597 | 60→60 | 16→16 | 0 |
+
+Grown files on disk: lexer 102, json 90, dns 10, handshake 10, http 9, caps 2 (`tools/fuzz/corpus/grown/`). Round-4b outcome-bucket edges were lexer 4 / JSON 3 / TLS 2.
+
+Coverlet after `VireTlsFailClosedTests`: VireTls branch **46.6%** (was 5.4%), TlsWire **86.1%**. `AllowRenegotiation = false` on `WrapServer`.
+
+Native 600 s: HTTP 794 execs 0 die; JSON 841 0 die; WS 844 with **14× exit 1** (not SEGV) on `/ws/echo` Upgrade when route throws; host 500 and stays up. TLS ELF OpenSSL **3352** execs, 0 crashes. No gen1 blob patch.
+
 # Security fuzzing (round 4b)
 
 Fuzzing is evidence, not a guarantee. This file records one measured campaign on this tree.
