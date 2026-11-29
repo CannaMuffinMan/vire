@@ -492,7 +492,11 @@ public class TlsSchannelTests
             Assert.Contains("15, 136", afterSend);
             Assert.DoesNotContain("15, 134", afterSend);
             Assert.Contains("tls_inbuf20", hs);
-            Assert.Contains("emitMovImm32At with image, fixes, \"tls_indesc4\", 4", peSrc);
+            Assert.Contains("emitMovImm32At with image, fixes, \"tls_indesc4\", 2", peSrc);
+            Assert.DoesNotContain("emitMovImm32At with image, fixes, \"tls_indesc4\", 4", peSrc);
+            Assert.Contains("iat_fcb", hs);
+            Assert.Contains("emitU32 with image, 114972", peSrc);
+            Assert.Contains("emitU32 with image, 98652", peSrc);
             Assert.Contains("ths_xgo", peSrc);
             string sac = peSrc.Substring(peSrc.IndexOf("pin with labels, \"sac_bad\"", StringComparison.Ordinal));
             Assert.Contains("iat_dsc", sac);
@@ -516,6 +520,47 @@ public class TlsSchannelTests
             Assert.Contains("69, 49, 192, 69, 49, 201", dec);
             Assert.DoesNotContain("49, 210, 76, 141, 5", dec.Substring(0, dec.IndexOf("iat_dec", StringComparison.Ordinal)));
             Assert.Contains("72, 137, 5", dec.Substring(0, dec.IndexOf("tls_desc8", StringComparison.Ordinal)));
+            Assert.Contains("tdc_d0", dec);
+            Assert.Contains("tdc_d3", dec);
+            Assert.Contains("emitU8 with image, 1", dec);
+            int d0 = dec.IndexOf("pin with labels, \"tdc_d0\"", StringComparison.Ordinal);
+            int x1 = dec.IndexOf("pin with labels, \"tdc_x1\"", StringComparison.Ordinal);
+            Assert.True(d0 >= 0 && x1 > d0, "scan SECBUFFER_DATA before EXTRA");
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void TlsPgRedisFailPrintsHaltNonzero()
+    {
+        string root = DualMode.FindRoot();
+        string peer = File.ReadAllText(Path.Combine(root, "tools", "pg-peercert-windows.ps1"));
+        Assert.Contains("say opened at \"why\"", peer);
+        Assert.Contains("halt with 1", peer);
+        string wrap = File.ReadAllText(Path.Combine(root, "tools", "pg-redis-tls-windows.ps1"));
+        Assert.Contains("got != \"PONG\"", wrap);
+        Assert.Contains("halt with 1", wrap);
+        string pg = File.ReadAllText(Path.Combine(root, "tests", "native", "pg-tls.vire"));
+        Assert.Contains("say \"FAIL \" + why", pg);
+        Assert.Contains("halt with 1", pg);
+        string redis = File.ReadAllText(Path.Combine(root, "tests", "native", "redis-tls.vire"));
+        Assert.Contains("say \"FAIL \" + why", redis);
+        Assert.Contains("halt with 1", redis);
+        string redisLib = File.ReadAllText(Path.Combine(root, "src", "rt-redis.vire"));
+        Assert.Contains("tls_wrap with h, name, ca, 1", redisLib);
+        string work = Path.Combine(root, "data", "tls-fail-open", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            File.WriteAllText(Path.Combine(work, "fail.vire"),
+                "define fail with why\n  say \"FAIL \" + why\n  halt with 1\nend\n" +
+                "define main\n  fail with \"oversize\"\nend\n");
+            DualMode.Proc ran = DualMode.RunVire(root, new string[] { "fail.vire" }, work);
+            Assert.True(ran.Code != 0, DualMode.Norm(ran.Out + " " + ran.Err));
+            Assert.Contains("FAIL oversize", DualMode.Norm(ran.Out + ran.Err));
         }
         finally
         {

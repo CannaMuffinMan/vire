@@ -128,6 +128,10 @@ define main
   tls_send with h, "PING"
   let got be tls_recv with h, 16
   tls_close with h
+  if got != "PONG"
+    say "FAIL wrap " + got
+    halt with 1
+  end
   say got
 end
 "@

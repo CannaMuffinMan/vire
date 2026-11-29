@@ -143,8 +143,8 @@ public class TlsServerTests : IDisposable
         create.Provider = CngProvider.MicrosoftSoftwareKeyStorageProvider;
         create.Parameters.Add(new CngProperty("Length", BitConverter.GetBytes(2048), CngPropertyOptions.None));
         using (CngKey persisted = CngKey.Create(CngAlgorithm.Rsa, keyName, create))
-        using (RSACng rsa = new RSACng(persisted))
         {
+            RSACng rsa = new RSACng(persisted);
             unique = rsa.Key.UniqueName;
             Assert.False(string.IsNullOrEmpty(unique));
             path = Path.Combine(keysDir, Path.GetFileName(unique));
@@ -155,9 +155,11 @@ public class TlsServerTests : IDisposable
                 VireTls.TrackCertificateKeys(cert);
                 VireTls.ReleaseListenCertificate(cert);
             }
-            rsa.Key.Delete();
+            rsa.Dispose();
+            persisted.Delete();
         }
-        VireTls.ForgetPersistedKeyFile(unique);
+        if (File.Exists(path))
+            VireTls.ForgetPersistedKeyFile(unique);
         Assert.False(File.Exists(path), "RSACng.Key.Delete left the UniqueName file");
         HashSet<string> after = UserPrivateKeyFiles();
         after.ExceptWith(before);

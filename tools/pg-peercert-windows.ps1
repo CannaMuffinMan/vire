@@ -114,10 +114,10 @@ define main
   if (opened at "ok") == true
     say "ok"
     say opened at "conn" at "auth"
+    halt with 0
   end
-  if (opened at "ok") == false
-    say opened at "why"
-  end
+  say opened at "why"
+  halt with 1
 end
 "@
     $src = Join-Path $Data ("pg-peercert-" + $Tag + ".vire")

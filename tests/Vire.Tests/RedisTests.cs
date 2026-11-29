@@ -11,6 +11,7 @@ public class RedisTests
         Assert.Contains("rediss://", lib);
         Assert.Contains("redis_open_tls", lib);
         Assert.Contains("redis_open_rediss", lib);
+        Assert.Contains("tls_wrap", lib);
         Assert.Contains("tls_connect", lib);
         Assert.Contains("tls_send", lib);
         Assert.Contains("redis_auth_tls", lib);

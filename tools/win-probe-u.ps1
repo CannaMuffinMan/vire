@@ -29,10 +29,10 @@ if ($pe -match "CRYPT_STRING_BASE64_ANY" -and $pe -match "emitU32 with image, 6"
 } else {
     Fail "src_crypt_string_base64_any"
 }
-if ($pe -match 'fixes, "tls_plain"' -and $pe -match 'fixes, "tls_outbuf8"') {
-    P "PASS src_hs_out_tls_plain"
+if ($pe -match 'tls_outbuf8", 0' -and $pe -match "iat_fcb") {
+    P "PASS src_hs_out_alloc_token"
 } else {
-    Fail "src_hs_out_tls_plain"
+    Fail "src_hs_out_alloc_token"
 }
 if ($tlsCs -match "TryDeleteKeyFile" -and $tlsCs -match "return ImportPemThenPfx\(certPem, keyPem\);") {
     P "PASS src_host_persist_and_delete"
