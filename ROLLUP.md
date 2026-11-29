@@ -342,3 +342,17 @@ Linux:
 - selfhost gen1=gen2 x3 `06cc9930e100bc3a113ff3dccfb5b509cd6e5cfbfa12a3c106fd97d7882bba7d`
 - gen1 **999424** bytes
 - Full xUnit **311 executed, 0 skipped, 311 passed, 0 failed**. No env-only fails.
+
+## PS 5.1 CouchStation parse (`[char]96.ToString()`)
+
+Windows PowerShell 5.1 never started `tools/couchstation-windows-all.ps1` on `f091b5d`. Line 77 was `$fence = [char]96.ToString() * 3` (from `7d3d976`, kept by merge `1bccd3f`). Tokenize as `96.ToString` after `[char]`. Fail: `Unexpected token '96.ToString'`.
+
+Fix: `$fence = ([string][char]96) * 3`. `tools/check-ps51-parse.ps1` runs `Parser.ParseFile` on every `tools/*.ps1` and rejects `[char]N.`, coalesce, null-conditional, and `-Parallel`. CouchStation proof `ps51-parse` runs that script first. xUnit `ToolsPs1ParseOnWindowsPowerShell51` scans the same tree. Merge-resolved `native-host-info.ps1` had no PS7-only ops. All prior proofs remain. `pwsh` is not on this Linux box, so ParseFile did not run here. The C# scan did.
+
+Linux after the fix:
+
+- caps arena 33554432, list 100000, steps 5000000, itemCap 1000000
+- selfhost gen1=gen2 x3 `06cc9930e100bc3a113ff3dccfb5b509cd6e5cfbfa12a3c106fd97d7882bba7d`
+- gen1 **999424** bytes
+- Full xUnit **312 executed, 0 skipped, 312 passed, 0 failed**
+

@@ -74,7 +74,7 @@ function Run-Proof([string]$Name, [scriptblock]$Body) {
         Write-ProofLog "EXCEPTION $err"
         if ($_.Exception.ToString()) { Write-ProofLog $_.Exception.ToString() }
         $tail = Get-ProofTail $script:ProofLog 30
-        $fence = [char]96.ToString() * 3
+        $fence = ([string][char]96) * 3
         $script:FailTails.Add(("## FAIL " + $Name + "`n`n" + $fence + "`n" + $tail + "`n" + $fence + "`n"))
     } finally {
         After-Child
@@ -164,6 +164,7 @@ function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
     Convert-VireHexToFile $HexPath $ExePath
 }
 
+Run-Proof "ps51-parse" { Run-Script "tools/check-ps51-parse.ps1" }
 Run-Proof "harness-exit-guard" { Test-HarnessExitGuard }
 Run-Proof "win-probe-t" { Run-Script "tools/win-probe-t.ps1" }
 
