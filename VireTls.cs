@@ -190,9 +190,17 @@ static class VireTls
         }
         foreach (string leaf in leaves)
         {
-            TryDeleteCng(leaf, true);
-            TryDeleteCng(leaf, false);
-            TryDeleteKeyFile(leaf);
+            for (int n = 0; n < 4; n++)
+            {
+                TryDeleteCng(leaf, true);
+                TryDeleteCng(leaf, false);
+                TryDeleteKeyFile(leaf);
+                string app = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                string path = Path.Combine(app, "Microsoft", "Crypto", "Keys", leaf);
+                if (!File.Exists(path)) break;
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
         }
     }
 

@@ -512,17 +512,19 @@ define emitTlsHs with image, fixes, labels
   let image be emitIat with image, fixes, "iat_isc"
   emitJmpTo with image, fixes, "ths_after"
   pin with labels, "ths_asc1", image
-  ~ ASC: rcx cred, rdx phContext (NULL first, else same handle as phNewContext),
-  ~ r8 pInput, r9 fReq. Round 2 must pass the context filled by round 1.
+  ~ ASC: rcx cred, rdx phContext NULL iff tls_first (round 1). Round 2 rdx=&tls_ctxt.
+  ~ r8=&tls_indesc (TOKEN at iobuf, cb=hs_len, EMPTY slot), r9=ASC_REQ_*.
+  ~ Stack: +32 TargetDataRep=16, +40 phNewContext, +48 pOutput, +56 pfAttr, +64 pts.
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "tls_cred"
   emitList with image, [49, 210]
   emitList with image, [72, 139, 5]
   emitRel with image, fixes, "tls_first"
-  emitList with image, [72, 133, 192, 117]
-  emitU8 with image, 7
+  emitList with image, [72, 133, 192, 15, 133]
+  emitRel with image, fixes, "ths_asc_rdx"
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_ctxt"
+  pin with labels, "ths_asc_rdx", image
   emitList with image, [76, 141, 5]
   emitRel with image, fixes, "tls_indesc"
   emitList with image, [65, 185]
@@ -1105,15 +1107,12 @@ define emitTlsPeStubs with image, fixes, labels
 end
 
 define emitTlsAscTrace with image, fixes, labels
-  ~ VIRE_TLS_TRACE=1: WriteFile a static "asc\n". No rsp math, no hex8.
+  ~ VIRE_TLS_TRACE=1: static tls_tdbg line asc st=<hex> in=<hex> ctx=<0|1>
   pin with labels, "txt_vtrace", image
   let image be emitStr with image, "VIRE_TLS_TRACE"
   let image be alignTo with image, 8
   pin with labels, "txt_hex", image
   let image be emitStr with image, "0123456789abcdef"
-  let image be alignTo with image, 8
-  pin with labels, "txt_asctrace", image
-  let image be emitStr with image, "asc\n"
   let image be alignTo with image, 8
   pin with labels, "tls_asc_trace", image
   emitPro with image
@@ -1124,32 +1123,75 @@ define emitTlsAscTrace with image, fixes, labels
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "txt_vtrace"
   emitList with image, [72, 141, 21]
-  emitRel with image, fixes, "tls_vfy"
+  emitRel with image, fixes, "tls_tdbg"
   emitList with image, [65, 184]
   emitU32 with image, 4
   let image be emitIat with image, fixes, "iat_ev"
   emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "tat_done"
   emitList with image, [128, 61]
-  emitRelTail with image, fixes, "tls_vfy", 1
+  emitRelTail with image, fixes, "tls_tdbg", 1
   emitU8 with image, 49
   emitList with image, [15, 133]
   emitRel with image, fixes, "tat_done"
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [186]
+  emitU32 with image, 80
+  emitCallTo with image, fixes, "tls_zero"
+  emitList with image, [199, 5]
+  emitRelTail with image, fixes, "tls_tdbg", 4
+  emitU32 with image, 543388513
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [199, 64, 4]
+  emitU32 with image, 540898419
+  emitList with image, [139, 5]
+  emitRel with image, fixes, "tls_status"
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [72, 131, 193, 8]
+  emitCallTo with image, fixes, "tls_hex8"
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [199, 64, 16]
+  emitU32 with image, 1030646048
+  emitList with image, [139, 5]
+  emitRel with image, fixes, "tls_hs_len"
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [72, 131, 193, 20]
+  emitCallTo with image, fixes, "tls_hex8"
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [199, 64, 28]
+  emitU32 with image, 1031320675
+  emitList with image, [185]
+  emitU32 with image, 48
+  emitList with image, [72, 139, 5]
+  emitRel with image, fixes, "tls_first"
+  emitList with image, [72, 133, 192, 15, 133]
+  emitRel with image, fixes, "tat_ctx0"
+  emitList with image, [185]
+  emitU32 with image, 49
+  pin with labels, "tat_ctx0", image
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [136, 72, 32, 198, 64, 33, 10]
   emitList with image, [185]
   emitU32 with image, 4294967284
   let image be emitIat with image, fixes, "iat_gs"
   emitList with image, [72, 137, 193]
   emitList with image, [72, 141, 21]
-  emitRel with image, fixes, "txt_asctrace"
+  emitRel with image, fixes, "tls_tdbg"
   emitList with image, [65, 184]
-  emitU32 with image, 4
+  emitU32 with image, 34
   emitList with image, [69, 49, 201]
   emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0]
   let image be emitIat with image, fixes, "iat_wf"
   pin with labels, "tat_done", image
   emitEpi with image
   pin with labels, "tls_hex8", image
-  ~ rcx=dest, eax=value. Leaf; unused by listen default path.
   emitList with image, [73, 137, 200, 185]
   emitU32 with image, 8
   pin with labels, "th8", image
@@ -1158,6 +1200,82 @@ define emitTlsAscTrace with image, fixes, labels
   emitList with image, [65, 15, 182, 20, 17, 65, 136, 16, 73, 255, 192, 255, 201, 117]
   emitU8 with image, 228
   emitList with image, [195]
+  pin with labels, "tls_pol_dump", image
+  emitPro with image
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "txt_vtrace"
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [65, 184]
+  emitU32 with image, 4
+  let image be emitIat with image, fixes, "iat_ev"
+  emitList with image, [133, 192, 15, 132]
+  emitRel with image, fixes, "tpd_done"
+  emitList with image, [128, 61]
+  emitRelTail with image, fixes, "tls_tdbg", 1
+  emitU8 with image, 49
+  emitList with image, [15, 133]
+  emitRel with image, fixes, "tpd_done"
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [186]
+  emitU32 with image, 80
+  emitCallTo with image, fixes, "tls_zero"
+  emitList with image, [199, 5]
+  emitRelTail with image, fixes, "tls_tdbg", 4
+  emitU32 with image, 543911792
+  emitList with image, [139, 5]
+  emitRel with image, fixes, "tls_pol"
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [72, 131, 193, 4]
+  emitCallTo with image, fixes, "tls_hex8"
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [198, 64, 12, 32]
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_pol"
+  emitList with image, [72, 139, 64, 8, 137, 192]
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [72, 131, 193, 13]
+  emitCallTo with image, fixes, "tls_hex8"
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [199, 64, 21]
+  emitU32 with image, 543584032
+  emitList with image, [139, 5]
+  emitRel with image, fixes, "tls_sslx"
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [72, 131, 193, 25]
+  emitCallTo with image, fixes, "tls_hex8"
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [198, 64, 33, 32]
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_sslx"
+  emitList with image, [72, 139, 64, 16, 137, 192]
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [72, 131, 193, 34]
+  emitCallTo with image, fixes, "tls_hex8"
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [198, 64, 42, 10]
+  emitList with image, [185]
+  emitU32 with image, 4294967284
+  let image be emitIat with image, fixes, "iat_gs"
+  emitList with image, [72, 137, 193]
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [65, 184]
+  emitU32 with image, 43
+  emitList with image, [69, 49, 201]
+  emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0]
+  let image be emitIat with image, fixes, "iat_wf"
+  pin with labels, "tpd_done", image
+  emitEpi with image
   return image
 end
 
@@ -1247,86 +1365,60 @@ define emitTlsVerify with image, fixes, labels
   let image be emitIat with image, fixes, "iat_cgc"
   emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "tv_feng"
-  ~ Wide name at +320. SSL extra at +264 (pwszServerName pointer at +16).
-  ~ CERT_CHAIN_POLICY_PARA at +240 (cbSize 24, pvExtra at +8).
-  ~ CERT_CHAIN_POLICY_STATUS at +288 (cbSize 32, dwError at +4).
+  ~ CERT_CHAIN_POLICY_PARA tls_pol (16) pvExtra at +8 -> tls_sslx.
+  ~ SSL extra 24, pwszServerName at +16 -> tls_wname. Status 32. Same pins as r8/r9.
   emitList with image, [72, 141, 13]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [72, 129, 193]
-  emitU32 with image, 320
+  emitRel with image, fixes, "tls_wname"
   emitList with image, [186]
-  emitU32 with image, 192
+  emitU32 with image, 160
   emitCallTo with image, fixes, "tls_zero"
   emitList with image, [72, 139, 21]
   emitRel with image, fixes, "tls_nameptr"
   emitList with image, [72, 141, 13]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [72, 129, 193]
-  emitU32 with image, 320
+  emitRel with image, fixes, "tls_wname"
   pin with labels, "tv_w", image
   emitList with image, [15, 182, 2, 102, 137, 1, 72, 131, 193, 2, 72, 255, 194, 132, 192, 117, 239]
+  emitMovImm32At with image, fixes, "tls_sslx", 24
   emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [199, 128]
-  emitU32 with image, 264
-  emitU32 with image, 24
-  emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [199, 128]
-  emitU32 with image, 268
+  emitRel with image, fixes, "tls_sslx"
+  emitList with image, [199, 64, 4]
   emitU32 with image, 2
   emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [72, 129, 192]
-  emitU32 with image, 320
+  emitRel with image, fixes, "tls_sslx"
+  emitList with image, [199, 64, 8]
+  emitU32 with image, 0
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_wname"
   emitList with image, [72, 141, 13]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [72, 129, 193]
-  emitU32 with image, 280
+  emitRel with image, fixes, "tls_sslx"
+  emitList with image, [72, 131, 193, 16]
   emitList with image, [72, 137, 1]
+  emitMovImm32At with image, fixes, "tls_pol", 16
   emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [199, 128]
-  emitU32 with image, 240
-  emitU32 with image, 24
-  emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [72, 129, 192]
-  emitU32 with image, 264
+  emitRel with image, fixes, "tls_sslx"
   emitList with image, [72, 141, 13]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [72, 129, 193]
-  emitU32 with image, 248
+  emitRel with image, fixes, "tls_pol"
+  emitList with image, [72, 131, 193, 8]
   emitList with image, [72, 137, 1]
-  emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [199, 128]
-  emitU32 with image, 288
-  emitU32 with image, 32
+  emitMovImm32At with image, fixes, "tls_polst", 32
+  emitCallTo with image, fixes, "tls_pol_dump"
   emitList with image, [185]
   emitU32 with image, 4
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_vfy"
   emitList with image, [72, 129, 194]
   emitU32 with image, 200
-  emitList with image, [72, 139, 2]
+  emitList with image, [72, 139, 18]
   emitList with image, [76, 141, 5]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [73, 129, 192]
-  emitU32 with image, 240
+  emitRel with image, fixes, "tls_pol"
   emitList with image, [76, 141, 13]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [73, 129, 193]
-  emitU32 with image, 288
+  emitRel with image, fixes, "tls_polst"
   let image be emitIat with image, fixes, "iat_vcp"
   emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "tv_fch"
   emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_vfy"
-  emitList with image, [131, 184]
-  emitU32 with image, 292
-  emitU8 with image, 0
-  emitList with image, [15, 133]
+  emitRel with image, fixes, "tls_polst"
+  emitList with image, [131, 120, 4, 0, 15, 133]
   emitRel with image, fixes, "tv_fch"
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "tls_vfy"

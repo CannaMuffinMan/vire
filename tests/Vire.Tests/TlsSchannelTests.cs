@@ -111,6 +111,62 @@ public class TlsSchannelTests
     }
 
     [Fact]
+    public void NativePeTlsPolicyParaLayout()
+    {
+        string root = DualMode.FindRoot();
+        string peTls = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        string overlay = File.ReadAllText(Path.Combine(root, "src", "rt-tls.vire"));
+        Assert.Contains("pin with labels, \"tls_pol\"", overlay);
+        Assert.Contains("pin with labels, \"tls_sslx\"", overlay);
+        Assert.Contains("pin with labels, \"tls_polst\"", overlay);
+        Assert.Contains("pin with labels, \"tls_wname\"", overlay);
+        Assert.Contains("emitMovImm32At with image, fixes, \"tls_pol\", 16", peTls);
+        Assert.Contains("emitMovImm32At with image, fixes, \"tls_sslx\", 24", peTls);
+        Assert.Contains("emitMovImm32At with image, fixes, \"tls_polst\", 32", peTls);
+        Assert.Contains("72, 131, 193, 8", peTls);
+        Assert.Contains("72, 131, 193, 16", peTls);
+        Assert.Contains("185", peTls);
+        Assert.Contains("emitU32 with image, 4", peTls);
+        Assert.Contains("72, 139, 18", peTls);
+        Assert.Contains("76, 141, 5", peTls);
+        Assert.Contains("fixes, \"tls_pol\"", peTls);
+        Assert.Contains("76, 141, 13", peTls);
+        Assert.Contains("fixes, \"tls_polst\"", peTls);
+        Assert.Contains("iat_vcp", peTls);
+        Assert.Contains("ths_asc_rdx", peTls);
+        Assert.Contains("199, 68, 36, 32", peTls);
+        Assert.Contains("asc st=", peTls);
+        string names = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-names.txt"));
+        Assert.Contains("tls_pol", names);
+        Assert.Contains("tls_sslx", names);
+        Assert.Contains("tls_wname", names);
+        string blob = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-blob.txt"));
+        Assert.Contains("b904000000", blob);
+        Assert.Contains("488b12", blob);
+        string work = Path.Combine(root, "data", "tls-policy-layout", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            File.WriteAllText(Path.Combine(work, "guest.vire"),
+                "define main\n  tls_connect with \"127.0.0.1\", 443, \"localhost\", \"\"\nend\n");
+            DualMode.Proc compiled = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", Rel(work, "guest.vire"), Rel(work, "guest.hex"), "pe" },
+                root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            byte[] pe = HexToBytes(root, Rel(work, "guest.hex"));
+            string ascii = Encoding.ASCII.GetString(pe);
+            Assert.Contains("VIRE_TLS_TRACE", ascii);
+            Assert.True(IndexOf(pe, HexBytes("b904000000")) >= 0, "mov ecx,4 CERT_CHAIN_POLICY_SSL");
+            Assert.True(IndexOf(pe, HexBytes("488b12")) >= 0, "mov rdx,[rdx] pChainContext value");
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
     public void NativePeTlsListenGuestCompilesWithWsCli()
     {
         string root = DualMode.FindRoot();

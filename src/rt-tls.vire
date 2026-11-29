@@ -530,7 +530,37 @@ define parkTls with image, labels
   pin with labels, "tls_pw", image
   pin with labels, "tls_vfy", image
   let i be 0
-  while i < 520
+  while i < 208
+    let image be emitU8 with image, 0
+    let i be i + 1
+  end
+  pin with labels, "tls_pol", image
+  let i be 0
+  while i < 16
+    let image be emitU8 with image, 0
+    let i be i + 1
+  end
+  pin with labels, "tls_sslx", image
+  let i be 0
+  while i < 24
+    let image be emitU8 with image, 0
+    let i be i + 1
+  end
+  pin with labels, "tls_polst", image
+  let i be 0
+  while i < 32
+    let image be emitU8 with image, 0
+    let i be i + 1
+  end
+  pin with labels, "tls_wname", image
+  let i be 0
+  while i < 160
+    let image be emitU8 with image, 0
+    let i be i + 1
+  end
+  pin with labels, "tls_tdbg", image
+  let i be 0
+  while i < 80
     let image be emitU8 with image, 0
     let i be i + 1
   end
