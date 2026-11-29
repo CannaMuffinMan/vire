@@ -130,6 +130,7 @@ tat_ctx0
 iat_gs
 iat_wf
 txt_hex
+th8
 tpd_done
 tls_pol
 tls_sslx
@@ -142,6 +143,7 @@ iat_cgc
 tv_feng
 tls_wname
 tls_polst
+tv_nodump
 tls_pol_dump
 iat_vcp
 tv_fch
@@ -252,7 +254,6 @@ tls_ep_alg512
 tls_ep_hash
 iat_chc
 tpx_w
-th8
 tv_w
 rt_tls_wrap
 rt_tls_connect

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -108,6 +109,124 @@ public class TlsSchannelTests
         {
             try { Directory.Delete(work, true); } catch (IOException) { }
         }
+    }
+
+    [Fact]
+    public void NativePeTlsHex8ObjdumpDoesNotWriteRsp()
+    {
+        string root = DualMode.FindRoot();
+        byte[] blob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-blob.txt")));
+        string[] names = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Dictionary<string, int> pins = ParsePins(File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-pins.txt")), names);
+        ApplyBlobFixes(blob, File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-fixes.txt")), names, pins);
+        int hex0 = pins["tls_hex8"];
+        int hex1 = pins["tls_pol_dump"];
+        int tr0 = pins["tls_asc_trace"];
+        int tr1 = pins["tls_hex8"];
+        int du0 = pins["tls_pol_dump"];
+        int du1 = pins["tls_verify"];
+        string hex8 = Objdump(blob, hex0, hex1);
+        string trace = Objdump(blob, tr0, tr1);
+        string dump = Objdump(blob, du0, du1);
+        Assert.Contains("mov    %rcx,%r10", hex8);
+        Assert.DoesNotContain("%r12", hex8);
+        Assert.DoesNotContain("%r13", hex8);
+        foreach (string line in hex8.Split('\n'))
+        {
+            if (line.IndexOf(':') < 0) continue;
+            Assert.False(WriteRsp(line), line);
+        }
+        foreach (string block in new string[] { trace, dump })
+        {
+            foreach (string line in block.Split('\n'))
+            {
+                if (line.IndexOf("push   %rbp") >= 0) continue;
+                if (line.IndexOf("leave") >= 0 || line.IndexOf("pop    %rbp") >= 0) continue;
+                if (line.IndexOf("mov    %rsp,%rbp") >= 0 || line.IndexOf("sub    $0x80,%rsp") >= 0) continue;
+                if (line.IndexOf("0x20(%rsp)") >= 0) continue;
+                Assert.False(WriteRsp(line), line);
+            }
+        }
+    }
+
+    static bool WriteRsp(string line)
+    {
+        if (line.IndexOf("%rsp", StringComparison.Ordinal) < 0 && line.IndexOf("%rbp", StringComparison.Ordinal) < 0)
+            return false;
+        if (line.IndexOf("(%rsp)") >= 0 || line.IndexOf("(%rbp)") >= 0) return false;
+        return line.IndexOf("mov") >= 0 || line.IndexOf("lea") >= 0 || line.IndexOf("add") >= 0 || line.IndexOf("inc") >= 0 || line.IndexOf("dec") >= 0;
+    }
+
+    static Dictionary<string, int> ParsePins(string pinsHex, string[] names)
+    {
+        Dictionary<string, int> pins = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i + 12 <= pinsHex.Length; i += 12)
+        {
+            int off = int.Parse(pinsHex.Substring(i, 2), NumberStyles.HexNumber)
+                + (int.Parse(pinsHex.Substring(i + 2, 2), NumberStyles.HexNumber) << 8)
+                + (int.Parse(pinsHex.Substring(i + 4, 2), NumberStyles.HexNumber) << 16)
+                + (int.Parse(pinsHex.Substring(i + 6, 2), NumberStyles.HexNumber) << 24);
+            int id = int.Parse(pinsHex.Substring(i + 8, 2), NumberStyles.HexNumber)
+                + (int.Parse(pinsHex.Substring(i + 10, 2), NumberStyles.HexNumber) << 8);
+            if (id >= 0 && id < names.Length) pins[names[id]] = off;
+        }
+        return pins;
+    }
+
+    static void ApplyBlobFixes(byte[] blob, string fixesHex, string[] names, Dictionary<string, int> pins)
+    {
+        for (int i = 0; i + 16 <= fixesHex.Length; i += 16)
+        {
+            int at = int.Parse(fixesHex.Substring(i, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 2, 2), NumberStyles.HexNumber) << 8)
+                + (int.Parse(fixesHex.Substring(i + 4, 2), NumberStyles.HexNumber) << 16)
+                + (int.Parse(fixesHex.Substring(i + 6, 2), NumberStyles.HexNumber) << 24);
+            int id = int.Parse(fixesHex.Substring(i + 8, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 10, 2), NumberStyles.HexNumber) << 8);
+            int extra = int.Parse(fixesHex.Substring(i + 12, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 14, 2), NumberStyles.HexNumber) << 8);
+            if (id < 0 || id >= names.Length) continue;
+            int pin;
+            if (!pins.TryGetValue(names[id], out pin)) continue;
+            int disp = pin - (at + 4 + extra);
+            blob[at] = (byte)disp;
+            blob[at + 1] = (byte)(disp >> 8);
+            blob[at + 2] = (byte)(disp >> 16);
+            blob[at + 3] = (byte)(disp >> 24);
+        }
+    }
+
+    static byte[] HexToBytesFromText(string hex)
+    {
+        hex = hex.Trim();
+        byte[] pe = new byte[hex.Length / 2];
+        for (int i = 0; i < pe.Length; i++)
+            pe[i] = byte.Parse(hex.Substring(i * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return pe;
+    }
+
+    static string Objdump(byte[] blob, int start, int end)
+    {
+        string bin = Path.Combine(Path.GetTempPath(), "vire-hex8-" + start + ".bin");
+        File.WriteAllBytes(bin, Slice(blob, start, end));
+        var psi = new System.Diagnostics.ProcessStartInfo();
+        psi.FileName = "objdump";
+        psi.Arguments = "-D -b binary -mi386:x86-64 --no-show-raw-insn " + bin;
+        psi.RedirectStandardOutput = true;
+        psi.RedirectStandardError = true;
+        psi.UseShellExecute = false;
+        System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi);
+        string o = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        Assert.Equal(0, p.ExitCode);
+        return o;
+    }
+
+    static byte[] Slice(byte[] blob, int start, int end)
+    {
+        byte[] s = new byte[end - start];
+        Array.Copy(blob, start, s, 0, s.Length);
+        return s;
     }
 
     [Fact]
@@ -562,8 +681,9 @@ public class TlsSchannelTests
             Assert.Contains("emitU32 with image, 114972", peSrc);
             Assert.Contains("emitU32 with image, 98652", peSrc);
             Assert.Contains("VIRE_TLS_TRACE", peSrc);
-            Assert.Contains("73, 137, 200", peSrc);
+            Assert.Contains("73, 137, 202", peSrc);
             Assert.DoesNotContain("73, 137, 192, 185", peSrc);
+            Assert.Contains("15, 133", peSrc.Substring(peSrc.IndexOf("pin with labels, \"th8\"", StringComparison.Ordinal), 280));
             string asciiPe = Encoding.ASCII.GetString(pe);
             Assert.Contains("VIRE_TLS_TRACE", asciiPe);
             Assert.Contains("ths_again", File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")).Substring(

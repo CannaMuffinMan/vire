@@ -1192,13 +1192,15 @@ define emitTlsAscTrace with image, fixes, labels
   pin with labels, "tat_done", image
   emitEpi with image
   pin with labels, "tls_hex8", image
-  emitList with image, [73, 137, 200, 185]
+  ~ rcx=dest, eax=value. Cursor in r10, count in r8d. Never r12/r13/rsp/rbp.
+  emitList with image, [73, 137, 202]
+  emitList with image, [65, 184]
   emitU32 with image, 8
   pin with labels, "th8", image
   emitList with image, [193, 192, 4, 137, 194, 131, 226, 15, 76, 141, 13]
   emitRel with image, fixes, "txt_hex"
-  emitList with image, [65, 15, 182, 20, 17, 65, 136, 16, 73, 255, 192, 255, 201, 117]
-  emitU8 with image, 228
+  emitList with image, [65, 15, 182, 20, 17, 65, 136, 18, 73, 255, 194, 65, 255, 200, 15, 133]
+  emitRel with image, fixes, "th8"
   emitList with image, [195]
   pin with labels, "tls_pol_dump", image
   emitPro with image
@@ -1401,7 +1403,22 @@ define emitTlsVerify with image, fixes, labels
   emitList with image, [72, 131, 193, 8]
   emitList with image, [72, 137, 1]
   emitMovImm32At with image, fixes, "tls_polst", 32
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "txt_vtrace"
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "tls_tdbg"
+  emitList with image, [65, 184]
+  emitU32 with image, 4
+  let image be emitIat with image, fixes, "iat_ev"
+  emitList with image, [133, 192, 15, 132]
+  emitRel with image, fixes, "tv_nodump"
+  emitList with image, [128, 61]
+  emitRelTail with image, fixes, "tls_tdbg", 1
+  emitU8 with image, 49
+  emitList with image, [15, 133]
+  emitRel with image, fixes, "tv_nodump"
   emitCallTo with image, fixes, "tls_pol_dump"
+  pin with labels, "tv_nodump", image
   emitList with image, [185]
   emitU32 with image, 4
   emitList with image, [72, 141, 21]

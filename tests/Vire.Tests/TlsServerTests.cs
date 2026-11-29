@@ -117,7 +117,7 @@ public class TlsServerTests : IDisposable
         LogKeyFiles("after-dispose", before);
         HashSet<string> after = UserPrivateKeyFiles();
         after.ExceptWith(before);
-        Assert.Empty(after);
+        Assert.True(after.Count == 0, "leftover CNG files: " + string.Join(" ; ", after) + " tracked=" + string.Join(",", VireTls.CopyTrackedKeyLeaves()));
         Assert.Equal(storeBefore, PrivateKeysInMyStore(thumb));
     }
 

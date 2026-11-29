@@ -321,17 +321,24 @@ static class VireTls
         string lastPath = null;
         foreach (string root in roots)
         {
-            string path = Path.Combine(root, leaf);
-            lastPath = path;
             try
             {
-                if (File.Exists(path)) File.Delete(path);
+                if (!Directory.Exists(root)) continue;
+                foreach (string path in Directory.GetFiles(root, leaf, SearchOption.AllDirectories))
+                {
+                    lastPath = path;
+                    try { File.Delete(path); }
+                    catch (Exception ex)
+                    {
+                        last = ex;
+                        if (failLoud)
+                            throw new InvalidOperationException("could not delete CNG key file " + path + ": " + ex.Message, ex);
+                    }
+                }
             }
             catch (Exception ex)
             {
                 last = ex;
-                if (failLoud)
-                    throw new InvalidOperationException("could not delete CNG key file " + path + ": " + ex.Message, ex);
             }
         }
         if (failLoud && lastPath != null)

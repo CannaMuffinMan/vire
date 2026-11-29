@@ -121,6 +121,7 @@ public class TlsTests
         Assert.Contains("fixes, \"tls_polst\"", peTls);
         Assert.Contains("185", peTls);
         Assert.Contains("tls_pol_dump", peTls);
+        Assert.Contains("tv_nodump", peTls);
         Assert.Contains("ths_asc_rdx", peTls);
         Assert.DoesNotContain("SCH_CRED_IGNORE_NO_REVOCATION_CHECK", peTls);
         Assert.Contains("openTlsPeImage", File.ReadAllText(Path.Combine(root, "src", "pe.vire")));
