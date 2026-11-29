@@ -20,7 +20,12 @@ if ($LASTEXITCODE -eq 0) {
 Write-Host "FAIL_BEFORE json blob moved past $FailBlob"
 
 function Compile-Native($Src, $Stem) {
-    Copy-Item -LiteralPath $Src -Destination (Join-Path $Data "$Stem.vire") -Force
+    $dest = Join-Path $Data "$Stem.vire"
+    $srcFull = [IO.Path]::GetFullPath($Src)
+    $destFull = [IO.Path]::GetFullPath($dest)
+    if ($srcFull -ne $destFull) {
+        Copy-Item -LiteralPath $Src -Destination $dest -Force
+    }
     $exe = Join-Path $Data "$Stem.exe"
     Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel "data/$Stem.vire" -HexRel "data/$Stem.hex" -OutPath $exe -Pe
     return [string]$exe

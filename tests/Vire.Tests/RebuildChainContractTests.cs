@@ -80,6 +80,8 @@ public class RebuildChainContractTests
         Assert.Contains("[void]$blockArgs.Add(\"pe\")", postWin);
         Assert.Contains("ArgumentList $blockArgs.ToArray()", postWin);
         Assert.Contains("missing MZ", postWin);
+        Assert.Contains("finally", postWin);
+        Assert.Contains("Stop-StartedPid $proc", postWin);
         string probe = File.ReadAllText(Path.Combine(root, "tools", "win-probe-v.ps1"));
         Assert.Contains("rebuild-fcgcpa-windows.ps1", probe);
         Assert.Contains("post-block-auth-windows.ps1", probe);
@@ -91,6 +93,7 @@ public class RebuildChainContractTests
         Assert.Contains("session-prove-pe", probe);
         Assert.Contains("WaitForExit(8000)", probe);
         Assert.Contains("bareArgs.ToArray()", probe);
+        Assert.Contains("Join-Path (Join-Path $Root \"data\") $_.Name", probe);
         Assert.Contains("Read-SharedText $chainOut", probe);
         Assert.True(File.Exists(Path.Combine(root, "tests", "rebuild", "fail-before-chain-remainder.vire")));
         Assert.True(File.Exists(Path.Combine(root, "tests", "rebuild", "contracts", "fcg-chain-remainder.json")));

@@ -3567,11 +3567,15 @@ sealed class Program
         if (string.Equals(Environment.GetEnvironmentVariable("OS"), "Windows_NT", StringComparison.Ordinal))
         {
             string cmd = Environment.CommandLine ?? "";
+            string file = Path.GetFileName(program);
             int at = cmd.IndexOf(program, StringComparison.OrdinalIgnoreCase);
             if (at < 0) at = cmd.IndexOf(program.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
+            if (at < 0) at = cmd.IndexOf(program.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
+            if (at < 0 && !string.IsNullOrEmpty(file)) at = cmd.IndexOf(file, StringComparison.OrdinalIgnoreCase);
             if (at >= 0)
             {
-                int i = at + program.Length;
+                int i = at;
+                while (i < cmd.Length && cmd[i] != ' ' && cmd[i] != '\t') i++;
                 while (i < cmd.Length && (cmd[i] == ' ' || cmd[i] == '\t')) i++;
                 while (i < cmd.Length)
                 {

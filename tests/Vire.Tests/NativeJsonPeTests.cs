@@ -21,6 +21,7 @@ public class NativeJsonPeTests
         Assert.StartsWith("488b4df8", blob);
         Assert.DoesNotContain("4801c848894108", blob);
         Assert.Contains("cl_emptybody", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+        Assert.Contains("GetFullPath", File.ReadAllText(Path.Combine(root, "tools", "native-json-parse-windows.ps1")));
         Assert.Equal(FailBefore, "6e969fc2e9c94f537bad69b948e56670096c2a1b");
     }
 

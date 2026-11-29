@@ -58,7 +58,7 @@ Item "rpc_compile_without_uses_exit1" {
 
 Item "rpc_compile_with_uses" {
     Get-ChildItem -LiteralPath (Join-Path $Root "src") -Filter "*.vire" | ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $Root "data" $_.Name) -Force
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path (Join-Path $Root "data") $_.Name) -Force
     }
     $out = Join-Path $Root "data/probe-rpc-ok.exe"
     if (-not $OnWindows) { $out = Join-Path $Root "data/probe-rpc-ok.elf" }

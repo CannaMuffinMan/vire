@@ -96,6 +96,9 @@ function Start-PeGuest($ExePath, $OutLog, $ApiToken, $BlockToken) {
 
 $env:FCG_API_TOKEN = "short-token"
 $outLog = Join-Path $Data "block-auth-pe.log"
+$proc = $null
+$proc2 = $null
+try {
 $g1 = Start-PeGuest $exe $outLog "short-token" $null
 $proc = $g1.Proc
 $port = $g1.Port
@@ -124,6 +127,7 @@ $bbody = if ($before.Contains("`r`n`r`n")) { $before.Substring($before.IndexOf("
 $abody = if ($after.Contains("`r`n`r`n")) { $after.Substring($after.IndexOf("`r`n`r`n") + 4) } else { $after }
 if ($bbody -ne $abody) { throw "PE chain changed after 401" }
 Stop-StartedPid $proc
+$proc = $null
 Write-Host "PASS_AFTER PE short configured secret 401 chain unchanged"
 
 Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
@@ -140,6 +144,11 @@ if ($none -notmatch "401") { throw "PE FCG_API_TOKEN write path expected 401 wit
 $wrong = Invoke-Raw $port2 "POST /block HTTP/1.1`r`nHost: x`r`nAuthorization: Bearer wrong-token-16x`r`nContent-Length: 16`r`nConnection: close`r`n`r`n{`"text`":`"wrong`"}"
 if ($wrong -notmatch "401") { throw "PE FCG_API_TOKEN wrong Bearer expected 401" }
 Stop-StartedPid $proc2
+$proc2 = $null
 $null = Read-SharedText $outLog2
 Write-Host "PASS_AFTER PE FCG_API_TOKEN deny-by-default 401 (CouchStation execute, not claimed from Linux)"
 Write-Host "post-block-auth windows ok"
+} finally {
+    Stop-StartedPid $proc
+    Stop-StartedPid $proc2
+}

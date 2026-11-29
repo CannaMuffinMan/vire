@@ -58,6 +58,7 @@ public class RebuildProxyContractTests
         Assert.Contains("GuestArgsFromCommandLine", File.ReadAllText(Path.Combine(root, "Vire.cs")));
         Assert.Contains("Console.Out.Write('\\n')", File.ReadAllText(Path.Combine(root, "Vire.cs")).Replace(" ", ""));
         Assert.Contains("65536", File.ReadAllText(Path.Combine(root, "src", "http-client.vire")));
+        Assert.Contains("waitBody", File.ReadAllText(Path.Combine(root, "src", "http-client.vire")));
         Assert.Equal(5000000, Program.ProgramStepCap);
     }
 }

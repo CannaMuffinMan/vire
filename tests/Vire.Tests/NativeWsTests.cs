@@ -20,6 +20,8 @@ public class NativeWsTests
         Assert.Contains("rt_loop_tick", ws);
         Assert.Contains("rt_note_wait", ws);
         Assert.Contains("ws_clcode", ws);
+        Assert.Contains("pin with labels, \"ws_rd0\", image", ws);
+        Assert.Contains("emitJmpTo with image, fixes, \"ws_frbad\"", ws);
         Assert.Contains("emitU32 with image, 65536", ws);
         Assert.DoesNotContain("VirtualProtect", ws);
         Assert.DoesNotContain("LoadLibraryA", ws);
