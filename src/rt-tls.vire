@@ -528,6 +528,7 @@ define parkTls with image, labels
   pin with labels, "tls_bufs56", image
   let image be emitU64 with image, 0
   pin with labels, "tls_pw", image
+  pin with labels, "tls_vfy", image
   let i be 0
   while i < 520
     let image be emitU8 with image, 0

@@ -42,6 +42,9 @@ public class TlsSchannelTests
             Assert.Contains("QueryContextAttributesA", names);
             Assert.Contains("CertFreeCertificateContext", names);
             Assert.Contains("CryptHashCertificate", names);
+            Assert.Contains("CertCreateCertificateChainEngine", names);
+            Assert.Contains("CertGetCertificateChain", names);
+            Assert.Contains("CertVerifyCertificateChainPolicy", names);
             Assert.Contains("PFXImportCertStore", names);
             Assert.Contains("CryptAcquireCertificatePrivateKey", names);
             Assert.Contains("NCryptDeleteKey", names);
@@ -151,9 +154,9 @@ public class TlsSchannelTests
         Assert.Contains("emitU8 with image, 6", fill);
         Assert.DoesNotContain("emitU8 with image, 7", fill);
         Assert.Contains("fixes, \"tls_cflags\"", fill);
-        Assert.Contains("SCH_CRED_AUTO_CRED_VALIDATION", fill);
-        Assert.DoesNotContain("SCH_CRED_MANUAL_CRED_VALIDATION", fill);
-        Assert.Contains("emitMovImm32At with image, fixes, \"tls_cflags\", 4194352", fill);
+        Assert.Contains("SCH_CRED_MANUAL_CRED_VALIDATION", fill);
+        Assert.DoesNotContain("SCH_CRED_AUTO_CRED_VALIDATION", fill);
+        Assert.Contains("emitMovImm32At with image, fixes, \"tls_cflags\", 4194328", fill);
         Assert.Contains("emitMovImm32At with image, fixes, \"tls_proto\", 1024", fill);
         int flagsTo = fill.IndexOf("fixes, \"tls_sch72\"", StringComparison.Ordinal);
         int protoTo = fill.IndexOf("fixes, \"tls_sch56\"", StringComparison.Ordinal);
@@ -228,7 +231,7 @@ public class TlsSchannelTests
             }
             Assert.True(flagsStore >= 0, "dwFlags store is not SCHANNEL_CRED+72");
             Assert.True(protoStore >= 0, "grbitEnabledProtocols store is not SCHANNEL_CRED+56");
-            Assert.True(FindRipStoreImm32Any(pe, 0x00400030) >= 0, "client dwFlags 0x400030 AUTO|NO_DEFAULT|STRONG not stored via C7 05");
+            Assert.True(FindRipStoreImm32Any(pe, 0x00400018) >= 0, "client dwFlags 0x400018 MANUAL|NO_DEFAULT|STRONG not stored via C7 05");
             Assert.True(FindRipStoreImm32Any(pe, 0x400) >= 0, "server grbitEnabledProtocols SP_PROT_TLS1_2_SERVER 0x400 not stored via C7 05");
         }
         finally
@@ -501,7 +504,10 @@ public class TlsSchannelTests
             Assert.DoesNotContain("emitMovImm32At with image, fixes, \"tls_indesc4\", 4", peSrc);
             Assert.Contains("iat_fcb", hs);
             Assert.Contains("emitU32 with image, 114972", peSrc);
-            Assert.Contains("emitU32 with image, 98652", peSrc);
+            Assert.Contains("emitU32 with image, 229660", peSrc);
+            Assert.Contains("VIRE_TLS_TRACE", peSrc);
+            Assert.Contains("ths_append", File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")).Substring(
+                File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")).IndexOf("pin with labels, \"ths_xdone\"", StringComparison.Ordinal)));
             Assert.Contains("ths_xgo", peSrc);
             string sac = peSrc.Substring(peSrc.IndexOf("pin with labels, \"sac_bad\"", StringComparison.Ordinal));
             Assert.Contains("iat_dsc", sac);

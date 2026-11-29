@@ -138,6 +138,15 @@ def run():
             return
         if stmt.startswith("let image be "):
             stmt = stmt[len("let image be ") :]
+        if stmt.startswith("emitStr with image, "):
+            s = stmt.split('"', 1)[1].rsplit('"', 1)[0]
+            a.emit_bytes(s.encode("ascii") + b"\x00")
+            return
+        if stmt.startswith("alignTo with image, "):
+            n = int(stmt.split(",")[-1].strip())
+            while len(a.image) % n != 0:
+                a.emit_u8(0)
+            return
         if stmt.startswith("emitHex with image, "):
             hx = stmt.split('"', 1)[1].rsplit('"', 1)[0]
             a.emit_bytes(bytes.fromhex(hx))

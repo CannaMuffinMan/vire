@@ -144,19 +144,23 @@ public class TlsServerTests : IDisposable
         create.Parameters.Add(new CngProperty("Length", BitConverter.GetBytes(2048), CngPropertyOptions.None));
         using (CngKey persisted = CngKey.Create(CngAlgorithm.Rsa, keyName, create))
         {
-            RSACng rsa = new RSACng(persisted);
-            unique = rsa.Key.UniqueName;
+            unique = persisted.UniqueName;
             Assert.False(string.IsNullOrEmpty(unique));
             path = Path.Combine(keysDir, Path.GetFileName(unique));
             Assert.True(File.Exists(path), "named CngKey.Create did not persist a CNG key file");
-            CertificateRequest req = new CertificateRequest("CN=vire-key-delete", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-            using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+            using (RSA rsa = RSA.Create(2048))
             {
-                VireTls.TrackCertificateKeys(cert);
-                VireTls.ReleaseListenCertificate(cert);
+                CertificateRequest req = new CertificateRequest("CN=vire-key-delete", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+                {
+                    VireTls.TrackCertificateKeys(cert);
+                    VireTls.ReleaseListenCertificate(cert);
+                }
             }
-            persisted.Delete();
-            rsa.Dispose();
+        }
+        using (CngKey opened = CngKey.Open(keyName, CngProvider.MicrosoftSoftwareKeyStorageProvider))
+        {
+            opened.Delete();
         }
         if (File.Exists(path))
             VireTls.ForgetPersistedKeyFile(unique);

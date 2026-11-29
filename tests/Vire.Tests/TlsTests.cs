@@ -106,9 +106,11 @@ public class TlsTests
         Assert.Contains("iat_asc", peTls);
         Assert.Contains("iat_enc", peTls);
         Assert.DoesNotContain("SCH_CRED_NO_SERVERNAME_CHECK", peTls);
-        Assert.DoesNotContain("SCH_CRED_MANUAL_CRED_VALIDATION", peTls);
-        Assert.Contains("SCH_CRED_AUTO_CRED_VALIDATION", peTls);
+        Assert.Contains("SCH_CRED_MANUAL_CRED_VALIDATION", peTls);
+        Assert.DoesNotContain("SCH_CRED_AUTO_CRED_VALIDATION", peTls);
         Assert.Contains("SCH_CRED_NO_DEFAULT_CREDS", peTls);
+        Assert.Contains("tls_verify", peTls);
+        Assert.Contains("CERT_CHAIN_POLICY_SSL", peTls);
         Assert.DoesNotContain("SCH_CRED_IGNORE_NO_REVOCATION_CHECK", peTls);
         Assert.Contains("openTlsPeImage", File.ReadAllText(Path.Combine(root, "src", "pe.vire")));
         Assert.Contains("openTlsPeImage", native);
