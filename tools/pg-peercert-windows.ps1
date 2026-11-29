@@ -110,7 +110,7 @@ if (-not $OnWindows) {
 function Invoke-PePg([int]$Port, [string]$CaRel, [string]$Tag) {
     $guest = @"
 define main
-  let opened be pg_open_ssl with "127.0.0.1", $Port, "user", "db", "pencil", "verify-full", "localhost", "$CaRel"
+  let opened be pg_open_ssl with "127.0.0.1", $Port, "user", "db", "x", "verify-full", "localhost", "$CaRel"
   if (opened at "ok") == true
     say "ok"
     say opened at "conn" at "auth"

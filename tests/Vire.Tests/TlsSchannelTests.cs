@@ -151,6 +151,10 @@ public class TlsSchannelTests
         Assert.Contains("emitU8 with image, 6", fill);
         Assert.DoesNotContain("emitU8 with image, 7", fill);
         Assert.Contains("fixes, \"tls_cflags\"", fill);
+        Assert.Contains("SCH_CRED_AUTO_CRED_VALIDATION", fill);
+        Assert.DoesNotContain("SCH_CRED_MANUAL_CRED_VALIDATION", fill);
+        Assert.Contains("emitMovImm32At with image, fixes, \"tls_cflags\", 4194352", fill);
+        Assert.Contains("emitMovImm32At with image, fixes, \"tls_proto\", 1024", fill);
         int flagsTo = fill.IndexOf("fixes, \"tls_sch72\"", StringComparison.Ordinal);
         int protoTo = fill.IndexOf("fixes, \"tls_sch56\"", StringComparison.Ordinal);
         Assert.True(flagsTo >= 0 && protoTo >= 0);
@@ -224,7 +228,8 @@ public class TlsSchannelTests
             }
             Assert.True(flagsStore >= 0, "dwFlags store is not SCHANNEL_CRED+72");
             Assert.True(protoStore >= 0, "grbitEnabledProtocols store is not SCHANNEL_CRED+56");
-            Assert.True(FindRipStoreImm32Any(pe, 0x00400018) >= 0, "client dwFlags 0x400018 not stored via C7 05");
+            Assert.True(FindRipStoreImm32Any(pe, 0x00400030) >= 0, "client dwFlags 0x400030 AUTO|NO_DEFAULT|STRONG not stored via C7 05");
+            Assert.True(FindRipStoreImm32Any(pe, 0x400) >= 0, "server grbitEnabledProtocols SP_PROT_TLS1_2_SERVER 0x400 not stored via C7 05");
         }
         finally
         {
@@ -543,6 +548,10 @@ public class TlsSchannelTests
         string wrap = File.ReadAllText(Path.Combine(root, "tools", "pg-redis-tls-windows.ps1"));
         Assert.Contains("got != \"PONG\"", wrap);
         Assert.Contains("halt with 1", wrap);
+        Assert.Contains("evil.example", wrap);
+        Assert.Contains("hostname mismatch must fail closed", wrap);
+        Assert.Contains("untrusted CA must fail closed", wrap);
+        Assert.Contains("tls_wrap with h, \"localhost\", \"\", 1", wrap);
         string pg = File.ReadAllText(Path.Combine(root, "tests", "native", "pg-tls.vire"));
         Assert.Contains("say \"FAIL \" + why", pg);
         Assert.Contains("halt with 1", pg);

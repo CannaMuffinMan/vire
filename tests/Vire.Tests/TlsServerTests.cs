@@ -155,8 +155,8 @@ public class TlsServerTests : IDisposable
                 VireTls.TrackCertificateKeys(cert);
                 VireTls.ReleaseListenCertificate(cert);
             }
-            rsa.Dispose();
             persisted.Delete();
+            rsa.Dispose();
         }
         if (File.Exists(path))
             VireTls.ForgetPersistedKeyFile(unique);

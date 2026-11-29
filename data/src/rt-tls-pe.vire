@@ -310,11 +310,13 @@ define emitTlsFillCred with image, fixes, labels
   emitList with image, [72, 133, 192, 15, 133]
   emitRel with image, fixes, "tfc_srv"
   emitMovImm32At with image, fixes, "tls_proto", 10240
-  ~ SCH_USE_STRONG_CRYPTO | SCH_CRED_NO_DEFAULT_CREDS | SCH_CRED_MANUAL_CRED_VALIDATION
-  emitMovImm32At with image, fixes, "tls_cflags", 4194328
+  ~ SCH_USE_STRONG_CRYPTO | SCH_CRED_NO_DEFAULT_CREDS | SCH_CRED_AUTO_CRED_VALIDATION
+  ~ (0x400030). MANUAL skips name checks; AUTO + pszTargetName rejects mismatch.
+  emitMovImm32At with image, fixes, "tls_cflags", 4194352
   emitJmpTo with image, fixes, "tfc_set"
   pin with labels, "tfc_srv", image
-  emitMovImm32At with image, fixes, "tls_proto", 5120
+  ~ SCHANNEL_CRED (v4) does not support TLS 1.3. SP_PROT_TLS1_2_SERVER only.
+  emitMovImm32At with image, fixes, "tls_proto", 1024
   emitMovImm32At with image, fixes, "tls_cflags", 4194304
   emitMovImm32At with image, fixes, "tls_sch4", 1
   emitList with image, [72, 139, 5]
