@@ -5,6 +5,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-host-info.ps1")
+. (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
 Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
@@ -12,8 +13,7 @@ Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
 $After = (git rev-parse HEAD).Trim()
 Write-Host "pass_after_sha $After"
 $Data = Join-Path $Root "data"
-$gen1 = Join-Path $Data "gen1.exe"
-if (-not (Test-Path $gen1)) { throw "missing data/gen1.exe; run native-selfhost-handoff.ps1 on Windows first" }
+$gen1 = Ensure-VireGen1 $Root
 $vire = Get-Content -Raw -LiteralPath (Join-Path $Root "guest-chain.vire")
 $vire = $vire.Replace("listen with 18080", "listen with 0")
 $utf8nb = New-Object System.Text.UTF8Encoding $false
@@ -21,7 +21,11 @@ $utf8nb = New-Object System.Text.UTF8Encoding $false
 $hex = Join-Path $Data "block-auth.hex"
 $exe = Join-Path $Data "block-auth.exe"
 if (Test-Path $hex) { Remove-Item -Force $hex }
-$p = Start-Process -FilePath $gen1 -ArgumentList "data/block-auth.vire data/block-auth.hex pe" -WorkingDirectory $Root -NoNewWindow -PassThru
+$blockArgs = New-Object System.Collections.Generic.List[string]
+[void]$blockArgs.Add("data/block-auth.vire")
+[void]$blockArgs.Add("data/block-auth.hex")
+[void]$blockArgs.Add("pe")
+$p = Start-Process -FilePath $gen1 -ArgumentList $blockArgs.ToArray() -WorkingDirectory $Root -NoNewWindow -PassThru
 $code = Get-ChildExitCode $p
 if ($code -ne 0) { throw "gen1 compile exit $code" }
 $h = [IO.File]::ReadAllText($hex).Trim()

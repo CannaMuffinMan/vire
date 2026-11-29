@@ -30,11 +30,13 @@ function Get-VireProofDll {
     return $p
 }
 
-function ConvertTo-ProcessArguments([string[]]$Argv) {
+function ConvertTo-ProcessArguments {
+    param([string[]]$Argv)
     $parts = New-Object System.Collections.Generic.List[string]
+    if ($null -eq $Argv) { return "" }
     foreach ($a in $Argv) {
         if ($null -eq $a) { continue }
-        if ($a -match '[ \t"]') {
+        if ($a -match '[ \t]') {
             $esc = $a.Replace('\', '\\').Replace('"', '\"')
             [void]$parts.Add('"' + $esc + '"')
         } else {
@@ -195,11 +197,15 @@ function Start-VireDetached {
         if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
         New-Item -ItemType File -Path $p | Out-Null
     }
-    $argLine = ""
-    if ($ArgumentList) { $argLine = ConvertTo-ProcessArguments $ArgumentList }
     $wd = $(if ($WorkingDirectory) { $WorkingDirectory } else { (Get-Location).Path })
-    if ($argLine) {
-        return Start-Process -FilePath $FilePath -ArgumentList $argLine -WorkingDirectory $wd -PassThru -NoNewWindow -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
+    $list = New-Object System.Collections.Generic.List[string]
+    if ($ArgumentList) {
+        foreach ($a in @($ArgumentList)) {
+            if ($null -ne $a) { [void]$list.Add([string]$a) }
+        }
+    }
+    if ($list.Count -gt 0) {
+        return Start-Process -FilePath $FilePath -ArgumentList $list.ToArray() -WorkingDirectory $wd -PassThru -NoNewWindow -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
     }
     return Start-Process -FilePath $FilePath -WorkingDirectory $wd -PassThru -NoNewWindow -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
 }
@@ -278,7 +284,7 @@ function Start-VireProcess {
     )
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $FilePath
-    if ($ArgumentList) { $psi.Arguments = ConvertTo-ProcessArguments $ArgumentList }
+    if ($ArgumentList) { $psi.Arguments = ConvertTo-ProcessArguments -Argv $ArgumentList }
     $psi.WorkingDirectory = $(if ($WorkingDirectory) { $WorkingDirectory } else { (Get-Location).Path })
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true

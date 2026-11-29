@@ -54,6 +54,9 @@ public class RebuildProxyContractTests
         Assert.Contains("rebuild-proxy-diff.sh", docs);
         Assert.Contains("rebuild-proxy-ws-diff.sh", docs);
         Assert.Contains("TimeoutMs 600000", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains("Ensure-VireGen1", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains("GuestArgsFromCommandLine", File.ReadAllText(Path.Combine(root, "Vire.cs")));
+        Assert.Contains("Console.Out.Write('\\n')", File.ReadAllText(Path.Combine(root, "Vire.cs")).Replace(" ", ""));
         Assert.Contains("65536", File.ReadAllText(Path.Combine(root, "src", "http-client.vire")));
         Assert.Equal(5000000, Program.ProgramStepCap);
     }

@@ -190,7 +190,11 @@ static class VireThreads
 
     public static void Say(string text)
     {
-        lock (SayLock) Console.WriteLine(text);
+        lock (SayLock)
+        {
+            Console.Out.Write(text);
+            Console.Out.Write('\n');
+        }
     }
 
     public static object Copy(object value)
@@ -3532,8 +3536,7 @@ sealed class Program
                 machine.UseCompilerLimits();
                 CompilerNote("loaded, running main");
             }
-            List<object> extra = new List<object>();
-            for (int i = 1; i < rest.Length; i++) extra.Add(rest[i]);
+            List<object> extra = GuestArgsFromCommandLine(program, rest);
             machine.UseArgs(extra);
             machine.Run();
             if (hostCompiler)
@@ -3556,6 +3559,58 @@ sealed class Program
                 Console.Error.WriteLine("vire: internal error (" + ex.GetType().Name + ")");
             return 3;
         }
+    }
+
+    static List<object> GuestArgsFromCommandLine(string program, string[] rest)
+    {
+        List<object> extra = new List<object>();
+        if (string.Equals(Environment.GetEnvironmentVariable("OS"), "Windows_NT", StringComparison.Ordinal))
+        {
+            string cmd = Environment.CommandLine ?? "";
+            int at = cmd.IndexOf(program, StringComparison.OrdinalIgnoreCase);
+            if (at < 0) at = cmd.IndexOf(program.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
+            if (at >= 0)
+            {
+                int i = at + program.Length;
+                while (i < cmd.Length && (cmd[i] == ' ' || cmd[i] == '\t')) i++;
+                while (i < cmd.Length)
+                {
+                    if (cmd[i] == '"')
+                    {
+                        i++;
+                        int start = i;
+                        while (i < cmd.Length && cmd[i] != '"')
+                        {
+                            if (cmd[i] == '\\' && i + 1 < cmd.Length) i++;
+                            i++;
+                        }
+                        extra.Add(UnescapePeQuotes(cmd.Substring(start, i - start)));
+                        if (i < cmd.Length && cmd[i] == '"') i++;
+                    }
+                    else
+                    {
+                        int start = i;
+                        while (i < cmd.Length && cmd[i] != ' ' && cmd[i] != '\t') i++;
+                        extra.Add(cmd.Substring(start, i - start));
+                    }
+                    while (i < cmd.Length && (cmd[i] == ' ' || cmd[i] == '\t')) i++;
+                }
+                return extra;
+            }
+        }
+        for (int i = 1; i < rest.Length; i++) extra.Add(rest[i]);
+        return extra;
+    }
+
+    static string UnescapePeQuotes(string raw)
+    {
+        StringBuilder sb = new StringBuilder(raw.Length);
+        for (int i = 0; i < raw.Length; i++)
+        {
+            if (raw[i] == '\\' && i + 1 < raw.Length) { i++; sb.Append(raw[i]); continue; }
+            sb.Append(raw[i]);
+        }
+        return sb.ToString();
     }
 
     static string[] StripKeyFile(string[] args, out string keyFile)

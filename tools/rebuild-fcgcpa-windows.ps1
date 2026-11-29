@@ -24,8 +24,8 @@ function Convert-HexToExe($HexPath, $ExePath) {
     [System.IO.File]::WriteAllBytes([string]$ExePath, $arr)
 }
 
-$gen1 = Join-Path $Data "gen1.exe"
-if (-not (Test-Path $gen1)) { throw "missing gen1.exe; run native-selfhost-handoff.ps1 first" }
+. (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
+$gen1 = Ensure-VireGen1 $Root
 
 Get-ChildItem -LiteralPath (Join-Path $Root "src") -Filter "*.vire" | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $Data $_.Name) -Force
@@ -44,9 +44,12 @@ function Compile-Guest($Src, $Stem) {
     Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
     $clog = Join-Path $Data "$Stem.gen1.log"
     $cerr = $clog + ".err"
-    $argLine = "data/$Stem.vire data/$Stem.hex pe"
+    $genArgs = New-Object System.Collections.Generic.List[string]
+    [void]$genArgs.Add("data/$Stem.vire")
+    [void]$genArgs.Add("data/$Stem.hex")
+    [void]$genArgs.Add("pe")
     try {
-        $p = Start-Process -FilePath $gen1 -ArgumentList $argLine -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $clog -RedirectStandardError $cerr
+        $p = Start-Process -FilePath $gen1 -ArgumentList $genArgs.ToArray() -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $clog -RedirectStandardError $cerr
         $code = Get-ChildExitCode $p
         $text = ""
         if (Test-Path $clog) { $text = [IO.File]::ReadAllText($clog) }

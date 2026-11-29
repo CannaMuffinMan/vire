@@ -48,7 +48,9 @@ public class RebuildPortalContractTests
         Assert.True(File.Exists(Path.Combine(root, "tools", "rebuild-portal-diff.sh")));
         Assert.True(File.Exists(Path.Combine(root, "tools", "rebuild-portal-windows.ps1")));
         Assert.Contains("TimeoutMs 600000", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
-        Assert.Contains("data/$Stem.vire data/$Stem.hex pe", File.ReadAllText(Path.Combine(root, "tools", "rebuild-fcgcpa-windows.ps1")));
+        Assert.Contains("Ensure-VireGen1", File.ReadAllText(Path.Combine(root, "tools", "rebuild-fcgcpa-windows.ps1")));
+        Assert.Contains("compArgs.ToArray()", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains("GuestArgsFromCommandLine", File.ReadAllText(Path.Combine(root, "Vire.cs")));
         string stack = File.ReadAllText(Path.Combine(root, "docs", "REBUILD-MY-STACK.md"));
         Assert.Contains("8a", stack);
         Assert.Contains("rebuild-portal-diff.sh", stack);

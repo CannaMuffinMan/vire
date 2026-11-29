@@ -41,7 +41,14 @@ Item "rpc_compile_without_uses_exit1" {
     if (Test-Path (Join-Path $Root "data/http-client.vire")) { Remove-Item -Force (Join-Path $Root "data/http-client.vire") }
     $hex = Join-Path $Root "data/probe-rpc-bare.hex"
     if (Test-Path $hex) { Remove-Item -Force $hex }
-    $p = Start-Process -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "--compiler", "compile-native.vire", "data/probe-rpc-bare.vire", "data/probe-rpc-bare.hex") -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $Root "data/probe-rpc-bare.out") -RedirectStandardError (Join-Path $Root "data/probe-rpc-bare.err2")
+    $bareArgs = New-Object System.Collections.Generic.List[string]
+    [void]$bareArgs.Add("exec")
+    [void]$bareArgs.Add($VireDll)
+    [void]$bareArgs.Add("--compiler")
+    [void]$bareArgs.Add("compile-native.vire")
+    [void]$bareArgs.Add("data/probe-rpc-bare.vire")
+    [void]$bareArgs.Add("data/probe-rpc-bare.hex")
+    $p = Start-Process -FilePath "dotnet" -ArgumentList $bareArgs.ToArray() -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $Root "data/probe-rpc-bare.out") -RedirectStandardError (Join-Path $Root "data/probe-rpc-bare.err2")
     $code = Get-ChildExitCode $p
     $out = ""
     if (Test-Path (Join-Path $Root "data/probe-rpc-bare.out")) { $out = [IO.File]::ReadAllText((Join-Path $Root "data/probe-rpc-bare.out")) }
@@ -102,28 +109,84 @@ Item "unauth_not_json_401" {
     Copy-Item (Join-Path $Root "data/rebuild/chain/head.json") (Join-Path $Root "data/chain/head.json") -Force
     Copy-Item (Join-Path $Root "data/rebuild/chain/000001.json") (Join-Path $Root "data/chain/000001.json") -Force
     $env:FCG_BLOCK_TOKEN = "test-block-token1"
-    $p = Start-Process -FilePath $exe -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $Root "data/probe-chain.out") -RedirectStandardError (Join-Path $Root "data/probe-chain.err")
+    $chainOut = Join-Path $Root "data/probe-chain.out"
+    $p = Start-Process -FilePath $exe -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $chainOut -RedirectStandardError (Join-Path $Root "data/probe-chain.err")
+    $owned = $p.Id
     $port = 0
     $i = 0
     while ($i -lt 80) {
         $i = $i + 1
-        if (Test-Path (Join-Path $Root "data/probe-chain.out")) {
-            $t = [IO.File]::ReadAllText((Join-Path $Root "data/probe-chain.out"))
-            if ($t -match "listening on 127.0.0.1:(\d+)") { $port = [int]$Matches[1]; break }
-        }
+        $t = Read-SharedText $chainOut
+        if ($t -match "listening on 127.0.0.1:(\d+)") { $port = [int]$Matches[1]; break }
         Start-Sleep -Milliseconds 50
     }
-    if ($port -lt 1) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; throw "no listen" }
+    if ($port -lt 1) {
+        try { Stop-Process -Id $owned -Force -ErrorAction SilentlyContinue } catch { }
+        $null = $p.WaitForExit(8000)
+        throw "no listen"
+    }
     try {
         $got = Invoke-VireHttpRequest -Port $port -Method "POST" -Path "/block" -Send "not-json"
         if ($got.Status -ne 401) { throw "unauth got $($got.Status) $($got.Body)" }
         $ok = Invoke-VireHttpRequest -Port $port -Method "POST" -Path "/block" -Send "not-json" -Authorization "Bearer test-block-token1"
         if ($ok.Status -ne 400) { throw "authed not-json got $($ok.Status) $($ok.Body)" }
     } finally {
-        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        try { Stop-Process -Id $owned -Force -ErrorAction SilentlyContinue } catch { }
+        $null = $p.WaitForExit(8000)
+        $w = 0
+        while ($w -lt 40) {
+            try {
+                [void][IO.File]::ReadAllText($chainOut)
+                break
+            } catch {
+                Start-Sleep -Milliseconds 50
+                $w = $w + 1
+            }
+        }
         Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
     }
 }
+
+Item "session-prove-pe" {
+    Copy-Item (Join-Path $Root "session-prove.vire") (Join-Path $Root "data/session-prove.vire") -Force
+    $out = Join-Path $Root $(if ($OnWindows) { "data/session-prove.exe" } else { "data/session-prove.elf" })
+    if ($OnWindows) {
+        Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel "data/session-prove.vire" -HexRel "data/session-prove.hex" -OutPath $out -Pe
+    } else {
+        Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel "data/session-prove.vire" -HexRel "data/session-prove.hex" -OutPath $out
+    }
+    $peRun = Invoke-OwnedCli -FilePath $out -ArgumentList @() -WorkingDirectory $Root -Stage (Join-Path $Root "data")
+    $hostRun = Invoke-OwnedCli -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "session-prove.vire") -WorkingDirectory $Root -Stage (Join-Path $Root "data")
+    if ($peRun.Text.Trim() -ne $hostRun.Text.Trim()) { throw "session-prove host vs PE stdout mismatch" }
+}
+
+function Run-LaneScript([string]$Rel, [int]$TimeoutMs) {
+    $path = Join-Path $Root $Rel
+    if (-not (Test-Path -LiteralPath $path)) { throw "missing $Rel" }
+    $stamp = [IO.Path]::GetFileNameWithoutExtension($Rel)
+    $outLog = Join-Path $Root ("data/win-probe-v-extra-" + $stamp + ".out")
+    $errLog = Join-Path $Root ("data/win-probe-v-extra-" + $stamp + ".err")
+    $shell = "powershell"
+    if (-not (Get-Command powershell -ErrorAction SilentlyContinue)) { $shell = "pwsh" }
+    $runArgs = New-Object System.Collections.Generic.List[string]
+    [void]$runArgs.Add("-NoProfile")
+    [void]$runArgs.Add("-File")
+    [void]$runArgs.Add($path)
+    $p = Start-Process -FilePath $shell -ArgumentList $runArgs.ToArray() -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    $code = Get-OwnedExitCode $p -TimeoutMs $TimeoutMs
+    if ($code -ne 0) {
+        $t = (Read-SharedText $outLog) + "`n" + (Read-SharedText $errLog)
+        throw "$Rel exit $code $t"
+    }
+}
+
+Item "rebuild-fcgcpa" { Run-LaneScript "tools/rebuild-fcgcpa-windows.ps1" 2400000 }
+Item "post-block-auth" { Run-LaneScript "tools/post-block-auth-windows.ps1" 2400000 }
+Item "rebuild-portal" { Run-LaneScript "tools/rebuild-portal-windows.ps1" 900000 }
+Item "rebuild-sop-proxy" { Run-LaneScript "tools/rebuild-sop-proxy-windows.ps1" 900000 }
+Item "rebuild-proxy" { Run-LaneScript "tools/rebuild-proxy-windows.ps1" 900000 }
+Item "rebuild-proxy-ws" { Run-LaneScript "tools/rebuild-proxy-ws-windows.ps1" 900000 }
+Item "apigo-ws" { Run-LaneScript "tools/apigo-ws-windows.ps1" 900000 }
 
 Write-Host "PROBE_DONE fail=$fail"
 if ($fail -ne 0) { exit 1 }
