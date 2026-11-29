@@ -39,6 +39,7 @@ if (Get-Variable -Name IsWindows -ErrorAction SilentlyContinue) {
 }
 
 $ProofDll = Get-VireProofDll
+$script:cngBefore = Snapshot-UserCngKeys
 $pfx = Join-Path $Data "pg-peercert.pfx"
 $cer = Join-Path $Data "pg-peercert.pem"
 $mitmPfx = Join-Path $Data "pg-peercert-mitm.pfx"
@@ -189,5 +190,6 @@ try {
     try { if ($mitmProc -and -not $mitmProc.HasExited) { Stop-Process -Id $mitmProc.Id -Force } } catch { }
 }
 
+Forget-NewUserCngKeys $script:cngBefore
 Write-Output "PASS_AFTER at $AfterSha PE tls_peer_cert PLUS vs pg-tls-stub; MITM cert fail-closed; PE tls_end_point SHA-384/512"
 Write-Output "pg_peercert_windows pass"

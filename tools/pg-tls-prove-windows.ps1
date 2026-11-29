@@ -72,6 +72,7 @@ Write-Output "FAIL_BEFORE at $PinSha source pin: missing tls_wrap/pg_open_ssl (g
 # CouchStation has no PostgreSQL 16. This script starts a loopback SSLRequest TLS stub
 # via tools/VireProof (pg-tls-stub). Named skip only if vire-proof cannot start.
 $ProofDll = Get-VireProofDll
+$script:cngBefore = Snapshot-UserCngKeys
 $pfx = Join-Path $Data "pg-tls.pfx"
 $ca = Join-Path $Data "pg-ca.pem"
 $untrusted = Join-Path $Data "pg-untrusted.pem"
@@ -171,4 +172,5 @@ try {
 } finally {
     try { if ($echoProc -and -not $echoProc.HasExited) { $echoProc.Kill() } } catch { }
     try { if ($nProc -and -not $nProc.HasExited) { $nProc.Kill() } } catch { }
+    Forget-NewUserCngKeys $script:cngBefore
 }

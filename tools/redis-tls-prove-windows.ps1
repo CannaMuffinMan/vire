@@ -70,6 +70,7 @@ Write-Output "FAIL_BEFORE at $PinSha source pin: missing redis_open_tls (git cat
 
 # CouchStation has no Redis. This script starts a loopback rediss stub via VireProof.
 $ProofDll = Get-VireProofDll
+$script:cngBefore = Snapshot-UserCngKeys
 $pfx = Join-Path $Data "redis-tls.pfx"
 $ca = Join-Path $Data "redis-ca.pem"
 $untrustedPfx = Join-Path $Data "redis-untrusted.pfx"
@@ -172,4 +173,5 @@ try {
     Write-Output "redis windows tls prove ok"
 } finally {
     try { if ($proc -and -not $proc.HasExited) { $proc.Kill() } } catch { }
+    Forget-NewUserCngKeys $script:cngBefore
 }

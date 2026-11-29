@@ -60,6 +60,11 @@ if ($oldTls -notmatch "emitTlsPeRefuse") {
 Write-Output "FAIL_BEFORE at $BaseSha native PE tls_* fail-closed (emitTlsPeRefuse)"
 
 $ProofDll = Get-VireProofDll
+$script:cngKeysBefore = @{}
+$cngKeysDir = Join-Path $env:APPDATA "Microsoft\Crypto\Keys"
+if (Test-Path -LiteralPath $cngKeysDir) {
+    Get-ChildItem -LiteralPath $cngKeysDir -File -ErrorAction SilentlyContinue | ForEach-Object { $script:cngKeysBefore[$_.Name] = $true }
+}
 $pfx = Join-Path $Data "tls-health.pfx"
 $cer = Join-Path $Data "tls-health-cert.pem"
 & dotnet exec $ProofDll write-pfx $pfx $cer "x"
@@ -187,6 +192,13 @@ if ($LASTEXITCODE -eq 0) { throw "untrusted CA must fail closed" }
 Write-Output "pe_untrusted_ca_fail_closed"
 
 try { $proc.Kill() } catch { }
+if (Test-Path -LiteralPath $cngKeysDir) {
+    Get-ChildItem -LiteralPath $cngKeysDir -File -ErrorAction SilentlyContinue | ForEach-Object {
+        if (-not $script:cngKeysBefore.ContainsKey($_.Name)) {
+            try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop } catch { }
+        }
+    }
+}
 Write-Output "PASS_AFTER at $AfterSha PE SChannel client GET /health; hostname mismatch and untrusted CA fail closed; TLS1.0 refused; contract matches"
 Write-Output "tls_schannel_windows ok"
 Write-Output "WINDOWS_PROOF ran on CouchStation"

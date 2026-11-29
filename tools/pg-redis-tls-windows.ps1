@@ -6,6 +6,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-host-info.ps1")
+$script:cngBefore = Snapshot-UserCngKeys
 $env:VIRE_BUDGET = "5000000"
 $env:VIRE_HEADLESS = "1"
 $Data = Join-Path $Root "data"
@@ -186,6 +187,7 @@ Write-Output "pe_untrusted_ca_fail_closed"
             try { $echoProc.Kill() } catch { }
         }
     } catch { }
+    Forget-NewUserCngKeys $script:cngBefore
 }
 Write-Output "PASS_AFTER at $AfterSha PE wrap/pg/redis import SChannel; wrap ping; hostname mismatch and untrusted CA fail closed"
 Write-Output "pg_redis_tls_windows ok"

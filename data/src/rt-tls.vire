@@ -450,6 +450,12 @@ define parkTls with image, labels
   let image be emitU32 with image, 0
   pin with labels, "tls_inbuf8", image
   let image be emitU64 with image, 0
+  pin with labels, "tls_inbuf16", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf20", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf24", image
+  let image be emitU64 with image, 0
   pin with labels, "tls_outbuf", image
   let image be emitU32 with image, 0
   pin with labels, "tls_outbuf4", image

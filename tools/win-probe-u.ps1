@@ -60,6 +60,24 @@ function Stop-Tree([int]$Id) {
     try { Stop-Process -ErrorAction SilentlyContinue -Id $Id -Force } catch { }
 }
 
+function Snapshot-UserCngKeys {
+    $d = Join-Path $env:APPDATA "Microsoft\Crypto\Keys"
+    $h = @{}
+    if (Test-Path -LiteralPath $d) {
+        Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | ForEach-Object { $h[$_.Name] = $true }
+    }
+    return $h
+}
+function Forget-NewUserCngKeys($before) {
+    $d = Join-Path $env:APPDATA "Microsoft\Crypto\Keys"
+    if (-not (Test-Path -LiteralPath $d)) { return }
+    Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | ForEach-Object {
+        if (-not $before.ContainsKey($_.Name)) {
+            try { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop } catch { }
+        }
+    }
+}
+
 function Run-Item([string]$Name, [string]$Rel, [string[]]$DotnetArgs) {
     $outLog = Join-Path $Data ("win-probe-u-" + $Name + ".out")
     $errLog = Join-Path $Data ("win-probe-u-" + $Name + ".err")
@@ -72,14 +90,17 @@ function Run-Item([string]$Name, [string]$Rel, [string[]]$DotnetArgs) {
         $args = @("-NoProfile", "-File", (Join-Path $Root $Rel))
     }
     P ("BEGIN " + $Name)
+    $keysBefore = Snapshot-UserCngKeys
     $p = Start-Process -FilePath $file -ArgumentList $args -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $outLog -RedirectStandardError $errLog
     $null = $p.Handle
     if (-not $p.WaitForExit(900000)) {
         Stop-Tree $p.Id
+        Forget-NewUserCngKeys $keysBefore
         Fail ($Name + " wall timeout")
         return
     }
     $p.WaitForExit()
+    Forget-NewUserCngKeys $keysBefore
     $out = ""
     $err = ""
     if (Test-Path $outLog) { $out = [IO.File]::ReadAllText($outLog) }

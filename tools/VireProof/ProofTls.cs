@@ -12,6 +12,10 @@ using System.Text;
 
 static class ProofTls
 {
+    static readonly System.Collections.Generic.List<string> StubKeyLeaves = new System.Collections.Generic.List<string>();
+    static readonly System.Collections.Generic.List<X509Certificate2> StubCerts = new System.Collections.Generic.List<X509Certificate2>();
+    static bool StubExitHook;
+
     static string Pem(string type, byte[] der)
     {
         return "-----BEGIN " + type + "-----\n"
@@ -212,12 +216,29 @@ static class ProofTls
             }
         }
         catch (CryptographicException) { }
-        AppDomain.CurrentDomain.ProcessExit += delegate
+        if (!string.IsNullOrEmpty(leaf))
+            StubKeyLeaves.Add(leaf);
+        StubCerts.Add(cert);
+        if (!StubExitHook)
         {
-            try { ForgetWindowsKey(cert); } catch (Exception) { }
-            try { DeleteUserKeyFileOrThrow(leaf); } catch (Exception) { }
-        };
+            StubExitHook = true;
+            AppDomain.CurrentDomain.ProcessExit += delegate { ForgetStubKeys(); };
+        }
         return cert;
+    }
+
+    public static void ForgetStubKeys()
+    {
+        for (int i = 0; i < StubCerts.Count; i++)
+        {
+            try { ForgetWindowsKey(StubCerts[i]); } catch (Exception) { }
+        }
+        StubCerts.Clear();
+        for (int i = 0; i < StubKeyLeaves.Count; i++)
+        {
+            try { DeleteUserKeyFileOrThrow(StubKeyLeaves[i]); } catch (Exception) { }
+        }
+        StubKeyLeaves.Clear();
     }
 
     public static int TlsEcho(string pfxPath, string password)

@@ -135,28 +135,23 @@ public class TlsServerTests : IDisposable
         Directory.CreateDirectory(keysDir);
         HashSet<string> before = UserPrivateKeyFiles();
         string unique;
-        using (RSA rsa = RSA.Create(2048))
+        string path;
+        using (RSACng rsa = new RSACng(2048))
         {
+            unique = rsa.Key.UniqueName;
+            Assert.False(string.IsNullOrEmpty(unique));
+            path = Path.Combine(keysDir, Path.GetFileName(unique));
+            Assert.True(File.Exists(path), "RSACng(2048) did not persist a CNG key file");
             CertificateRequest req = new CertificateRequest("CN=vire-key-delete", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
             {
                 VireTls.TrackCertificateKeys(cert);
-                string path;
-                using (RSA priv = cert.GetRSAPrivateKey())
-                {
-                    RSACng cng = priv as RSACng;
-                    Assert.NotNull(cng);
-                    unique = cng.Key.UniqueName;
-                    Assert.False(string.IsNullOrEmpty(unique));
-                    path = Path.Combine(keysDir, Path.GetFileName(unique));
-                    Assert.True(File.Exists(path), "CreateSelfSigned did not persist a CNG key file");
-                    cng.Key.Delete();
-                }
-                VireTls.ForgetPersistedKeyFile(unique);
-                Assert.False(File.Exists(path), "RSACng.Key.Delete left the UniqueName file");
                 VireTls.ReleaseListenCertificate(cert);
             }
+            rsa.Key.Delete();
         }
+        VireTls.ForgetPersistedKeyFile(unique);
+        Assert.False(File.Exists(path), "RSACng.Key.Delete left the UniqueName file");
         HashSet<string> after = UserPrivateKeyFiles();
         after.ExceptWith(before);
         Assert.Empty(after);
