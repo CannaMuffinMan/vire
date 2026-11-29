@@ -4,6 +4,8 @@
 *.cs text eol=lf
 *.json text eol=lf
 *.txt text eol=lf
+src/rt-tls-pe-*.txt -text
+data/src/rt-tls-pe-*.txt -text
 *.md text eol=lf
 *.ps1 text eol=lf
 tests/native/fixtures/gc-tagged-walk/** text eol=lf

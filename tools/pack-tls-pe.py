@@ -293,15 +293,20 @@ def stamp_build_id(blob, labels):
     return bytes(raw)
 
 
+def write_lf_ascii(path, text):
+    # Windows text mode would turn LF into CRLF and break tlsPeNames ("rt_tls_connect\r").
+    path.write_bytes(text.encode("ascii"))
+
+
 def write_packed(blob, pin_raw, fix_raw, names, labels):
     blob = stamp_build_id(blob, labels)
     blob_hex = blob.hex()
     for dest in (ROOT / "src", ROOT / "data" / "src"):
         dest.mkdir(parents=True, exist_ok=True)
-        (dest / "rt-tls-pe-blob.txt").write_text(blob_hex)
-        (dest / "rt-tls-pe-pins.txt").write_text(pin_raw.hex())
-        (dest / "rt-tls-pe-fixes.txt").write_text(fix_raw.hex())
-        (dest / "rt-tls-pe-names.txt").write_text("\n".join(names) + "\n")
+        write_lf_ascii(dest / "rt-tls-pe-blob.txt", blob_hex)
+        write_lf_ascii(dest / "rt-tls-pe-pins.txt", pin_raw.hex())
+        write_lf_ascii(dest / "rt-tls-pe-fixes.txt", fix_raw.hex())
+        write_lf_ascii(dest / "rt-tls-pe-names.txt", "\n".join(names) + "\n")
 
 
 def check_packed():
@@ -317,7 +322,11 @@ def check_packed():
     for dest in (ROOT / "src", ROOT / "data" / "src"):
         for name, text in want.items():
             path = dest / name
-            got = path.read_text() if path.exists() else ""
+            raw = path.read_bytes() if path.exists() else b""
+            if b"\r" in raw or raw.startswith(b"\xef\xbb\xbf"):
+                bad.append(str(path.relative_to(ROOT)))
+                continue
+            got = raw.decode("ascii") if raw else ""
             if name == "rt-tls-pe-blob.txt":
                 got_b = bytes.fromhex(got.strip()) if got.strip() else b""
                 exp = bytearray(blob)

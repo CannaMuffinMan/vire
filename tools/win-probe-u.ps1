@@ -98,12 +98,23 @@ function Resolve-CPython {
     return $null
 }
 
+function Write-AsciiLf([string]$Path, [byte[]]$Bytes) {
+    [IO.File]::WriteAllBytes($Path, $Bytes)
+}
+
 function Stamp-TlsBld([string]$Sha) {
     $needle = [Text.Encoding]::ASCII.GetBytes("tls_bld=")
     $shaB = [Text.Encoding]::ASCII.GetBytes($Sha.Substring(0, [Math]::Min(7, $Sha.Length)).PadRight(7, "0"))
     foreach ($rel in @("src/rt-tls-pe-blob.txt", "data/src/rt-tls-pe-blob.txt")) {
         $p = Join-Path $Root $rel
-        $hex = [IO.File]::ReadAllText($p).Trim()
+        $raw = [IO.File]::ReadAllBytes($p)
+        if ($raw.Length -ge 3 -and $raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF) {
+            $tmp = New-Object byte[] ($raw.Length - 3)
+            [Array]::Copy($raw, 3, $tmp, 0, $tmp.Length)
+            $raw = $tmp
+        }
+        $hex = [Text.Encoding]::ASCII.GetString($raw).Replace("`r", "").Trim()
+        if (($hex.Length % 2) -ne 0) { Fail ("stamp odd hex in " + $rel); return }
         $b = New-Object byte[] ($hex.Length / 2)
         for ($i = 0; $i -lt $b.Length; $i++) {
             $b[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16)
@@ -112,9 +123,34 @@ function Stamp-TlsBld([string]$Sha) {
         if ($at -lt 0) { Fail ("stamp tls_bld= missing in " + $rel); return }
         for ($j = 0; $j -lt 7; $j++) { $b[$at + 8 + $j] = $shaB[$j] }
         $b[$at + 15] = 10
-        $out = New-Object System.Text.StringBuilder ($b.Length * 2)
-        for ($i = 0; $i -lt $b.Length; $i++) { [void]$out.Append($b[$i].ToString("x2")) }
-        [IO.File]::WriteAllText($p, $out.ToString())
+        $out = New-Object byte[] ($b.Length * 2)
+        $hexChars = [Text.Encoding]::ASCII.GetBytes("0123456789abcdef")
+        for ($i = 0; $i -lt $b.Length; $i++) {
+            $v = [int]$b[$i]
+            $out[$i * 2] = $hexChars[$v -shr 4]
+            $out[$i * 2 + 1] = $hexChars[$v -band 15]
+        }
+        Write-AsciiLf $p $out
+    }
+}
+
+function Assert-TlsPeNames {
+    $p = Join-Path $Root "data/src/rt-tls-pe-names.txt"
+    $raw = [IO.File]::ReadAllBytes($p)
+    if ($raw.Length -ge 3 -and $raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF) {
+        Fail "rt-tls-pe-names.txt has UTF-8 BOM"
+        return
+    }
+    foreach ($b in $raw) {
+        if ($b -eq 13) { Fail "rt-tls-pe-names.txt has CR (Windows text mode)"; return }
+    }
+    $text = [Text.Encoding]::ASCII.GetString($raw)
+    foreach ($need in @("rt_tls_connect", "rt_tls_listen", "rt_tls_send", "rt_tls_recv", "rt_tls_close", "rt_tls_wrap", "rt_tls_end_point", "rt_tls_peer_cert")) {
+        if ($text -notmatch ("(?m)^" + $need + "`$")) {
+            Fail ("names map missing " + $need)
+        } else {
+            P ("PASS names_map " + $need)
+        }
     }
 }
 
@@ -135,6 +171,7 @@ if ($null -ne $py) {
 $shortStamp = (git rev-parse --short=7 HEAD).Trim()
 Stamp-TlsBld $shortStamp
 P ("stamped tls_bld=" + $shortStamp)
+Assert-TlsPeNames
 
 $dllProbe = Join-Path $Root "bin/Release/net10.0/vire.dll"
 if (Test-Path $dllProbe) {

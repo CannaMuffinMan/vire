@@ -162,7 +162,7 @@ static class DualMode
 
     public static void StampTlsPeBlob(string hexPath, string sha7)
     {
-        string hex = File.ReadAllText(hexPath).Trim();
+        string hex = File.ReadAllText(hexPath).Trim().Replace("\r", "").Replace("\n", "").Replace("\uFEFF", "");
         byte[] blob = new byte[hex.Length / 2];
         for (int i = 0; i < blob.Length; i++)
             blob[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
@@ -183,7 +183,8 @@ static class DualMode
         blob[at + 15] = 10;
         StringBuilder outHex = new StringBuilder(blob.Length * 2);
         for (int i = 0; i < blob.Length; i++) outHex.Append(blob[i].ToString("x2"));
-        File.WriteAllText(hexPath, outHex.ToString());
+        byte[] ascii = Encoding.ASCII.GetBytes(outHex.ToString());
+        File.WriteAllBytes(hexPath, ascii);
     }
 
     public static string ResolveCPython(string root)

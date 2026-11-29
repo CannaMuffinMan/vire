@@ -825,6 +825,64 @@ public class TlsSchannelTests
         byte[] src = File.ReadAllBytes(Path.Combine(root, "src", "rt-tls-pe-blob.txt"));
         byte[] staged = File.ReadAllBytes(Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt"));
         Assert.Equal(src, staged);
+        byte[] names = File.ReadAllBytes(Path.Combine(root, "data", "src", "rt-tls-pe-names.txt"));
+        Assert.DoesNotContain((byte)13, names);
+        Assert.False(names.Length >= 3 && names[0] == 0xEF && names[1] == 0xBB && names[2] == 0xBF);
+        Assert.Contains("rt_tls_connect\n", Encoding.ASCII.GetString(names));
+    }
+
+    [Fact]
+    public void WindowsBomCrlfTlsOverlayFailsThenByteExactStampCompiles()
+    {
+        string root = DualMode.FindRoot();
+        string namesPath = Path.Combine(root, "data", "src", "rt-tls-pe-names.txt");
+        string blobPath = Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt");
+        byte[] names0 = File.ReadAllBytes(namesPath);
+        byte[] blob0 = File.ReadAllBytes(blobPath);
+        string work = Path.Combine(root, "data", "tls-overlay-crlf", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            File.WriteAllText(Path.Combine(work, "guest.vire"),
+                "define main\n  tls_connect with \"127.0.0.1\", 443, \"localhost\", \"\"\nend\n");
+            string srcRel = Rel(work, "guest.vire");
+            string hexRel = Rel(work, "guest.hex");
+
+            byte[] bom = new byte[] { 0xEF, 0xBB, 0xBF };
+            string namesCrlf = Encoding.ASCII.GetString(names0).Replace("\n", "\r\n");
+            byte[] namesWin = new byte[bom.Length + Encoding.UTF8.GetByteCount(namesCrlf)];
+            Buffer.BlockCopy(bom, 0, namesWin, 0, 3);
+            Buffer.BlockCopy(Encoding.UTF8.GetBytes(namesCrlf), 0, namesWin, 3, namesWin.Length - 3);
+            File.WriteAllBytes(namesPath, namesWin);
+
+            string blobText = Encoding.ASCII.GetString(blob0);
+            byte[] blobWin = new byte[bom.Length + Encoding.UTF8.GetByteCount(blobText)];
+            Buffer.BlockCopy(bom, 0, blobWin, 0, 3);
+            Buffer.BlockCopy(Encoding.UTF8.GetBytes(blobText), 0, blobWin, 3, blobWin.Length - 3);
+            File.WriteAllBytes(blobPath, blobWin);
+
+            DualMode.Proc broken = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", srcRel, hexRel, "pe" },
+                root);
+            Assert.True(broken.Code != 0, "CRLF/BOM overlay must fail before the byte-exact write fix");
+            Assert.Contains("map has no key", DualMode.Norm(broken.Out + " " + broken.Err));
+
+            File.WriteAllBytes(namesPath, names0);
+            DualMode.StampTlsPeBlob(blobPath, DualMode.GitShortSha(root));
+            DualMode.Proc fixedPe = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", srcRel, hexRel, "pe" },
+                root);
+            Assert.True(fixedPe.Code == 0, DualMode.Norm(fixedPe.Out + " " + fixedPe.Err));
+            Assert.Contains("compiled", DualMode.Norm(fixedPe.Out));
+        }
+        finally
+        {
+            File.WriteAllBytes(namesPath, names0);
+            File.WriteAllBytes(blobPath, blob0);
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
     }
 
     [Fact]
