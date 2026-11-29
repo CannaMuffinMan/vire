@@ -6,7 +6,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
-LEA_RESTS = bytes([0xC9, 0x48, 0x8D, 0x65, 0x08, 0x58, 0x5F, 0x5E, 0x5B, 0xC9, 0xC3])
+LEA_RESTS = bytes([0xC9, 0x48, 0x8D, 0x65, 0x08, 0x59, 0x5F, 0x5E, 0x5B, 0xC9, 0xC3])
+POP_RAX_REST = bytes([0xC9, 0x48, 0x8D, 0x65, 0x08, 0x58])
 LEAVE_POPS_RET = bytes([0xC9, 0x58, 0x5F, 0x5E, 0x5B, 0xC3])
 
 
@@ -72,6 +73,9 @@ def main() -> int:
 
     if text.find(LEAVE_POPS_RET) >= 0:
         print("restore is leave;pops;ret (skips caller rbp)")
+        return 1
+    if text.find(POP_RAX_REST) >= 0:
+        print("restore pops rax over the return value")
         return 1
     k = text.find(LEA_RESTS)
     print("dns_r_rest", hex(text_va + k) if k >= 0 else "missing", hexb(LEA_RESTS))
