@@ -31,15 +31,20 @@ function Get-VireDll([string]$Root) {
     return $dll
 }
 
-function Convert-VireHexToFile([string]$HexPath, [string]$OutPath) {
-    $hex = [IO.File]::ReadAllText($HexPath).Trim()
-    if ($hex.Length -eq 0 -or ($hex.Length % 2) -ne 0) { throw "bad hex $HexPath" }
-    $bytes = New-Object byte[] ($hex.Length / 2)
-    for ($i = 0; $i -lt $bytes.Length; $i++) {
-        [void]($bytes[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16))
+function Convert-VireHexToFile {
+    param($HexPath, $DestPath)
+    $hexPathText = [string]$HexPath
+    $destPathText = [string]$DestPath
+    $hex = [IO.File]::ReadAllText($hexPathText).Trim()
+    if ($hex.Length -eq 0 -or ($hex.Length % 2) -ne 0) { throw "bad hex $hexPathText" }
+    $n = [int]($hex.Length / 2)
+    $arr = [System.Array]::CreateInstance([byte], $n)
+    $i = 0
+    while ($i -lt $n) {
+        $arr.SetValue([Convert]::ToByte($hex.Substring($i * 2, 2), 16), $i)
+        $i = $i + 1
     }
-    [IO.File]::WriteAllBytes($OutPath, $bytes)
-    return
+    [IO.File]::WriteAllBytes($destPathText, $arr)
 }
 
 function Stop-OwnedProcessTree([int]$Id) {
@@ -90,14 +95,15 @@ function Get-OwnedExitCode {
 
 function Start-OwnedProcess {
     param(
-        [Parameter(Mandatory = $true)][string]$FilePath,
-        [string[]]$ArgumentList,
-        [string]$WorkingDirectory,
-        [string]$OutLog,
-        [string]$ErrLog
+        $FilePath,
+        $ArgumentList,
+        $WorkingDirectory,
+        $OutLog,
+        $ErrLog
     )
     $argLine = ""
-    if ($ArgumentList) { $argLine = ConvertTo-ProcessArguments $ArgumentList }
+    if ($ArgumentList -is [string]) { $argLine = [string]$ArgumentList }
+    elseif ($ArgumentList) { $argLine = ConvertTo-ProcessArguments @($ArgumentList) }
     $p = $null
     if ($OutLog) {
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutLog) | Out-Null
@@ -137,43 +143,54 @@ function Invoke-OwnedCli {
 
 function Compile-VireNative {
     param(
-        [Parameter(Mandatory = $true)][string]$Root,
-        [Parameter(Mandatory = $true)][string]$VireDll,
-        [Parameter(Mandatory = $true)][string]$SrcRel,
-        [Parameter(Mandatory = $true)][string]$HexRel,
-        [Parameter(Mandatory = $true)][string]$OutPath,
+        $Root,
+        $VireDll,
+        $SrcRel,
+        $HexRel,
+        $OutPath,
         [switch]$Pe
     )
-    $null = New-Item -ItemType Directory -Force -Path (Join-Path $Root "data")
-    if (Test-Path (Join-Path $Root $HexRel)) { Remove-Item -Force (Join-Path $Root $HexRel) }
-    $compileArgs = New-Object System.Collections.Generic.List[string]
-    [void]$compileArgs.Add("exec"); [void]$compileArgs.Add($VireDll); [void]$compileArgs.Add("--compiler")
-    [void]$compileArgs.Add("compile-native.vire"); [void]$compileArgs.Add($SrcRel); [void]$compileArgs.Add($HexRel)
-    if ($Pe) { [void]$compileArgs.Add("pe") }
+    $rootText = [string]$Root
+    $dllText = [string]$VireDll
+    $srcText = [string]$SrcRel
+    $hexRelText = [string]$HexRel
+    $outText = [string]$OutPath
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $rootText "data")
+    $hexFull = Join-Path $rootText $hexRelText
+    if (Test-Path $hexFull) { Remove-Item -Force $hexFull }
+    $argLine = ConvertTo-ProcessArguments @("exec", $dllText, "--compiler", "compile-native.vire", $srcText, $hexRelText)
+    if ($Pe) { $argLine = $argLine + " pe" }
     $stamp = [Guid]::NewGuid().ToString("N")
-    $outLog = Join-Path $Root ("data/compile-" + $stamp + ".out")
+    $outLog = Join-Path $rootText ("data/compile-" + $stamp + ".out")
     $errLog = $outLog + ".err"
-    $p = Start-OwnedProcess -FilePath "dotnet" -ArgumentList $compileArgs.ToArray() -WorkingDirectory $Root -OutLog $outLog -ErrLog $errLog
+    $p = Start-OwnedProcess -FilePath "dotnet" -ArgumentList $argLine -WorkingDirectory $rootText -OutLog $outLog -ErrLog $errLog
     $code = Get-OwnedExitCode $p
     $compOut = Read-OwnedLog $outLog
     $compErr = Read-OwnedLog $errLog
     if ($compOut) { Write-Host $compOut }
     if ($compErr) { Write-Host $compErr }
     if ($code -ne 0) {
-        throw "compile exit $code $SrcRel"
+        throw "compile exit $code $srcText"
     }
-    $null = Convert-VireHexToFile (Join-Path $Root $HexRel) $OutPath
+    Convert-VireHexToFile $hexFull $outText
+    $fs = [IO.File]::OpenRead($outText)
+    try {
+        $b0 = $fs.ReadByte()
+        $b1 = $fs.ReadByte()
+        $b2 = $fs.ReadByte()
+        $b3 = $fs.ReadByte()
+    } finally {
+        $fs.Dispose()
+    }
     if ($Pe) {
-        $pe = [IO.File]::ReadAllBytes($OutPath)
-        if ($pe[0] -ne 0x4d -or $pe[1] -ne 0x5a) { throw "PE missing MZ $OutPath" }
+        if ($b0 -ne 0x4d -or $b1 -ne 0x5a) { throw "PE missing MZ $outText" }
     } else {
-        $elf = [IO.File]::ReadAllBytes($OutPath)
-        if ($elf.Length -lt 4 -or $elf[0] -ne 0x7f -or $elf[1] -ne 0x45 -or $elf[2] -ne 0x4c -or $elf[3] -ne 0x46) {
-            throw "ELF missing magic $OutPath"
+        if ($b0 -ne 0x7f -or $b1 -ne 0x45 -or $b2 -ne 0x4c -or $b3 -ne 0x46) {
+            throw "ELF missing magic $outText"
         }
-        try { $null = & chmod +x $OutPath } catch { }
+        try { $null = & chmod +x $outText } catch { }
     }
-    return $OutPath
+    $script:VireNativeLastPath = $outText
 }
 
 function Invoke-LoopHttp {
