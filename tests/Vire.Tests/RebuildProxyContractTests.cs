@@ -35,7 +35,7 @@ public class RebuildProxyContractTests
         Assert.Contains("client-get", guest);
         Assert.Contains("path == \"/proxy\"", guest);
         Assert.Contains("proxy_reply", guest);
-        Assert.Contains("pr_body_ok", net);
+        Assert.Contains("land_block_eax", net);
         Assert.Contains("Unsigned sub of needle_len", net);
         Assert.Contains("proxy-ws", guest);
         Assert.DoesNotContain("define http with spec", fail);

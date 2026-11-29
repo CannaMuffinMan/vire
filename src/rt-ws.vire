@@ -838,7 +838,7 @@ define emitWsListen with image, fixes, labels
   emitU32 with image, 1002
   pin with labels, "ws_frcc", image
   emitCallTo with image, fixes, "ws_clcode"
-  emitEpi with image
+  emitList with image, [49, 192, 195]
 
   pin with labels, "ws_rdfr", image
   emitList with image, [72, 141, 85, 150]

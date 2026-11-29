@@ -605,20 +605,27 @@ define emitLandingHttp with image, fixes, labels, base
   push with fixes, {"at": (base + 6919), "to": "rt_net_ctype_land"}
   push with fixes, {"at": (base + 2800), "to": "rt_net_statusof"}
   push with fixes, {"at": (base + 2805), "to": "land_ws_send"}
-  ~ Packed 3-param used to lea txt_empty at blob+2728 (GET nobody). POST heap
-  ~ bodies were dropped. Overlay a jmp to a trampoline that keeps GET empty
-  ~ and forwards POST/PUT heap texts (pointer >> 12). Caps unchanged.
-  put (base + 2752) into labels at "pr_body_back"
-  pin with labels, "pr_body_fix", image
-  emitList with image, [72, 139, 77, 248, 72, 139, 81, 64, 72, 137, 208, 72, 193, 232, 12]
-  emitJcc with image, fixes, 133, "pr_body_ok"
-  emitList with image, [72, 141, 21]
-  emitRel with image, fixes, "txt_empty"
-  pin with labels, "pr_body_ok", image
-  emitList with image, [73, 199, 69, 0, 2, 0, 0, 0, 73, 137, 85, 8, 73, 131, 197, 16]
-  emitJmpTo with image, fixes, "pr_body_back"
-  put 233 into image at (base + 2728)
-  push with fixes, {"at": (base + 2729), "to": "pr_body_fix"}
+  ~ Packed rt_parse only accepted tag 2. Listen mktext bodies are tag 4 (json blob
+  ~ accepts both). Overlay the cmp so POST listen+parse matches host.
+  put (base + 5788) into labels at "cl_parse_ok"
+  pin with labels, "land_parse_tag", image
+  emitList with image, [72, 131, 248, 2]
+  emitJcc with image, fixes, 132, "cl_parse_ok"
+  emitList with image, [72, 131, 248, 4]
+  emitJcc with image, fixes, 132, "cl_parse_ok"
+  emitJmpTo with image, fixes, "jp_bad"
+  put 233 into image at (base + 5778)
+  push with fixes, {"at": (base + 5779), "to": "land_parse_tag"}
+  ~ Packed 3-param already jmps blob+2728 to ctx+0x40 body park (0x2c9c).
+  ~ blob+0x2768 is GET /health -> public route, not POST /block.
+  ~ POST /block: BLOCK GetEnv eax==0 must 401, not FCG_API_TOKEN GetEnv/scan (empty PE write).
+  put (base + 10423) into labels at "cl_block_have"
+  pin with labels, "land_block_eax", image
+  emitList with image, [133, 192]
+  emitJcc with image, fixes, 132, "cl_401"
+  emitJmpTo with image, fixes, "cl_block_have"
+  put 233 into image at (base + 10385)
+  push with fixes, {"at": (base + 10386), "to": "land_block_eax"}
   ~ Packed land_ws_send maps 101 then sendhttp JSON when JSON has no "port".
   ~ Host VireWs.Answer echos in-process. Overlay the no-port jz (blob+8216).
   pin with labels, "land_ws_echo", image

@@ -29,6 +29,10 @@ public class NativeChainAuthTests
             Assert.Contains("FCG_BLOCK_TOKEN", ascii);
             Assert.Contains("GetEnvironmentVariableA", ascii);
             Assert.Contains("unauthorized", ascii);
+            string net = File.ReadAllText(Path.Combine(root, "src", "rt-net.vire"));
+            Assert.Contains("land_block_eax", net);
+            Assert.Contains("put 233 into image at (base + 10385)", net);
+            Assert.Contains("FCG_API_TOKEN", ascii);
 
             DualMode.Proc elf = DualMode.RunVire(root, new string[] { "compile-native.vire", dir + "/chain.vire", dir + "/chain.elf.hex", "elf" }, root);
             Assert.True(elf.Code == 0, DualMode.Norm(elf.Out + elf.Err));
@@ -52,6 +56,11 @@ public class NativeChainAuthTests
                     string authed = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-block-token1\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json");
                     Assert.StartsWith("HTTP/1.1 400 ", authed);
                     Assert.Contains("bad block", authed);
+                }
+                using (ListenGuest g = ListenGuest.Start(elfPath, root, "FCG_API_TOKEN=test-block-token1"))
+                {
+                    string none = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json");
+                    Assert.Equal("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 24\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n\r\n{\"error\":\"unauthorized\"}", none);
                 }
             }
             Assert.Equal(5000000, Program.ProgramStepCap);

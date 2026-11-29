@@ -16,13 +16,13 @@ function Item([string]$Name, [scriptblock]$Body) {
         & $Body 2> $errFile
         $err = ""
         if (Test-Path -LiteralPath $errFile) { $err = (Get-Content -Raw -LiteralPath $errFile) }
-        if ($err) { Write-Host ("stderr_" + $Name + " " + ($err -replace '\s+', ' ').Trim()) }
+        if ($err) { Write-Host ("stderr_" + $Name + " " + ([string]($err -replace '\s+', ' ')).Trim()) }
         Write-Host "PASS $Name"
     } catch {
         $script:fail = 1
         Write-Host "FAIL $Name $($_.Exception.Message)"
         if (Test-Path -LiteralPath $errFile) {
-            Write-Host ("stderr_" + $Name + " " + ((Get-Content -Raw -LiteralPath $errFile) -replace '\s+', ' ').Trim())
+            Write-Host ("stderr_" + $Name + " " + ([string]((Get-Content -Raw -LiteralPath $errFile) -replace '\s+', ' ')).Trim())
         }
     }
 }
@@ -157,7 +157,7 @@ Item "session-prove-pe" {
     }
     $peRun = Invoke-OwnedCli -FilePath $out -ArgumentList @() -WorkingDirectory $Root -Stage (Join-Path $Root "data")
     $hostRun = Invoke-OwnedCli -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "session-prove.vire") -WorkingDirectory $Root -Stage (Join-Path $Root "data")
-    if ($peRun.Text.Trim() -ne $hostRun.Text.Trim()) { throw "session-prove host vs PE stdout mismatch" }
+    if (([string]$peRun.Text).Trim() -ne ([string]$hostRun.Text).Trim()) { throw "session-prove host vs PE stdout mismatch" }
 }
 
 function Run-LaneScript([string]$Rel, [int]$TimeoutMs) {
