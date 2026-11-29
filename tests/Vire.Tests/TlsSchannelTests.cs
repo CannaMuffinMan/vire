@@ -782,6 +782,7 @@ public class TlsSchannelTests
         Assert.Equal(100, sum);
         Assert.Equal(new int[] { 10 }, EncChunks(10, 0));
         Assert.Equal(-1, EncLoopStatus(8, 0, false));
+        Assert.Equal(new int[] { 0x4c }, EncChunks(0x4c, 0x4000));
         int[] big = EncChunks(0x10000, 0x4000);
         Assert.Equal(4, big.Length);
         Assert.Equal(new int[] { 0x4000, 0x4000, 0x4000, 0x4000 }, big);
@@ -798,6 +799,16 @@ public class TlsSchannelTests
         Assert.True(IndexOf(enc, new byte[] { 0x8B, 0x45, 0xB0, 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0 }) >= 0,
             "ptr += chunk; remaining -= chunk from the chunk slot, not SecBuffer cbBuffer");
         Assert.True(IndexOf(enc, new byte[] { 0x01, 0x45, 0xC0 }) < 0, "remaining must not be added to");
+        string encSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        int crypt = encSrc.IndexOf("define emitTlsCrypt", StringComparison.Ordinal);
+        int decAt = encSrc.IndexOf("pin with labels, \"tls_dec\"", crypt, StringComparison.Ordinal);
+        string encOnly = encSrc.Substring(crypt, decAt - crypt);
+        int chunkStore = encOnly.IndexOf("137, 69, 176", StringComparison.Ordinal);
+        Assert.True(chunkStore > 0);
+        string afterChunk = encOnly.Substring(chunkStore);
+        Assert.DoesNotContain("fixes, \"tls_sizes4\"", afterChunk.Substring(0, afterChunk.IndexOf("tls_copy", StringComparison.Ordinal)));
+        Assert.Contains("tenc_send", encOnly);
+        Assert.Contains("15, 142", encOnly);
     }
 
     [Fact]

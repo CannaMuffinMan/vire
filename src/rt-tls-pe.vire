@@ -730,7 +730,9 @@ define emitTlsCrypt with image, fixes, labels
   pin with labels, "tenc_chunk", image
   emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "tenc_fail"
-  emitList with image, [137, 69, 176, 139, 69, 192, 137, 5]
+  emitList with image, [137, 69, 176, 137, 5]
+  emitRel with image, fixes, "tls_plain_off"
+  emitList with image, [139, 69, 192, 137, 5]
   emitRel with image, fixes, "tls_dec_have"
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_sizes"
@@ -789,20 +791,28 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_bufs16"
   emitList with image, [3, 5]
   emitRel with image, fixes, "tls_bufs32"
-  emitList with image, [137, 69, 216, 72, 139, 13]
+  emitList with image, [137, 69, 216, 199, 69, 168, 0, 0, 0, 0]
+  pin with labels, "tenc_send", image
+  emitList with image, [139, 69, 216, 43, 69, 168, 15, 142]
+  emitRel with image, fixes, "tenc_sent"
+  emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_fd"
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_iobuf"
-  emitList with image, [68, 139, 69, 216]
-  emitCallTo with image, fixes, "rt_net_sendall"
+  emitList with image, [72, 3, 85, 168, 68, 139, 69, 216, 68, 43, 69, 168]
+  emitList with image, [255, 21]
+  emitRel with image, fixes, "tls_sd_raw"
   emitList with image, [137, 5]
   emitRel with image, fixes, "tls_bufs48"
-  emitCallTo with image, fixes, "tls_crypt_trace"
-  emitList with image, [139, 5]
-  emitRel with image, fixes, "tls_bufs48"
-  emitList with image, [133, 192, 15, 136]
+  emitList with image, [133, 192, 15, 142]
   emitRel with image, fixes, "tenc_fail"
+  emitList with image, [1, 69, 168]
+  emitJmpTo with image, fixes, "tenc_send"
+  pin with labels, "tenc_sent", image
+  emitCallTo with image, fixes, "tls_crypt_trace"
   emitList with image, [139, 69, 176, 72, 1, 69, 240, 41, 69, 192]
+  emitList with image, [139, 69, 192, 137, 5]
+  emitRel with image, fixes, "tls_plain_len"
   emitJmpTo with image, fixes, "tenc_more"
   pin with labels, "tenc_ok", image
   emitList with image, [139, 69, 248]

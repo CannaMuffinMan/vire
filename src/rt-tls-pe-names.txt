@@ -177,8 +177,10 @@ tls_desc4
 tls_desc8
 iat_enc
 tls_crypt_trace
-tenc_more
+tenc_sent
+tenc_send
 tls_plain_len
+tenc_more
 tdc_recv
 tls_plain
 tdc_have

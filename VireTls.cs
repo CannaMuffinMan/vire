@@ -18,6 +18,7 @@ static class VireTls
     static readonly HashSet<string> TrackedKeyLeaves = new HashSet<string>();
     static readonly List<X509Certificate2> HeldCerts = new List<X509Certificate2>();
     internal static string LastKeyDeleteNote = "";
+    internal static string LastKeyCreateNote = "";
     static HashSet<string> ListenKeysBefore;
     static readonly HashSet<string> ListenAppearedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -148,7 +149,10 @@ static class VireTls
         Thread.Sleep(50);
         DeleteListenAppearedPaths();
         DeleteAppearedKeys(beforeKeys);
-        ListenKeysBefore = null;
+        HashSet<string> leftover = SnapshotUserKeyFiles();
+        leftover.ExceptWith(beforeKeys);
+        if (leftover.Count == 0)
+            ListenKeysBefore = null;
         if (LastKeyDeleteNote.Length == 0)
             NoteDelete("ok");
     }
@@ -220,7 +224,13 @@ static class VireTls
         if (key == null) return;
         RememberNcryptProperty(key, "Unique Name");
         RememberNcryptProperty(key, "Name");
-        try { RememberKeyLeaf(key.UniqueName); } catch (CryptographicException) { }
+        try
+        {
+            string unique = key.UniqueName;
+            RememberKeyLeaf(unique);
+            NoteCreate(unique);
+        }
+        catch (CryptographicException) { }
         try { RememberKeyLeaf(key.KeyName); } catch (CryptographicException) { }
     }
 
@@ -343,6 +353,15 @@ static class VireTls
             else
                 NoteDelete("leftover");
         }
+    }
+
+    static void NoteCreate(string msg)
+    {
+        if (string.IsNullOrEmpty(msg)) return;
+        if (LastKeyCreateNote.Length == 0)
+            LastKeyCreateNote = msg;
+        else if (LastKeyCreateNote.IndexOf(msg, StringComparison.Ordinal) < 0)
+            LastKeyCreateNote = LastKeyCreateNote + ";" + msg;
     }
 
     static void NoteDelete(string msg)
