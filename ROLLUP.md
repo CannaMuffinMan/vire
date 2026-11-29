@@ -34,6 +34,9 @@ This branch is not a merge unit. Land the source PRs, then this rollup only as a
 | #166 | `bf54c31` (lane R PE DNS) | Normal merge after #165. Same-length `sub rsp,0x80`→`0x88` in the four packed DNS frames after `push rbx`. Blob stays **18855**. `r4_hostok_win64_align` True. |
 | #167 | `1b067c4` (`cursor/vire-4h-win-harness-6dee`) | Normal merge after #166. `vire.csproj` `DefaultItemExcludes` `windows/** **/obj/** **/bin/**`; Compile-VireNative path-only; post-block log lock; fcgcpa unauth 401 + fixture bearer `test-block-token1`; pg-prove uses `vire-proof` stub; proxy-reply reloc blob+11444. |
 | #168 | `e571cb6` (`cursor/vire-4h-win-tls-005b`) | Normal merge last. PE `tls_wrap` hostname box (`76,137,77,208` / `4c894dd0`); `tls_listen` `needWs` in `compile-native.vire`; host cert loader Exportable+Ephemeral, in-memory rebind, `SslStreamCertificateContext` offline. SChannel blob **5153** via `pack-tls-pe.py` (no hand-merge). |
+| #169 | `797c073` (`cursor/vire-4h-win-harness-r3-6dee`) | Round 3 lane Q. PS 5.1 Compile-VireNative binding, PE guest env, `win-probe-q.ps1`. Clean merge. |
+| #170 | `8d144a5` (`cursor/vire-4h-win-tls-r3-005b`) | Round 3 lane S. PE PFX virtual isolation, SChannel dwFlags offset 44, WinTlsProbe. Clean merge. |
+| #171 | `615cc38` (`cursor/vire-4h-pe-dns-r3-6961`) | Round 3 lane R2 last. One `leave` then pops (`c9 59 5f 5e 5b` + 5×`90` + `c3`); packed has no frame; `dns_skip` mask on **edx**. Clean merge (no blob conflict). |
 
 ## Overlaps (#155 vs #146 / #147)
 
@@ -272,3 +275,23 @@ powershell -NoProfile -File tools/couchstation-windows-all.ps1
 ```
 
 Do not merge this rollup (#158) to `native-compiler` or `main`. GitHub Actions billing-lock is ignored. Linux ELF is not Windows PE proof.
+
+## Ready for Windows PE (round 3)
+
+Folded in order as merge commits: **#169** `797c073`, **#170** `8d144a5`, **#171** `615cc38`.
+
+CouchStation at `615cc38`: `win-probe-pe-dns` ok-only prints `R1 R2 1 R3 127.0.0.1` (HAS_127, NO_CRASH); dead port exits 60 `could not resolve`; `native-dns-windows.ps1` FAIL_BEFORE `e236272` / PASS_AFTER; `machinekeys_new 0`; no leftover processes.
+
+Linux on the combined tip:
+
+- `pe-windows-gaps-check.py` PASS
+- `windows-tls-lane-check.sh` PASS (incl. `pe_pfx_virtual_isolation`, `pe_schannel_dwflags_offset44`)
+- PE `dns-resolve-ok.hex` + `pe-dns-packed-disasm.py`: `sim_ret_slot_ok`, `dns_skip_mask_edx 0xade8`, `packed_dns_ok`. Restore `c9595f5e5b9090909090c3`. `packed_leave_ret -1`.
+- `native-elf-dns.sh` HOST_ELF_MATCH with compressed `0xC0 0x0C` answer
+- `pg-tls-stub-elf.sh` MITM reject; `post-block-auth-native.sh`; sidecar; heartbeat
+- `native-elf-selfhost.sh` gen1=gen2 x3 `e48deeda6096b0bed189368830f8bade91044255b1242ae61ebd9892a69737ec`. gen1 **999424** (≤ 999424), itemCap 1000000
+- Full xUnit: **297 executed, 0 skipped, 293 passed, 4 failed** (env-only): `ApkTests.PackWritesApkWithManifest`, `DriverImageTests.LinkedDriverImageIsPe`, `AndroidSoTests.AndroidBuildEmitsElfSharedLibrary`, `ToolchainTests.BuildCompilesCAndroidAndDriver`
+
+Caps unchanged: arena 33554432, list 100000, steps 5000000, itemCap 1e6.
+
+Then `tools/couchstation-windows-all.ps1` (unset `VIRE_BUDGET` / `FCG_API_TOKEN`).
