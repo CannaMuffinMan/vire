@@ -1,5 +1,3 @@
-# CouchStation Lane U (Windows TLS). PS 5.1. Prints PASS/FAIL per item.
-# Captures stderr for each proof. No installs. Does not skip.
 $ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
