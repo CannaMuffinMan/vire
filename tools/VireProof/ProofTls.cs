@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -126,9 +127,37 @@ static class ProofTls
         return opts;
     }
 
+    const uint CryptAcquireOnlyNcrypt = 0x00040000;
+
+    [DllImport("crypt32.dll", SetLastError = true)]
+    static extern bool CryptAcquireCertificatePrivateKey(
+        IntPtr pCertContext,
+        uint dwFlags,
+        IntPtr pvParameters,
+        out IntPtr phCryptProvOrNCryptKey,
+        out uint pdwKeySpec,
+        out bool pfCallerFreeProvOrNCryptKey);
+
+    [DllImport("ncrypt.dll")]
+    static extern int NCryptDeleteKey(IntPtr hKey, uint dwFlags);
+
     static void ForgetWindowsKey(X509Certificate2 cert)
     {
         if (cert == null || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            IntPtr hKey;
+            uint spec;
+            bool callerFree;
+            if (cert.Handle != IntPtr.Zero
+                && CryptAcquireCertificatePrivateKey(cert.Handle, CryptAcquireOnlyNcrypt, IntPtr.Zero, out hKey, out spec, out callerFree)
+                && hKey != IntPtr.Zero)
+            {
+                NCryptDeleteKey(hKey, 0);
+            }
+        }
+        catch (DllNotFoundException) { }
+        catch (EntryPointNotFoundException) { }
         try
         {
             using (RSA rsa = cert.GetRSAPrivateKey())
@@ -136,7 +165,19 @@ static class ProofTls
                 RSACng cng = rsa as RSACng;
                 if (cng != null && cng.Key != null)
                 {
+                    string leaf = null;
+                    try { leaf = cng.Key.UniqueName; } catch (CryptographicException) { }
                     try { cng.Key.Delete(); } catch (CryptographicException) { }
+                    if (!string.IsNullOrEmpty(leaf))
+                    {
+                        try
+                        {
+                            string keys = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Crypto", "Keys", Path.GetFileName(leaf));
+                            if (File.Exists(keys)) File.Delete(keys);
+                        }
+                        catch (IOException) { }
+                        catch (UnauthorizedAccessException) { }
+                    }
                 }
                 RSACryptoServiceProvider csp = rsa as RSACryptoServiceProvider;
                 if (csp != null)
@@ -155,6 +196,7 @@ static class ProofTls
         AppDomain.CurrentDomain.ProcessExit += delegate
         {
             try { ForgetWindowsKey(cert); } catch (Exception) { }
+            try { cert.Dispose(); } catch (Exception) { }
         };
         return cert;
     }

@@ -50,7 +50,7 @@ if grep -q "emitU32 with image, 32769" "$pe" || grep -q "emitU32 with image, 655
 else
   echo "PASS pe_pfx_persist"
 fi
-if grep -F -q "tls_sch72" "$pe" && grep -F -q "tls_sch56" "$pe" && grep -q "emitU8 with image, 6" "$pe"; then
+if grep -F -q "tls_sch72" "$pe" && grep -F -q "tls_sch56" "$pe" && grep -q "emitU8 with image, 6" "$pe" && grep -F -q 'emitMovImm32At with image, fixes, "tls_sch", 4' "$pe"; then
   echo "PASS pe_schannel_dwflags_offset72_ach_jz6"
 else
   echo "FAIL pe_schannel_dwflags_offset72_ach_jz6"

@@ -43,6 +43,9 @@ public class TlsSchannelTests
             Assert.Contains("CertFreeCertificateContext", names);
             Assert.Contains("CryptHashCertificate", names);
             Assert.Contains("PFXImportCertStore", names);
+            Assert.Contains("CryptAcquireCertificatePrivateKey", names);
+            Assert.Contains("NCryptDeleteKey", names);
+            Assert.Contains("ncrypt.dll", ascii.ToLowerInvariant());
             Assert.DoesNotContain("LoadLibraryA", names);
             Assert.DoesNotContain("GetProcAddress", names);
             Assert.DoesNotContain("CreateProcessA", names);
@@ -143,6 +146,8 @@ public class TlsSchannelTests
         string fill = peSrc.Substring(start, stop - start);
         Assert.Contains("xor r9d", fill);
         Assert.Contains("[49, 201, 69, 49, 201, 72, 141, 21]", fill);
+        Assert.Contains("emitMovImm32At with image, fixes, \"tls_sch\", 4", fill);
+        Assert.Contains("emitMovImm32At with image, fixes, \"tls_sch4\", 1", fill);
         Assert.Contains("emitU8 with image, 6", fill);
         Assert.DoesNotContain("emitU8 with image, 7", fill);
         Assert.Contains("fixes, \"tls_cflags\"", fill);
@@ -180,6 +185,48 @@ public class TlsSchannelTests
                 "ACH outbound SECPKG_CRED_OUTBOUND then jz +6 then inbound SECPKG_CRED_INBOUND");
             Assert.True(IndexOf(pe, HexBytes("41b8020000004885c07407")) < 0,
                 "ACH jz +7 after outbound r8d=2 still present (skips into xor r9d)");
+            byte[] leaZero = HexBytes("488d0d");
+            byte[] mov80 = HexBytes("ba50000000");
+            int schAt = -1;
+            int search = 0;
+            while (search < pe.Length)
+            {
+                int lea = IndexOfFrom(pe, leaZero, search);
+                if (lea < 0) break;
+                if (lea + 7 + mov80.Length <= pe.Length && IndexOfFrom(pe, mov80, lea + 7) == lea + 7)
+                {
+                    schAt = RipTarget(pe, lea + 3);
+                    break;
+                }
+                search = lea + 1;
+            }
+            Assert.True(schAt >= 0, "lea rcx,tls_sch / mov edx,80 not found");
+            int verStore = IndexOf(pe, HexBytes("b8040000008905"));
+            Assert.True(verStore >= 0, "mov eax,4 / mov [disp],eax (dwVersion) missing");
+            Assert.Equal(schAt, RipTarget(pe, verStore + 7));
+            int credsStore = IndexOf(pe, HexBytes("b8010000008905"));
+            Assert.True(credsStore >= 0, "mov eax,1 / mov [disp],eax (cCreds) missing");
+            Assert.Equal(schAt + 4, RipTarget(pe, credsStore + 7));
+            int flagsStore = -1;
+            int protoStore = -1;
+            int p = credsStore;
+            byte[] load = HexBytes("8b05");
+            byte[] stor = HexBytes("8905");
+            while (p >= 0 && p < pe.Length)
+            {
+                int ld = IndexOfFrom(pe, load, p);
+                if (ld < 0) break;
+                if (ld + 12 <= pe.Length && IndexOfFrom(pe, stor, ld + 6) == ld + 6)
+                {
+                    int dest = RipTarget(pe, ld + 8);
+                    if (dest == schAt + 72) flagsStore = ld + 6;
+                    if (dest == schAt + 56) protoStore = ld + 6;
+                }
+                p = ld + 1;
+            }
+            Assert.True(flagsStore >= 0, "dwFlags store is not SCHANNEL_CRED+72");
+            Assert.True(protoStore >= 0, "grbitEnabledProtocols store is not SCHANNEL_CRED+56");
+            Assert.True(IndexOf(pe, HexBytes("b8180040008905")) >= 0, "client dwFlags 0x400018 not stored");
         }
         finally
         {
@@ -234,13 +281,25 @@ public class TlsSchannelTests
 
     static int IndexOf(byte[] hay, byte[] needle)
     {
-        for (int i = 0; i <= hay.Length - needle.Length; i++)
+        return IndexOfFrom(hay, needle, 0);
+    }
+
+    static int IndexOfFrom(byte[] hay, byte[] needle, int start)
+    {
+        if (start < 0) start = 0;
+        for (int i = start; i <= hay.Length - needle.Length; i++)
         {
             int j = 0;
             while (j < needle.Length && hay[i + j] == needle[j]) j++;
             if (j == needle.Length) return i;
         }
         return -1;
+    }
+
+    static int RipTarget(byte[] pe, int dispAt)
+    {
+        int rel = BitConverter.ToInt32(pe, dispAt);
+        return dispAt + 4 + rel;
     }
 
     [Fact]

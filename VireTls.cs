@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -139,6 +140,7 @@ static class VireTls
         cspName = null;
         machine = false;
         if (cert == null || !OperatingSystem.IsWindows()) return;
+        DeleteNcryptKey(cert.Handle);
         try
         {
             using (RSA rsa = cert.GetRSAPrivateKey())
@@ -484,5 +486,36 @@ static class VireTls
         if (name == HashAlgorithmName.SHA384) return SHA384.Create();
         if (name == HashAlgorithmName.SHA512) return SHA512.Create();
         return SHA256.Create();
+    }
+
+    const uint CryptAcquireOnlyNcrypt = 0x00040000;
+
+    [DllImport("crypt32.dll", SetLastError = true)]
+    static extern bool CryptAcquireCertificatePrivateKey(
+        IntPtr pCertContext,
+        uint dwFlags,
+        IntPtr pvParameters,
+        out IntPtr phCryptProvOrNCryptKey,
+        out uint pdwKeySpec,
+        out bool pfCallerFreeProvOrNCryptKey);
+
+    [DllImport("ncrypt.dll")]
+    static extern int NCryptDeleteKey(IntPtr hKey, uint dwFlags);
+
+    static void DeleteNcryptKey(IntPtr certHandle)
+    {
+        if (certHandle == IntPtr.Zero || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            IntPtr hKey;
+            uint spec;
+            bool callerFree;
+            if (!CryptAcquireCertificatePrivateKey(certHandle, CryptAcquireOnlyNcrypt, IntPtr.Zero, out hKey, out spec, out callerFree))
+                return;
+            if (hKey != IntPtr.Zero)
+                NCryptDeleteKey(hKey, 0);
+        }
+        catch (DllNotFoundException) { }
+        catch (EntryPointNotFoundException) { }
     }
 }

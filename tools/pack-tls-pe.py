@@ -157,6 +157,14 @@ def run():
             name = stmt.split(",", 2)[2].strip().strip('"')
             a.emit_rel(name)
             return
+        if stmt.startswith("emitMovImm32At with image, fixes, "):
+            rest = stmt.split(",", 2)[2].strip()
+            name, n = rest.split(",", 1)
+            a.emit_bytes(bytes([184]))
+            a.emit_u32(int(n.strip()))
+            a.emit_bytes(bytes([137, 5]))
+            a.emit_rel(name.strip().strip('"'))
+            return
         if stmt.startswith("pin with labels, "):
             # pin with labels, "name", image
             name = stmt.split(",", 1)[1].split(",")[0].strip().strip('"')
