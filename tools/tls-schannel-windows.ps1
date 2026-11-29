@@ -93,7 +93,8 @@ $psi.WorkingDirectory = $Root
 $psi.RedirectStandardOutput = $true
 $psi.RedirectStandardError = $true
 $psi.UseShellExecute = $false
-$proc = [System.Diagnostics.Process]::Start($psi)
+$psi.EnvironmentVariables["VIRE_TLS_TRACE"] = "1"
+$proc = [System.Diagnostics.ProcessStart($psi)
 $line = $null
 $deadline = [DateTime]::UtcNow.AddSeconds(20)
 while ([DateTime]::UtcNow -lt $deadline) {
@@ -101,6 +102,7 @@ while ([DateTime]::UtcNow -lt $deadline) {
         $err = $proc.StandardError.ReadToEnd()
         $so = $proc.StandardOutput.ReadToEnd()
         Write-Output $so
+        Write-Output ("tls_listen_pe_stderr " + (($err -replace '\s+', ' ').Trim()))
         Write-Output "tls_listen_pe_exit $($proc.ExitCode)"
         Write-Output ("tls_listen_pe_status_hex 0x{0:X8}" -f $proc.ExitCode)
         if ("$so$err" -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("tls_listen_pe_schannel_status 0x" + $Matches[1]) }
@@ -188,6 +190,10 @@ if ($LASTEXITCODE -eq 0) { throw "untrusted CA must fail closed" }
 Write-Output "pe_untrusted_ca_fail_closed"
 
 try { $proc.Kill() } catch { }
+try { $null = $proc.WaitForExit(5000) } catch { }
+$peErr = ""
+try { $peErr = $proc.StandardError.ReadToEnd() } catch { }
+Write-Output ("tls_listen_pe_stderr " + (($peErr -replace '\s+', ' ').Trim()))
 Forget-NewUserCngKeys $script:cngKeysBefore "tls-schannel"
 Write-Output "PASS_AFTER at $AfterSha PE SChannel client GET /health; hostname mismatch and untrusted CA fail closed; TLS1.0 refused; contract matches"
 Write-Output "tls_schannel_windows ok"

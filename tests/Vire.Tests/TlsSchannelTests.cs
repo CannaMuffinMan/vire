@@ -504,9 +504,13 @@ public class TlsSchannelTests
             Assert.DoesNotContain("emitMovImm32At with image, fixes, \"tls_indesc4\", 4", peSrc);
             Assert.Contains("iat_fcb", hs);
             Assert.Contains("emitU32 with image, 114972", peSrc);
-            Assert.Contains("emitU32 with image, 229660", peSrc);
+            Assert.Contains("emitU32 with image, 98652", peSrc);
             Assert.Contains("VIRE_TLS_TRACE", peSrc);
-            Assert.Contains("ths_append", File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")).Substring(
+            Assert.Contains("73, 137, 200", peSrc);
+            Assert.DoesNotContain("73, 137, 192, 185", peSrc);
+            string asciiPe = Encoding.ASCII.GetString(pe);
+            Assert.Contains("VIRE_TLS_TRACE", asciiPe);
+            Assert.Contains("ths_again", File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")).Substring(
                 File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")).IndexOf("pin with labels, \"ths_xdone\"", StringComparison.Ordinal)));
             Assert.Contains("ths_xgo", peSrc);
             string sac = peSrc.Substring(peSrc.IndexOf("pin with labels, \"sac_bad\"", StringComparison.Ordinal));

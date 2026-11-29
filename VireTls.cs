@@ -209,16 +209,14 @@ static class VireTls
                 RSACng cng = rsa as RSACng;
                 if (cng != null && cng.Key != null)
                 {
-                    bool ephemeral = true;
-                    try { ephemeral = cng.Key.IsEphemeral; } catch (CryptographicException) { }
                     try { machine = cng.Key.IsMachineKey; } catch (CryptographicException) { }
                     try { cngName = cng.Key.KeyName; } catch (CryptographicException) { }
                     string unique = null;
                     try { unique = cng.Key.UniqueName; } catch (CryptographicException) { }
                     RememberKeyLeaf(unique);
                     RememberKeyLeaf(cngName);
-                    if (ephemeral)
-                        cngName = null;
+                    if (string.IsNullOrEmpty(cngName) && !string.IsNullOrEmpty(unique))
+                        cngName = Path.GetFileName(unique);
                 }
                 RSACryptoServiceProvider csp = rsa as RSACryptoServiceProvider;
                 if (csp != null)
@@ -237,15 +235,13 @@ static class VireTls
                 ECDsaCng ec = ecdsa as ECDsaCng;
                 if (ec != null && ec.Key != null)
                 {
-                    bool ephemeral = true;
-                    try { ephemeral = ec.Key.IsEphemeral; } catch (CryptographicException) { }
                     try { if (cngName == null) cngName = ec.Key.KeyName; } catch (CryptographicException) { }
                     string unique = null;
                     try { unique = ec.Key.UniqueName; } catch (CryptographicException) { }
                     RememberKeyLeaf(unique);
                     RememberKeyLeaf(cngName);
-                    if (ephemeral)
-                        cngName = null;
+                    if (string.IsNullOrEmpty(cngName) && !string.IsNullOrEmpty(unique))
+                        cngName = Path.GetFileName(unique);
                 }
             }
         }

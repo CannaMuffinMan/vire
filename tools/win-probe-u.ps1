@@ -114,6 +114,7 @@ function Run-Item([string]$Name, [string]$Rel, [string[]]$DotnetArgs) {
     if (Test-Path $outLog) { $out = [IO.File]::ReadAllText($outLog) }
     if (Test-Path $errLog) { $err = [IO.File]::ReadAllText($errLog) }
     if ($out) { Write-Host $out }
+    P ("PE_STDERR_BYTES " + $Name + " " + $err.Length)
     if ($err) {
         P ("STDERR " + $Name + " " + (($err -replace '\s+', ' ').Trim()))
         Write-Host $err

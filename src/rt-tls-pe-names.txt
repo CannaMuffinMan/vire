@@ -114,8 +114,8 @@ tls_inbuf56
 ths_xdone
 tls_copy
 ths_ok
-ths_append
 ths_again
+ths_append
 tls_sizes
 iat_qca
 tls_ready

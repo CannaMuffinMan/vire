@@ -170,12 +170,10 @@ static class ProofTls
                 RSACng cng = rsa as RSACng;
                 if (cng != null && cng.Key != null)
                 {
-                    bool ephemeral = true;
-                    try { ephemeral = cng.Key.IsEphemeral; } catch (CryptographicException) { }
                     string keyName = null;
                     try { keyName = cng.Key.KeyName; } catch (CryptographicException) { }
                     try { leaf = cng.Key.UniqueName; } catch (CryptographicException) { }
-                    if (!ephemeral && !string.IsNullOrEmpty(keyName))
+                    if (!string.IsNullOrEmpty(keyName))
                     {
                         try
                         {

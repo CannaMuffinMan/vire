@@ -434,7 +434,7 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [72, 133, 192, 116]
   emitU8 with image, 7
   emitList with image, [65, 185]
-  emitU32 with image, 229660
+  emitU32 with image, 98652
   emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0, 199, 68, 36, 40]
   emitU32 with image, 16
   emitList with image, [72, 199, 68, 36, 48, 0, 0, 0, 0, 72, 199, 68, 36, 56, 0, 0, 0, 0]
@@ -490,7 +490,7 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [72, 133, 192, 116]
   emitU8 with image, 7
   emitList with image, [65, 185]
-  emitU32 with image, 229660
+  emitU32 with image, 98652
   emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0, 199, 68, 36, 40]
   emitU32 with image, 16
   emitList with image, [72, 141, 5]
@@ -526,7 +526,7 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [76, 141, 5]
   emitRel with image, fixes, "tls_indesc"
   emitList with image, [65, 185]
-  emitU32 with image, 229660
+  emitU32 with image, 98652
   emitList with image, [199, 68, 36, 32]
   emitU32 with image, 16
   emitList with image, [72, 141, 5]
@@ -628,7 +628,7 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [61]
   emitU32 with image, 590610
   emitList with image, [15, 132]
-  emitRel with image, fixes, "ths_append"
+  emitRel with image, fixes, "ths_again"
   pin with labels, "ths_status", image
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_status"
@@ -637,7 +637,7 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [61]
   emitU32 with image, 590610
   emitList with image, [15, 132]
-  emitRel with image, fixes, "ths_append"
+  emitRel with image, fixes, "ths_fresh"
   emitList with image, [61]
   emitU32 with image, 2148074264
   emitList with image, [15, 132]
@@ -1125,7 +1125,7 @@ define emitTlsAscTrace with image, fixes, labels
   emitList with image, [65, 184]
   emitU32 with image, 16
   let image be emitIat with image, fixes, "iat_ev"
-  emitList with image, [131, 248, 1, 15, 133]
+  emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "tat_done"
   emitList with image, [128, 61]
   emitRelTail with image, fixes, "tls_vfy", 1
@@ -1218,7 +1218,8 @@ define emitTlsAscTrace with image, fixes, labels
   pin with labels, "tat_done", image
   emitList with image, [65, 89, 65, 88, 90, 89, 88, 195]
   pin with labels, "tls_hex8", image
-  emitList with image, [73, 137, 192, 185]
+  ~ rcx=dest, eax=value. Never treat the status DWORD as a pointer.
+  emitList with image, [73, 137, 200, 185]
   emitU32 with image, 8
   pin with labels, "th8", image
   emitList with image, [193, 192, 4, 137, 194, 131, 226, 15, 76, 141, 13]
