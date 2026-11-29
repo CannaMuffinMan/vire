@@ -816,6 +816,71 @@ public class TlsSchannelTests
     }
 
     [Fact]
+    public void PackedTlsEncCallOrderSbEncSbCopySendallSnd()
+    {
+        string root = DualMode.FindRoot();
+        byte[] blob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt")));
+        string[] names = File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Dictionary<string, int> pins = ParsePins(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-pins.txt")), names);
+        string fixesHex = File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-fixes.txt")).Trim();
+        int enc = pins["tls_enc"];
+        int dec = pins["tls_dec"];
+        byte[] body = Slice(blob, enc, dec);
+        int encIat = -1;
+        for (int i = 0; i + 16 <= fixesHex.Length; i += 16)
+        {
+            int at = int.Parse(fixesHex.Substring(i, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 2, 2), NumberStyles.HexNumber) << 8)
+                + (int.Parse(fixesHex.Substring(i + 4, 2), NumberStyles.HexNumber) << 16)
+                + (int.Parse(fixesHex.Substring(i + 6, 2), NumberStyles.HexNumber) << 24);
+            int id = int.Parse(fixesHex.Substring(i + 8, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 10, 2), NumberStyles.HexNumber) << 8);
+            if (at >= enc && at < dec && id >= 0 && id < names.Length && names[id] == "iat_enc" && blob[at - 1] == 0x15)
+            {
+                encIat = at - enc;
+                break;
+            }
+        }
+        Assert.True(encIat >= 5, "iat_enc missing in packed tls_enc");
+        Assert.Equal(0x15, body[encIat - 1]);
+        Assert.Equal(0xFF, body[encIat - 2]);
+        Assert.Equal(0xC9, body[encIat - 3]);
+        Assert.Equal(0x31, body[encIat - 4]);
+        Assert.Equal(0x45, body[encIat - 5]);
+        List<string> seq = new List<string>();
+        for (int i = 0; i + 16 <= fixesHex.Length; i += 16)
+        {
+            int at = int.Parse(fixesHex.Substring(i, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 2, 2), NumberStyles.HexNumber) << 8)
+                + (int.Parse(fixesHex.Substring(i + 4, 2), NumberStyles.HexNumber) << 16)
+                + (int.Parse(fixesHex.Substring(i + 6, 2), NumberStyles.HexNumber) << 24);
+            int id = int.Parse(fixesHex.Substring(i + 8, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 10, 2), NumberStyles.HexNumber) << 8);
+            if (at < enc || at >= dec || id < 0 || id >= names.Length) continue;
+            if (blob[at - 1] == 0xE8)
+                seq.Add("call:" + names[id]);
+            else if (at >= 2 && blob[at - 2] == 0xFF && blob[at - 1] == 0x15)
+                seq.Add("iat:" + names[id]);
+        }
+        string joined = string.Join(" ", seq);
+        Assert.Contains("call:tls_secbuf_trace iat:iat_enc call:tls_secbuf_trace", joined);
+        Assert.Contains("call:tls_copy call:tls_copy call:tls_copy call:rt_net_sendall iat:iat_wge call:tls_snd_trace", joined);
+        int sb0 = seq.IndexOf("call:tls_secbuf_trace");
+        int iat = seq.IndexOf("iat:iat_enc");
+        int sb1 = seq.LastIndexOf("call:tls_secbuf_trace");
+        int packCopy = -1;
+        for (int i = sb1 + 1; i < seq.Count; i++)
+        {
+            if (seq[i] == "call:tls_copy") { packCopy = i; break; }
+        }
+        int send = seq.IndexOf("call:rt_net_sendall");
+        int snd = seq.IndexOf("call:tls_snd_trace");
+        Assert.True(sb0 >= 0 && sb0 < iat && iat < sb1 && sb1 < packCopy && packCopy < send && send < snd, joined);
+        Assert.Contains("4585c0740f8a02880148ffc148ffc241ffc875f1c3", File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")));
+        Assert.DoesNotContain("4d85c0740f8a02880148ffc148ffc249ffc875f1c3", File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")));
+    }
+
+    [Fact]
     public void PackedTlsPeBlobMatchesRtTlsPeSource()
     {
         string root = DualMode.FindRoot();
