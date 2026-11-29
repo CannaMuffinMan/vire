@@ -80,7 +80,9 @@ public class TlsServerTests : IDisposable
         Assert.Contains("SslStreamCertificateContext", hostTls);
         Assert.Contains("DeleteImportedKey", hostTls);
         Assert.Contains("cng.Key.UniqueName", hostTls);
-        Assert.Contains("CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider", hostTls);
+        Assert.Contains("CngKey.Open(n, CngProvider.MicrosoftSoftwareKeyStorageProvider", hostTls);
+        Assert.Contains("EnumerateMatchingKeyFiles", hostTls);
+        Assert.Contains("NoteDelete(\"ok\")", hostTls);
         Assert.Contains("TrackedKeyLeaves", hostTls);
         Assert.Contains("ForgetPersistedKeyFile", hostTls);
         Assert.Contains("SystemKeys", hostTls);
@@ -117,6 +119,7 @@ public class TlsServerTests : IDisposable
         LogKeyFiles("after-dispose", before);
         HashSet<string> after = UserPrivateKeyFiles();
         after.ExceptWith(before);
+        Assert.False(string.IsNullOrEmpty(VireTls.LastKeyDeleteNote), "delete= must print ok/notfound/exception");
         Assert.True(after.Count == 0, "leftover CNG files: " + string.Join(" ; ", after) + " tracked=" + string.Join(",", VireTls.CopyTrackedKeyLeaves()) + " delete=" + VireTls.LastKeyDeleteNote);
         Assert.Equal(storeBefore, PrivateKeysInMyStore(thumb));
     }

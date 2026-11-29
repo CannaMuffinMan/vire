@@ -126,9 +126,10 @@ try {
     $verifyOut = & dotnet exec $VireDll "pg-tls-verify-run.vire"
     if ($LASTEXITCODE -ne 0) { throw "host verify negatives exit $LASTEXITCODE" }
     Write-Output $verifyOut
-    foreach ($n in @("wrong-host ", "untrusted-ca ", "PG TLS VERIFY pass")) {
+    foreach ($n in @("wrong-host ", "untrusted-ca ", "empty-ca ", "PG TLS VERIFY pass")) {
         if (-not "$verifyOut".Contains($n)) { throw "host missing $n" }
     }
+    [IO.File]::WriteAllText((Join-Path $Data "pg-tls-verify-run.vire"), ($lib + "`n" + $vguest), $utf8)
     $nguest = [IO.File]::ReadAllText((Join-Path $Root "tests/native/pg-tls-neg.vire"))
     $nguest = $nguest -replace "NPORT_PLACEHOLDER", "$NPort"
     $nguest = $nguest -replace "SPORT_PLACEHOLDER", "$NPort"
@@ -163,8 +164,23 @@ try {
         $peNorm = (($peOut | Out-String) -replace '\r', '').Trim()
         if ($hostNorm -ne $peNorm) { throw "HOST_PE_MISMATCH" }
         Write-Output "pg tls host pe match"
+        $vCompile = Invoke-Vire compile-native.vire "data/pg-tls-verify-run.vire" "data/pg-tls-verify.hex" "pe"
+        if ($vCompile -ne 0) { throw "compile-native pg-tls-verify pe exit $vCompile" }
+        $vexe = Join-Path $Data "pg-tls-verify.exe"
+        Convert-HexToExe (Join-Path $Root "data/pg-tls-verify.hex") $vexe
+        $vPe = & $vexe
+        $vCode = $LASTEXITCODE
+        Write-Output $vPe
+        Write-Output "pg_tls_pe_verify_exit $vCode"
+        if ($vCode -ne 0) { throw "pg TLS PE verify exit $vCode" }
+        foreach ($n in @("wrong-host ", "untrusted-ca ", "empty-ca ", "PG TLS VERIFY pass")) {
+            if (-not "$vPe".Contains($n)) { throw "pe verify missing $n" }
+        }
+        Write-Output "pg_tls_pe_verify_ok"
         Write-Output "PASS_AFTER at $AfterSha host and gen1 PE pg-tls stdout identical against loopback SSLRequest stub"
     } else {
+        $vCompile = Invoke-Vire compile-native.vire "data/pg-tls-verify-run.vire" "data/pg-tls-verify.hex" "pe"
+        if ($vCompile -ne 0) { throw "compile-native pg-tls-verify pe exit $vCompile" }
         Write-Output "pe_execute_skipped linux agent cannot run PE; CouchStation runs pg-tls-prove-windows.ps1"
         Write-Output "PASS_AFTER at $AfterSha host pg-tls against loopback SSLRequest stub; PE IAT SChannel; PE execute is CouchStation"
     }

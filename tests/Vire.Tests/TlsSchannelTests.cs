@@ -1,8 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Net.Http;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Threading;
 using Xunit;
 
 public class TlsSchannelTests
@@ -684,7 +690,11 @@ public class TlsSchannelTests
             Assert.DoesNotContain("emitMovImm32At with image, fixes, \"tls_indesc4\", 4", peSrc);
             Assert.Contains("iat_fcb", hs);
             Assert.Contains("emitU32 with image, 114972", peSrc);
-            Assert.Contains("emitU32 with image, 98652", peSrc);
+            Assert.Contains("emitU32 with image, 49436", peSrc);
+            Assert.DoesNotContain("emitU32 with image, 98652", peSrc);
+            Assert.Contains("198, 0, 108, 198, 64, 1, 111, 198, 64, 2, 61", peSrc);
+            Assert.Contains("198, 64, 12, 104, 198, 64, 13, 105, 198, 64, 14, 61", peSrc);
+            Assert.Contains("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
             Assert.Contains("VIRE_TLS_TRACE", peSrc);
             Assert.Contains("73, 137, 202", peSrc);
             Assert.DoesNotContain("73, 137, 192, 185", peSrc);
@@ -761,6 +771,96 @@ public class TlsSchannelTests
             DualMode.Proc ran = DualMode.RunVire(root, new string[] { "fail.vire" }, work);
             Assert.True(ran.Code != 0, DualMode.Norm(ran.Out + " " + ran.Err));
             Assert.Contains("FAIL oversize", DualMode.Norm(ran.Out + ran.Err));
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void NativePeTlsListenHttpClientHealth()
+    {
+        string root = DualMode.FindRoot();
+        string peSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        Assert.Contains("emitU32 with image, 49436", peSrc);
+        Assert.Contains("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
+        Assert.Contains("rt_net_sendall", peSrc);
+        string work = Path.Combine(root, "data", "tls-httpclient", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        Directory.CreateDirectory(Path.Combine(root, "data"));
+        string pfx = Path.Combine(root, "data", "tls-health.pfx");
+        string cer = Path.Combine(work, "tls-health-cert.pem");
+        using (RSA rsa = RSA.Create(2048))
+        {
+            CertificateRequest req = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+            {
+                File.WriteAllBytes(pfx, cert.Export(X509ContentType.Pfx, "x"));
+                File.WriteAllText(cer, cert.ExportCertificatePem());
+            }
+        }
+        try
+        {
+            File.WriteAllText(Path.Combine(work, "guest.vire"),
+                "define route with method, path, body\n  if path == \"/health\"\n    return \"{\\\"ok\\\":true,\\\"service\\\":\\\"fcgcpa\\\",\\\"payments\\\":false}\"\n  end\n  return \"{\\\"error\\\":\\\"not found\\\"}\"\nend\n" +
+                "define main\n  tls_listen with 0, \"data/tls-health.pfx\", \"x\"\nend\n");
+            DualMode.Proc compiled = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", Rel(work, "guest.vire"), Rel(work, "guest.hex"), "pe" },
+                root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            byte[] pe = HexToBytes(root, Rel(work, "guest.hex"));
+            Assert.Contains("AcceptSecurityContext", Encoding.ASCII.GetString(pe));
+            if (!OperatingSystem.IsWindows())
+                return;
+            string exe = Path.Combine(work, "guest.exe");
+            File.WriteAllBytes(exe, pe);
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = exe;
+            psi.WorkingDirectory = root;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.UseShellExecute = false;
+            Process proc = Process.Start(psi);
+            try
+            {
+                int port = 0;
+                DateTime until = DateTime.UtcNow.AddSeconds(20);
+                while (DateTime.UtcNow < until && port == 0)
+                {
+                    if (proc.HasExited)
+                        throw new InvalidOperationException("PE listen exited " + proc.ExitCode + " " + proc.StandardError.ReadToEnd());
+                    if (proc.StandardOutput.Peek() >= 0)
+                    {
+                        string line = proc.StandardOutput.ReadLine();
+                        if (line != null && line.IndexOf("listening on 127.0.0.1:", StringComparison.Ordinal) >= 0)
+                            port = int.Parse(line.Substring(line.LastIndexOf(':') + 1), CultureInfo.InvariantCulture);
+                    }
+                    else
+                        Thread.Sleep(50);
+                }
+                Assert.True(port > 0, "PE did not print listen port");
+                X509Certificate2 expected = X509CertificateLoader.LoadCertificateFromFile(cer);
+                string want = expected.GetCertHashString();
+                HttpClientHandler handler = new HttpClientHandler();
+                handler.ServerCertificateCustomValidationCallback = delegate (HttpRequestMessage req, X509Certificate2 got, X509Chain chain, SslPolicyErrors errors)
+                {
+                    return got != null && string.Equals(got.GetCertHashString(), want, StringComparison.OrdinalIgnoreCase);
+                };
+                using (HttpClient client = new HttpClient(handler))
+                {
+                    client.Timeout = TimeSpan.FromSeconds(15);
+                    string body = client.GetStringAsync("https://127.0.0.1:" + port + "/health").GetAwaiter().GetResult();
+                    Assert.Contains("fcgcpa", body);
+                    Assert.Contains("\"ok\":true", body);
+                }
+            }
+            finally
+            {
+                try { if (!proc.HasExited) proc.Kill(); } catch (Exception) { }
+                try { proc.WaitForExit(5000); } catch (Exception) { }
+            }
         }
         finally
         {

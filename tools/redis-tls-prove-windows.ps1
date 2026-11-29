@@ -129,9 +129,10 @@ try {
     $verifyOut = & dotnet exec $VireDll "redis-tls-verify-run.vire"
     if ($LASTEXITCODE -ne 0) { throw "host verify negatives exit $LASTEXITCODE" }
     Write-Output $verifyOut
-    foreach ($n in @("wrong-host ", "untrusted-ca ", "expired-cert ", "REDIS TLS VERIFY pass")) {
+    foreach ($n in @("wrong-host ", "untrusted-ca ", "empty-ca ", "expired-cert ", "REDIS TLS VERIFY pass")) {
         if (-not "$verifyOut".Contains($n)) { throw "host missing $n" }
     }
+    Fill-Guest "tests/native/redis-tls-verify.vire" "data/redis-tls-verify-run.vire"
 
     Fill-Guest "tests/native/redis-tls-neg.vire" "redis-tls-neg-run.vire"
     $negOut = & dotnet exec $VireDll "redis-tls-neg-run.vire"
@@ -165,8 +166,23 @@ try {
         $peNorm = (($peOut | Out-String) -replace '\r', '').Trim()
         if ($hostNorm -ne $peNorm) { throw "HOST_PE_MISMATCH" }
         Write-Output "redis tls host pe match"
+        $vCompile = Invoke-Vire compile-native.vire "data/redis-tls-verify-run.vire" "data/redis-tls-verify.hex" "pe"
+        if ($vCompile -ne 0) { throw "compile-native redis-tls-verify pe exit $vCompile" }
+        $vexe = Join-Path $Data "redis-tls-verify.exe"
+        Convert-HexToExe (Join-Path $Root "data/redis-tls-verify.hex") $vexe
+        $vPe = & $vexe
+        $vCode = $LASTEXITCODE
+        Write-Output $vPe
+        Write-Output "redis_tls_pe_verify_exit $vCode"
+        if ($vCode -ne 0) { throw "redis TLS PE verify exit $vCode" }
+        foreach ($n in @("wrong-host ", "untrusted-ca ", "empty-ca ", "expired-cert ", "REDIS TLS VERIFY pass")) {
+            if (-not "$vPe".Contains($n)) { throw "pe verify missing $n" }
+        }
+        Write-Output "redis_tls_pe_verify_ok"
         Write-Output "PASS_AFTER at $AfterSha host and gen1 PE redis-tls stdout identical against loopback rediss stub"
     } else {
+        $vCompile = Invoke-Vire compile-native.vire "data/redis-tls-verify-run.vire" "data/redis-tls-verify.hex" "pe"
+        if ($vCompile -ne 0) { throw "compile-native redis-tls-verify pe exit $vCompile" }
         Write-Output "pe_execute_skipped linux agent cannot run PE; CouchStation runs redis-tls-prove-windows.ps1"
         Write-Output "PASS_AFTER at $AfterSha host redis-tls against loopback rediss stub; PE IAT SChannel; PE execute is CouchStation"
     }

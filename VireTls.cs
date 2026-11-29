@@ -106,8 +106,10 @@ static class VireTls
         X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable;
         if (!OperatingSystem.IsWindows())
             flags |= X509KeyStorageFlags.EphemeralKeySet;
+        HashSet<string> before = SnapshotUserKeyFiles();
         X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(pfx, password, flags);
         TrackCertificateKeys(loaded);
+        RememberAppearedKeys(before);
         return loaded;
     }
 
@@ -204,21 +206,76 @@ static class VireTls
             TrackedKeyLeaves.CopyTo(leaves);
             TrackedKeyLeaves.Clear();
         }
+        if (leaves.Length == 0)
+            NoteDelete("notfound");
         foreach (string leaf in leaves)
         {
             for (int n = 0; n < 4; n++)
             {
                 TryDeleteCng(leaf, true);
                 TryDeleteCng(leaf, false);
-                TryDeleteKeyFile(leaf);
+                TryDeleteKeyFile(leaf, false);
                 string app = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
                 string path = Path.Combine(app, "Microsoft", "Crypto", "Keys", leaf);
-                if (!File.Exists(path)) break;
+                if (!File.Exists(path) && !KeyFileStillPresent(leaf)) break;
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 Thread.Sleep(50);
             }
+            if (!KeyFileStillPresent(leaf))
+                NoteDelete("ok");
+            else if (LastKeyDeleteNote.Length == 0)
+                NoteDelete("notfound");
         }
+    }
+
+    static void NoteDelete(string msg)
+    {
+        if (string.IsNullOrEmpty(msg)) return;
+        if (LastKeyDeleteNote.Length == 0)
+            LastKeyDeleteNote = msg;
+        else if (LastKeyDeleteNote.IndexOf(msg, StringComparison.Ordinal) < 0)
+            LastKeyDeleteNote = LastKeyDeleteNote + ";" + msg;
+    }
+
+    static HashSet<string> SnapshotUserKeyFiles()
+    {
+        HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!OperatingSystem.IsWindows()) return names;
+        string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        AddKeySnapshot(names, Path.Combine(roaming, "Microsoft", "Crypto", "Keys"));
+        AddKeySnapshot(names, Path.Combine(local, "Microsoft", "Crypto", "Keys"));
+        AddKeySnapshot(names, Path.Combine(common, "Microsoft", "Crypto", "Keys"));
+        return names;
+    }
+
+    static void AddKeySnapshot(HashSet<string> names, string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (string path in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+            names.Add(path);
+    }
+
+    static void RememberAppearedKeys(HashSet<string> before)
+    {
+        HashSet<string> now = SnapshotUserKeyFiles();
+        foreach (string path in now)
+        {
+            if (!before.Contains(path))
+                RememberKeyLeaf(path);
+        }
+    }
+
+    static bool KeyFileStillPresent(string leaf)
+    {
+        if (string.IsNullOrEmpty(leaf) || !OperatingSystem.IsWindows()) return false;
+        foreach (string path in EnumerateMatchingKeyFiles(leaf))
+        {
+            if (File.Exists(path)) return true;
+        }
+        return false;
     }
 
     static void DeleteImportedKey(X509Certificate2 cert)
@@ -298,17 +355,55 @@ static class VireTls
     static void TryDeleteCng(string name, bool machine)
     {
         if (string.IsNullOrEmpty(name) || !OperatingSystem.IsWindows()) return;
-        try
+        CngKeyOpenOptions opt = machine ? CngKeyOpenOptions.MachineKey : CngKeyOpenOptions.None;
+        string[] candidates = CngNameCandidates(name);
+        bool opened = false;
+        for (int i = 0; i < candidates.Length; i++)
         {
-            CngKeyOpenOptions opt = machine ? CngKeyOpenOptions.MachineKey : CngKeyOpenOptions.None;
-            using (CngKey key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, opt))
-                key.Delete();
+            string n = candidates[i];
+            if (string.IsNullOrEmpty(n)) continue;
+            try
+            {
+                using (CngKey key = CngKey.Open(n, CngProvider.MicrosoftSoftwareKeyStorageProvider, opt))
+                {
+                    key.Delete();
+                    opened = true;
+                    NoteDelete("ok");
+                }
+            }
+            catch (CryptographicException ex)
+            {
+                NoteDelete(ex.GetType().Name);
+            }
         }
-        catch (CryptographicException ex)
+        foreach (string path in EnumerateMatchingKeyFiles(name))
         {
-            LastKeyDeleteNote = "CngKey.Delete " + name + ": " + ex.GetType().Name + " " + ex.Message;
+            string leaf = Path.GetFileName(path);
+            try
+            {
+                using (CngKey key = CngKey.Open(leaf, CngProvider.MicrosoftSoftwareKeyStorageProvider, opt))
+                {
+                    key.Delete();
+                    opened = true;
+                    NoteDelete("ok");
+                }
+            }
+            catch (CryptographicException)
+            {
+                try { File.Delete(path); NoteDelete("ok"); }
+                catch (Exception ex) { NoteDelete(ex.GetType().Name); }
+            }
         }
-        ForgetPersistedKeyFile(name);
+        if (!opened)
+            TryDeleteKeyFile(name, false);
+    }
+
+    static string[] CngNameCandidates(string name)
+    {
+        string leaf = Path.GetFileName(name);
+        if (string.IsNullOrEmpty(leaf)) leaf = name;
+        string stripped = leaf.Trim('{', '}');
+        return new string[] { name, leaf, stripped, "{" + stripped + "}" };
     }
 
     internal static void ForgetPersistedKeyFile(string name)
@@ -323,8 +418,38 @@ static class VireTls
 
     static void TryDeleteKeyFile(string name, bool failLoud)
     {
-        if (string.IsNullOrEmpty(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return;
+        if (string.IsNullOrEmpty(name) || !OperatingSystem.IsWindows()) return;
+        Exception last = null;
+        string lastPath = null;
+        bool any = false;
+        foreach (string path in EnumerateMatchingKeyFiles(name))
+        {
+            any = true;
+            lastPath = path;
+            try
+            {
+                File.Delete(path);
+                NoteDelete("ok");
+            }
+            catch (Exception ex)
+            {
+                last = ex;
+                NoteDelete(ex.GetType().Name);
+                if (failLoud)
+                    throw new InvalidOperationException("could not delete CNG key file " + path + ": " + ex.Message, ex);
+            }
+        }
+        if (!any)
+            NoteDelete("notfound");
+        if (failLoud && lastPath != null && File.Exists(lastPath))
+            throw new InvalidOperationException("CNG key file still present after Delete: " + lastPath + (last == null ? "" : (" (" + last.GetType().Name + ")")));
+    }
+
+    static IEnumerable<string> EnumerateMatchingKeyFiles(string name)
+    {
         string leaf = Path.GetFileName(name);
+        if (string.IsNullOrEmpty(leaf)) yield break;
+        string stripped = leaf.Trim('{', '}');
         string app = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
@@ -337,36 +462,24 @@ static class VireTls
             Path.Combine(common, "Microsoft", "Crypto", "RSA", "MachineKeys"),
             Path.Combine(app, "Microsoft", "Crypto", "RSA")
         };
-        Exception last = null;
-        string lastPath = null;
+        string[] patterns = new string[] { leaf, "*" + leaf + "*", "*" + stripped + "*" };
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string root in roots)
         {
-            try
+            if (!Directory.Exists(root)) continue;
+            for (int p = 0; p < patterns.Length; p++)
             {
-                if (!Directory.Exists(root)) continue;
-                foreach (string path in Directory.GetFiles(root, leaf, SearchOption.AllDirectories))
+                string pat = patterns[p];
+                if (string.IsNullOrEmpty(pat) || pat == "*" || pat == "**") continue;
+                string[] files;
+                try { files = Directory.GetFiles(root, pat, SearchOption.AllDirectories); }
+                catch (Exception) { continue; }
+                foreach (string path in files)
                 {
-                    lastPath = path;
-                    try { File.Delete(path); }
-                    catch (Exception ex)
-                    {
-                        last = ex;
-                        LastKeyDeleteNote = path + ": " + ex.GetType().Name + " " + ex.Message;
-                        if (failLoud)
-                            throw new InvalidOperationException("could not delete CNG key file " + path + ": " + ex.Message, ex);
-                    }
+                    if (seen.Add(path))
+                        yield return path;
                 }
             }
-            catch (Exception ex)
-            {
-                last = ex;
-            }
-        }
-        if (failLoud && lastPath != null)
-        {
-            string userKeys = Path.Combine(app, "Microsoft", "Crypto", "Keys", leaf);
-            if (File.Exists(userKeys))
-                throw new InvalidOperationException("CNG key file still present after Delete: " + userKeys + (last == null ? "" : (" (" + last.GetType().Name + ")")));
         }
     }
 
