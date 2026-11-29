@@ -37,6 +37,7 @@ This branch is not a merge unit. Land the source PRs, then this rollup only as a
 | #169 | `797c073` (`cursor/vire-4h-win-harness-r3-6dee`) | Round 3 lane Q. PS 5.1 Compile-VireNative binding, PE guest env, `win-probe-q.ps1`. Clean merge. |
 | #170 | `8d144a5` (`cursor/vire-4h-win-tls-r3-005b`) | Round 3 lane S. PE PFX virtual isolation, SChannel dwFlags offset 44, WinTlsProbe. Clean merge. |
 | #171 | `615cc38` (`cursor/vire-4h-pe-dns-r3-6961`) | Round 3 lane R2 last. One `leave` then pops (`c9 59 5f 5e 5b` + 5×`90` + `c3`); packed has no frame; `dns_skip` mask on **edx**. Clean merge (no blob conflict). |
+| #175 | `64f033b` (`cursor/vire-r4-harness-b48f`) | Round 4 lane T. Proof logs, PS 5.1 `SetValue` hex decode, `win-probe-t.ps1`, `setup-linux-toolchains.sh`. Couchy verified win-probe-t at `7d3d976`. `64f033b` drops banner lines only. Not folded: #172 TLS, #173 stack, #174 fuzz. |
 
 ## Overlaps (#155 vs #146 / #147)
 
@@ -295,3 +296,20 @@ Linux on the combined tip:
 Caps unchanged: arena 33554432, list 100000, steps 5000000, itemCap 1e6.
 
 Then `tools/couchstation-windows-all.ps1` (unset `VIRE_BUDGET` / `FCG_API_TOKEN`).
+
+## Round 4: #175 folded
+
+Normal merge of `64f033b` after round 3. #175 is still open on GitHub. Do not merge it through GitHub.
+
+Couchy at `7d3d976`: win-probe-t 7/7 PASS (json-map and parse-array compile plus run, proof-log shape).
+
+Linux after `bash tools/setup-linux-toolchains.sh`:
+
+- selfhost gen1=gen2 x3 `e48deeda6096b0bed189368830f8bade91044255b1242ae61ebd9892a69737ec`
+- gen1 **999424** bytes (≤ 999424)
+- `json-map-parse-array-check.sh` PASS, ELF stdout `{"a":2}`
+- Full xUnit **298 executed, 0 skipped, 298 passed, 0 failed**. The four former env tests ran for real (`ApkTests.PackWritesApkWithManifest`, `DriverImageTests.LinkedDriverImageIsPe`, `AndroidSoTests.AndroidBuildEmitsElfSharedLibrary`, `ToolchainTests.BuildCompilesCAndroidAndDriver`).
+
+Caps unchanged: arena 33554432, list 100000, steps 5000000, itemCap 1e6.
+
+#172, #173, and #174 stay out until they are reworked.
