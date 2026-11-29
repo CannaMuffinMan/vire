@@ -35,7 +35,7 @@ function ConvertTo-ProcessArguments([string[]]$Argv) {
     foreach ($a in $Argv) {
         if ($null -eq $a) { continue }
         if ($a -match '[ \t"]') {
-            $esc = $a.Replace('\', '\\').Replace('"', '\"')
+            $esc = $a.Replace('"', '""')
             [void]$parts.Add('"' + $esc + '"')
         } else {
             [void]$parts.Add($a)
