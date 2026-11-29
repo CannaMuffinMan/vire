@@ -9,9 +9,14 @@ New-Item -ItemType Directory -Force -Path $Data | Out-Null
 $Log = Join-Path $Data "win-probe-u.log"
 $Head = (git rev-parse HEAD).Trim()
 Set-Content -LiteralPath $Log -Value "win-probe-u start $Head"
+$script:fail = 0
 function P([string]$m) {
     Add-Content -LiteralPath $Log -Value $m
     Write-Host $m
+}
+function Fail([string]$m) {
+    $script:fail = 1
+    P ("FAIL " + $m)
 }
 P ("head " + $Head)
 P ("ps_version " + $PSVersionTable.PSVersion.ToString())
@@ -22,20 +27,20 @@ $tlsCs = Get-Content -Raw (Join-Path $Root "VireTls.cs")
 if ($pe -match "CRYPT_STRING_BASE64_ANY" -and $pe -match "emitU32 with image, 6") {
     P "PASS src_crypt_string_base64_any"
 } else {
-    P "FAIL src_crypt_string_base64_any"
+    Fail "src_crypt_string_base64_any"
 }
 if ($pe -match 'fixes, "tls_plain"' -and $pe -match 'fixes, "tls_outbuf8"') {
     P "PASS src_hs_out_tls_plain"
 } else {
-    P "FAIL src_hs_out_tls_plain"
+    Fail "src_hs_out_tls_plain"
 }
 if ($tlsCs -match "Exportable \| X509KeyStorageFlags.EphemeralKeySet") {
     P "PASS src_host_ephemeral_exportable"
 } else {
-    P "FAIL src_host_ephemeral_exportable"
+    Fail "src_host_ephemeral_exportable"
 }
 if ($tlsCs -match "PersistKeySet" -or $tlsCs -match "MachineKeySet") {
-    P "FAIL src_host_no_persist_flags"
+    Fail "src_host_no_persist_flags"
 } else {
     P "PASS src_host_no_persist_flags"
 }
@@ -61,7 +66,7 @@ function Run-Item([string]$Name, [string]$Rel, [string[]]$DotnetArgs) {
     $null = $p.Handle
     if (-not $p.WaitForExit(900000)) {
         Stop-Tree $p.Id
-        P ("FAIL " + $Name + " wall timeout")
+        Fail ($Name + " wall timeout")
         return
     }
     $p.WaitForExit()
@@ -77,20 +82,24 @@ function Run-Item([string]$Name, [string]$Rel, [string[]]$DotnetArgs) {
     $code = [int]$p.ExitCode
     $ok = ($code -eq 0) -and (($out + $err) -match "PASS_AFTER|\bPASS\b|Passed!")
     if ($ok) { P ("PASS " + $Name + " exit " + $code) }
-    else { P ("FAIL " + $Name + " exit " + $code) }
+    else { Fail ($Name + " exit " + $code) }
 }
 
 $OnWindows = ($env:OS -eq "Windows_NT")
 if (Get-Variable -Name IsWindows -ErrorAction SilentlyContinue) { if ($IsWindows) { $OnWindows = $true } }
 if (-not $OnWindows) {
     P "linux_agent cannot execute PE; CouchStation runs the proofs below"
+    if ($script:fail -ne 0) {
+        P "FAIL_AFTER win-probe-u source facts"
+        exit 1
+    }
     P "PASS_AFTER win-probe-u source facts; PE proofs are CouchStation"
     exit 0
 }
 
 $dll = Join-Path $Root "bin/Release/net10.0/vire.dll"
 if (-not (Test-Path $dll)) {
-    P "missing vire.dll; build Release first"
+    Fail "missing vire.dll; build Release first"
 }
 
 Run-Item "tls-schannel" "tools/tls-schannel-windows.ps1" $null
@@ -100,5 +109,9 @@ Run-Item "redis-tls-prove" "tools/redis-tls-prove-windows.ps1" $null
 Run-Item "pg-redis-tls" "tools/pg-redis-tls-windows.ps1" $null
 Run-Item "tls-dispose" $null @("test", (Join-Path $Root "tests/Vire.Tests/Vire.Tests.csproj"), "-c", "Release", "--nologo", "--filter", "FullyQualifiedName~TlsListenDisposeLeavesNoPersistedPrivateKey")
 
-P "PASS_AFTER win-probe-u finished (see PASS/FAIL lines)"
+if ($script:fail -ne 0) {
+    P "FAIL_AFTER win-probe-u one or more proofs failed"
+    exit 1
+}
+P "PASS_AFTER win-probe-u all items passed"
 exit 0
