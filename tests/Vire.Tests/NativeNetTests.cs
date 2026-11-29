@@ -32,6 +32,10 @@ public class NativeNetTests
         Assert.True(blob.Length % 2 == 0);
         Assert.Equal("e9", blob.Substring(0x62d * 2, 2));
         Assert.Equal("e9", blob.Substring(5845 * 2, 2));
+        Assert.Contains("483b4808", blob.Substring(5632 * 2, 8));
+        string r4 = File.ReadAllText(Path.Combine(root, "src", "rt-net-r4-blob.txt")).Trim();
+        Assert.Contains("41b880000000", r4);
+        Assert.Equal("e8", r4.Substring(0xd3b * 2, 2));
         Assert.Equal("0f8524050000", blob.Substring(0x2768 * 2, 12));
         Assert.Contains("land_block_eax", net);
         Assert.Contains("land_parse_tag", net);

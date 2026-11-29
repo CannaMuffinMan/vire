@@ -121,8 +121,10 @@ define emitNetRuntime with image, fixes, labels, has_route, need_net, route_npar
   return image
 end
 
-~ Packed json_val leftover skip / land_sock_fini / emitPackedListenFixes stay
-~ in rt-net-blob.txt so gen1 does not grow past the 100000 image list.
+~ Packed json_val leftover skip is JMP leave (blob 5845 E9, reloc 5846
+~ removed so it is not rewritten to skip). land_sock_fini / emitPackedListenFixes: r4 listen_loop d3b
+~ calls the linger+closesocket helper (SO_LINGER then iat_cs; skip linger
+~ when linux_flag is set). 3-param stays IAT close. No extra emitList.
 
 ~ mov ecx, code; jmp dns_fail_core (print + ExitProcess).
 define emitDnsX with image, fixes, labels, name, code
@@ -621,7 +623,9 @@ define emitLandingHttp with image, fixes, labels, base
   push with fixes, {"at": (base + 5779), "to": "land_parse_tag"}
   ~ Packed 3-param already jmps blob+2728 to ctx+0x40 body park (0x2c9c).
   ~ blob+0x2768 is GET /health -> public route, not POST /block.
-  ~ POST /block: BLOCK GetEnv eax==0 must 401, not FCG_API_TOKEN GetEnv/scan (empty PE write).
+  ~ land_block_eax is 3-param only. r4 POST /block is FCG_BLOCK_TOKEN else
+  ~ FCG_API_TOKEN (host WriteSecret). Unset BLOCK still reads API. Do not
+  ~ short-circuit that fallback.
   put (base + 10423) into labels at "cl_block_have"
   pin with labels, "land_block_eax", image
   emitList with image, [133, 192]

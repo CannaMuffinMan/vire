@@ -34,6 +34,7 @@ public class NativeChainAuthTests
             Assert.Contains("put 233 into image at (base + 10385)", net);
             Assert.Contains("land_sock_fini", net);
             Assert.Contains("FCG_API_TOKEN", ascii);
+            Assert.Contains("41b880000000", Convert.ToHexString(image).ToLowerInvariant());
 
             DualMode.Proc elf = DualMode.RunVire(root, new string[] { "compile-native.vire", dir + "/chain.vire", dir + "/chain.elf.hex", "elf" }, root);
             Assert.True(elf.Code == 0, DualMode.Norm(elf.Out + elf.Err));

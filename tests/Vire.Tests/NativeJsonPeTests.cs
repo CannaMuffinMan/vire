@@ -130,6 +130,58 @@ public class NativeJsonPeTests
             Assert.Equal(0x4d, image[0]);
             Assert.Equal(0x5a, image[1]);
             Assert.Contains("0fb61180fa7d", Convert.ToHexString(image).ToLowerInvariant());
+            Assert.Contains("0fb61180fa3a", Convert.ToHexString(image).ToLowerInvariant());
+            DualMode.Proc elf = DualMode.RunVire(root, new string[] { "compile-native.vire", dir + "/listen-parse.vire", dir + "/listen-parse.elf.hex", "elf" }, root);
+            Assert.True(elf.Code == 0, DualMode.Norm(elf.Out + elf.Err));
+            byte[] elfImage = HexToBytes(root, dir + "/listen-parse.elf.hex");
+            if (OperatingSystem.IsLinux())
+            {
+                string elfPath = Path.Combine(work, "listen-parse.elf");
+                File.WriteAllBytes(elfPath, elfImage);
+                Process chmod = Process.Start(new ProcessStartInfo("chmod", "+x \"" + elfPath + "\"") { UseShellExecute = false });
+                chmod.WaitForExit();
+                ProcessStartInfo psi = new ProcessStartInfo(elfPath)
+                {
+                    WorkingDirectory = root,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                psi.Environment["VIRE_HEADLESS"] = "1";
+                psi.Environment.Remove("VIRE_BUDGET");
+                Process p = Process.Start(psi);
+                DateTime dead = DateTime.UtcNow.AddSeconds(15);
+                int port = 0;
+                while (DateTime.UtcNow < dead)
+                {
+                    if (p.HasExited) throw new InvalidOperationException("elf exited " + p.ExitCode);
+                    string line = p.StandardOutput.ReadLine();
+                    if (line == null) continue;
+                    if (line.Contains("listening on 127.0.0.1:"))
+                    {
+                        port = int.Parse(line.Substring(line.LastIndexOf(':') + 1));
+                        break;
+                    }
+                }
+                Assert.True(port > 0, "listen port");
+                using (TcpClient tcp = new TcpClient())
+                {
+                    tcp.Connect("127.0.0.1", port);
+                    tcp.ReceiveTimeout = 5000;
+                    byte[] sent = System.Text.Encoding.ASCII.GetBytes(couchPost);
+                    Assert.Equal(114, sent.Length);
+                    tcp.GetStream().Write(sent, 0, sent.Length);
+                    byte[] got = new byte[4096];
+                    int n = tcp.GetStream().Read(got, 0, got.Length);
+                    string resp = System.Text.Encoding.ASCII.GetString(got, 0, n);
+                    Assert.DoesNotContain("\"error\":\"bad\"", resp);
+                    Assert.StartsWith("HTTP/1.1 200 ", resp);
+                    Assert.Contains("a", resp);
+                }
+                try { if (!p.HasExited) p.Kill(); } catch { }
+                p.WaitForExit(5000);
+                p.Dispose();
+            }
         }
         finally
         {
