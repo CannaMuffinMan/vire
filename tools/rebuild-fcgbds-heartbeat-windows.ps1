@@ -53,15 +53,18 @@ function Read-Http([int]$Port, [string]$Method, [string]$Path, [string]$Send) {
     $stream.Write($wire, 0, $wire.Length)
     $ms = New-Object System.IO.MemoryStream
     $buf = New-Object byte[] 4096
+    $rst = 0
     try {
         while (($n = $stream.Read($buf, 0, $buf.Length)) -gt 0) { $ms.Write($buf, 0, $n) }
     } catch {
-        if ($ms.Length -eq 0 -and -not (Test-VireRstException $_.Exception)) { throw }
+        if (Test-VireRstException $_.Exception) { $rst = 1 }
+        elseif ($ms.Length -eq 0) { throw }
     }
     $tcp.Close()
-    $text = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())
+    $raw = $ms.ToArray()
+    $text = [System.Text.Encoding]::UTF8.GetString($raw)
     $split = $text.IndexOf("`r`n`r`n")
-    if ($split -lt 0) { throw "missing headers $text" }
+    if ($split -lt 0) { throw "missing headers bytes=$($raw.Length) rst=$rst text=$text" }
     $start = $text.Substring(0, $split)
     $body = $text.Substring($split + 4)
     $status = [int]($start.Split(" ")[1])

@@ -362,6 +362,6 @@ Official `tools/couchstation-windows-all.ps1`: PASS 38 / FAIL 8 / SKIP 0. Five F
 
 - `win-probe-t` ran before `dotnet-build` and died on missing `vire.dll`. Moved after the build.
 - `DebugStepTests.PauseStepSetThenContinue` expected `17\r\n`. Host `VireThreads.Say` and PE `rt_say` write `\n`. Assert `"17\n"`.
-- PE heartbeat 400: unread POST body plus `closesocket` is RST. r4 fini now `recv` 64 then close. linux_flag skips drain. Linger immediates stay (u16 pair / optlen 4). Heartbeat client writes one buffer. Replay 400 cases 20 times.
-- UserKeys: delete via `VireTls.ReleaseListenCertificate` after `CreateSelfSigned` / PFX load in tests and `ProofTls`. Harness `Get-UserKeysSnapshot` must match after each proof. `TlsListenDisposeLeavesNoPersistedPrivateKey` stays Lane U.
+- PE heartbeat 400: unread POST body plus `closesocket` is RST. The same-length r4 fini rewrite at `bd59324` (`recv` 64 into the packed listen frame) AV'd after the first HTTP reply (CouchStation PASS 30 / FAIL 16). Reverted r4 blob/fixes to `bf2cf45`. A framed `emitListenSockDrain` body cannot land: gen1 image list is already 999424 and itemCap 1e6; two extra compiler statements overflow at r4 `emitHex` (`list is too large`). Packed fini is not rewritten. Heartbeat client reads until close and reports `bytes=` / `rst=`. Replay 400 cases 20 times.
+- UserKeys: per-item `Get-UserKeyPaths` / `Remove-UserKeyDelta` (`CngKey.Open`+`Delete` then CAPI). `WinTlsProbe` `ReleaseListenCertificate` on CreateSelfSigned / Exportable_only / CreateFromPem. `tls-server-windows` Kill then GC. `TlsListenDisposeLeavesNoPersistedPrivateKey` stays Lane U.
 

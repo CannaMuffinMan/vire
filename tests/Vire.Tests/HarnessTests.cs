@@ -218,6 +218,8 @@ public class HarnessTests
         Assert.Contains("check-ps51-parse.ps1", all);
         Assert.Contains("ps51-parse", all);
         Assert.Contains("Get-UserKeysSnapshot", all);
+        Assert.Contains("Remove-UserKeyDelta", all);
+        Assert.Contains("Get-UserKeyPaths", hostInfo);
         int buildAt = all.IndexOf("Run-Proof \"dotnet-build\"", StringComparison.Ordinal);
         int probeAt = all.IndexOf("Run-Proof \"win-probe-t\"", StringComparison.Ordinal);
         Assert.True(buildAt >= 0 && probeAt > buildAt, "win-probe-t must run after dotnet-build");

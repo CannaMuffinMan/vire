@@ -38,8 +38,8 @@ public class NativeNetTests
         Assert.Contains("c745b001000100", r4);
         Assert.Contains("c744242004000000", r4);
         Assert.DoesNotContain("c745b001000000c745b4", r4);
-        Assert.Contains("6a404158", r4);
-        Assert.Contains("4531c9", r4);
+        Assert.DoesNotContain("6a404158", r4);
+        Assert.Equal("48", r4.Substring(0x49a7 * 2, 2));
         Assert.Equal("e8", r4.Substring(0xd3b * 2, 2));
         Assert.Equal("0f8524050000", blob.Substring(0x2768 * 2, 12));
         Assert.Contains("land_block_eax", net);

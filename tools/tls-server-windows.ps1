@@ -49,3 +49,6 @@ if ($body -notmatch '"payments":false') { throw "health payments must stay false
 Write-Output "PASS_AFTER at $AfterSha host SslStream GET /health matches contract"
 Write-Output "tls_server_windows ok"
 try { $proc.Kill() } catch { }
+try { $proc.WaitForExit(5000) } catch { }
+[GC]::Collect()
+[GC]::WaitForPendingFinalizers()

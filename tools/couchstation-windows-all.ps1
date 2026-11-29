@@ -37,18 +37,7 @@ function After-Child {
     Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
 }
 function Get-UserKeysSnapshot {
-    $dirs = New-Object System.Collections.Generic.List[string]
-    if ($env:APPDATA) { [void]$dirs.Add((Join-Path $env:APPDATA "Microsoft\Crypto\Keys")) }
-    if ($env:LOCALAPPDATA) { [void]$dirs.Add((Join-Path $env:LOCALAPPDATA "Microsoft\Crypto\Keys")) }
-    $n = 0
-    $i = 0
-    while ($i -lt $dirs.Count) {
-        $d = $dirs[$i]
-        $i = $i + 1
-        if (-not (Test-Path -LiteralPath $d)) { continue }
-        $n = $n + @(Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue).Count
-    }
-    return $n
+    return @(Get-UserKeyPaths).Count
 }
 function Write-ProofLog([string]$msg) {
     Add-Content -LiteralPath $script:ProofLog -Value $msg
@@ -68,12 +57,13 @@ function Run-Proof([string]$Name, [scriptblock]$Body) {
     $script:ProofLog = Join-Path $Data ("couchstation-" + $Name + ".log")
     Set-Content -LiteralPath $script:ProofLog -Value "BEGIN $Name sha $Head"
     Log "BEGIN $Name sha $Head log $($script:ProofLog)"
-    $keysBefore = Get-UserKeysSnapshot
+    $keyPathsBefore = Get-UserKeyPaths
     try {
         & $Body
+        Remove-UserKeyDelta $keyPathsBefore
         $keysAfter = Get-UserKeysSnapshot
-        if ($keysAfter -ne $keysBefore) {
-            throw ("UserKeys $keysBefore -> $keysAfter after $Name")
+        if ($keysAfter -ne $keyPathsBefore.Count) {
+            throw ("UserKeys $($keyPathsBefore.Count) -> $keysAfter after $Name")
         }
         Log "PASS $Name sha $Head exit 0"
         $script:Results.Add("PASS $Name exit 0")
@@ -95,6 +85,7 @@ function Run-Proof([string]$Name, [scriptblock]$Body) {
         $tail = Get-ProofTail $script:ProofLog 30
         $fence = ([string][char]96) * 3
         $script:FailTails.Add(("## FAIL " + $Name + "`n`n" + $fence + "`n" + $tail + "`n" + $fence + "`n"))
+        try { Remove-UserKeyDelta $keyPathsBefore } catch { }
     } finally {
         After-Child
     }

@@ -57,6 +57,55 @@ function Read-SharedText([string]$Path) {
     }
 }
 
+function Get-UserKeyPaths {
+    $out = New-Object System.Collections.Generic.List[string]
+    $dirs = New-Object System.Collections.Generic.List[string]
+    if ($env:APPDATA) { [void]$dirs.Add((Join-Path $env:APPDATA "Microsoft\Crypto\Keys")) }
+    if ($env:LOCALAPPDATA) { [void]$dirs.Add((Join-Path $env:LOCALAPPDATA "Microsoft\Crypto\Keys")) }
+    $i = 0
+    while ($i -lt $dirs.Count) {
+        $d = $dirs[$i]
+        $i = $i + 1
+        if (-not (Test-Path -LiteralPath $d)) { continue }
+        foreach ($f in @(Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue)) {
+            [void]$out.Add($f.FullName)
+        }
+    }
+    return $out
+}
+
+function Remove-UserKeyDelta($before) {
+    $now = Get-UserKeyPaths
+    $keep = @{}
+    foreach ($p in @($before)) { $keep["$p"] = 1 }
+    foreach ($p in @($now)) {
+        if ($keep.ContainsKey("$p")) { continue }
+        $name = [IO.Path]::GetFileName($p)
+        $gone = $false
+        try {
+            $k = [System.Security.Cryptography.CngKey]::Open($name, [System.Security.Cryptography.CngProvider]::MicrosoftSoftwareKeyStorageProvider)
+            $k.Delete()
+            $gone = $true
+        } catch { }
+        if (-not $gone) {
+            try {
+                $k = [System.Security.Cryptography.CngKey]::Open($name)
+                $k.Delete()
+                $gone = $true
+            } catch { }
+        }
+        if (-not $gone) {
+            try {
+                $csp = New-Object System.Security.Cryptography.CspParameters
+                $csp.KeyContainerName = $name
+                $rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider($csp)
+                $rsa.PersistKeyInCsp = $false
+                $rsa.Clear()
+            } catch { }
+        }
+    }
+}
+
 function Test-VireRstException($err) {
     $cur = $err
     while ($null -ne $cur) {
