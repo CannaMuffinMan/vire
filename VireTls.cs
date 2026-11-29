@@ -106,11 +106,7 @@ static class VireTls
 
     internal static X509Certificate2 LoadPkcs12ForListen(byte[] pfx, string password)
     {
-        // Windows SslStream/Schannel cannot serve with EphemeralKeySet (handshake
-        // or first app-data EOF). Persist Exportable, then delete appeared files.
-        X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable;
-        if (!OperatingSystem.IsWindows())
-            flags |= X509KeyStorageFlags.EphemeralKeySet;
+        X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet;
         if (ListenKeysBefore == null)
             ListenKeysBefore = SnapshotUserKeyFiles();
         X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(pfx, password, flags);

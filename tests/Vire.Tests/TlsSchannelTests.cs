@@ -737,14 +737,106 @@ public class TlsSchannelTests
             Assert.DoesNotContain("emitRelTail with image, fixes, \"tls_sizes\", 8", enc);
             Assert.Contains("tenc_more", enc);
             Assert.Contains("tenc_ok", enc);
+            Assert.Contains("tenc_havemax", enc);
+            Assert.Contains("tenc_chunk", enc);
             Assert.Contains("tls_sizes8", enc);
-            Assert.Contains("43, 69, 200, 15, 132", enc);
+            int maxLoad = enc.IndexOf("emitRel with image, fixes, \"tls_sizes8\"", StringComparison.Ordinal);
+            Assert.True(maxLoad > 0);
+            Assert.Contains("139, 13", enc.Substring(Math.Max(0, maxLoad - 80), 80));
+            Assert.DoesNotContain("emitRelTail with image, fixes, \"tls_sizes8\"", enc);
+            Assert.Contains("41, 69, 232", enc);
             Assert.Contains("emitJmpTo with image, fixes, \"tenc_more\"", enc);
+            string park = File.ReadAllText(Path.Combine(root, "src", "rt-tls.vire"));
+            int sizes = park.IndexOf("pin with labels, \"tls_sizes\"", StringComparison.Ordinal);
+            int sizes8 = park.IndexOf("pin with labels, \"tls_sizes8\"", StringComparison.Ordinal);
+            Assert.True(sizes >= 0 && sizes8 > sizes);
+            string between = park.Substring(sizes, sizes8 - sizes);
+            int u32 = 0;
+            int pos = 0;
+            while (true)
+            {
+                int n = between.IndexOf("emitU32 with image, 0", pos, StringComparison.Ordinal);
+                if (n < 0) break;
+                u32++;
+                pos = n + 1;
+            }
+            Assert.Equal(2, u32);
         }
         finally
         {
             try { Directory.Delete(work, true); } catch (IOException) { }
         }
+    }
+
+    [Fact]
+    public void TlsEncChunkLoopArithmetic()
+    {
+        Assert.Empty(EncChunks(0, 16384));
+        Assert.Equal(new int[] { 5 }, EncChunks(5, 16384));
+        Assert.Equal(new int[] { 16, 16, 16, 4 }, EncChunks(52, 16));
+        int[] rec = EncChunks(100, 16);
+        Assert.Equal((100 + 16 - 1) / 16, rec.Length);
+        int sum = 0;
+        for (int i = 0; i < rec.Length; i++) sum += rec[i];
+        Assert.Equal(100, sum);
+        Assert.Equal(new int[] { 10 }, EncChunks(10, 0));
+        Assert.Equal(-1, EncLoopStatus(8, 0, false));
+        string root = DualMode.FindRoot();
+        byte[] blob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-blob.txt")));
+        string[] names = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Dictionary<string, int> pins = ParsePins(File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-pins.txt")), names);
+        int more = pins["tenc_more"];
+        int chunk = pins["tenc_chunk"];
+        byte[] loop = Slice(blob, more, chunk);
+        Assert.True(IndexOf(loop, new byte[] { 0x8B, 0x0D }) >= 0, "mov ecx, [tls_sizes8] (cbMaximumMessage at +8)");
+        Assert.True(IndexOf(loop, new byte[] { 0xB9, 0x00, 0x40, 0x00, 0x00 }) >= 0, "default 16384 in ecx");
+    }
+
+    static int[] EncChunks(int len, int maxmsg)
+    {
+        int resolved = maxmsg == 0 ? 16384 : maxmsg;
+        int status;
+        int[] rec = EncLoopRecords(len, resolved, out status);
+        Assert.Equal(0, status);
+        return rec;
+    }
+
+    static int EncLoopStatus(int len, int maxmsg, bool resolveZero)
+    {
+        int resolved = resolveZero ? (maxmsg == 0 ? 16384 : maxmsg) : maxmsg;
+        int status;
+        EncLoopRecords(len, resolved, out status);
+        return status;
+    }
+
+    static int[] EncLoopRecords(int len, int resolvedMax, out int status)
+    {
+        List<int> rec = new List<int>();
+        int remaining = len;
+        if (remaining == 0)
+        {
+            status = 0;
+            return rec.ToArray();
+        }
+        while (remaining > 0)
+        {
+            int ecx = resolvedMax;
+            if (ecx == 0)
+            {
+                status = -1;
+                return rec.ToArray();
+            }
+            int chunk = remaining <= ecx ? remaining : ecx;
+            if (chunk == 0)
+            {
+                status = -1;
+                return rec.ToArray();
+            }
+            rec.Add(chunk);
+            remaining -= chunk;
+        }
+        status = 0;
+        return rec.ToArray();
     }
 
     [Fact]
