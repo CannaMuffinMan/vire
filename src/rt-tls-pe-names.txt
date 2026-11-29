@@ -134,10 +134,12 @@ iat_gs
 iat_wf
 tls_ctxt8
 tct_done
+txt_tls_bld
 tct_en
 tct_pfx
 tls_bufs32
 tls_bufs48
+tls_plain_len
 th8
 tpd_done
 tls_pol
@@ -179,7 +181,6 @@ iat_enc
 tls_crypt_trace
 tenc_sent
 tenc_send
-tls_plain_len
 tenc_more
 tdc_recv
 tls_plain
@@ -267,6 +268,8 @@ iat_chc
 tpx_w
 ths_x3
 ths_x4
+txt_plain_off
+txt_plain_len
 tv_w
 rt_tls_wrap
 rt_tls_connect

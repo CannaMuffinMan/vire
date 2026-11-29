@@ -151,10 +151,25 @@ static class VireTls
         DeleteAppearedKeys(beforeKeys);
         HashSet<string> leftover = SnapshotUserKeyFiles();
         leftover.ExceptWith(beforeKeys);
+        if (leftover.Count > 0)
+        {
+            Console.WriteLine("tls-dispose create=" + LastKeyCreateNote + " leftover=" + leftover.Count);
+            DeleteAppearedKeys(beforeKeys);
+            leftover = SnapshotUserKeyFiles();
+            leftover.ExceptWith(beforeKeys);
+        }
         if (leftover.Count == 0)
             ListenKeysBefore = null;
         if (LastKeyDeleteNote.Length == 0)
             NoteDelete("ok");
+    }
+
+    internal static void DeleteHandshakeAppearedKeys()
+    {
+        if (ListenKeysBefore == null) return;
+        RememberAppearedKeys(ListenKeysBefore);
+        DeleteListenAppearedPaths();
+        DeleteAppearedKeys(ListenKeysBefore);
     }
 
     static void HoldCert(X509Certificate2 cert)
@@ -765,9 +780,22 @@ static class VireTls
         try
         {
             SslStreamCertificateContext ctx = SslStreamCertificateContext.Create(cert, additionalCertificates: null, offline: true);
+            NoteCreate("SslStreamCertificateContext");
             TrackCertificateKeys(cert);
             if (ctx.TargetCertificate != null && !object.ReferenceEquals(ctx.TargetCertificate, cert))
+            {
                 HoldCert(ctx.TargetCertificate);
+                try
+                {
+                    using (RSA rsa = ctx.TargetCertificate.GetRSAPrivateKey())
+                    {
+                        RSACng cng = rsa as RSACng;
+                        if (cng != null && cng.Key != null)
+                            NoteCreate("SslStreamCertificateContext:" + cng.Key.UniqueName);
+                    }
+                }
+                catch (CryptographicException) { }
+            }
             if (ctx.IntermediateCertificates != null)
             {
                 for (int i = 0; i < ctx.IntermediateCertificates.Count; i++)
@@ -803,6 +831,7 @@ static class VireTls
             if (ListenKeysBefore == null)
                 ListenKeysBefore = SnapshotUserKeyFiles();
             ssl.AuthenticateAsServer(opts);
+            NoteCreate("AuthenticateAsServer");
             TrackCertificateKeys(cert);
             RememberAppearedKeys(ListenKeysBefore);
             X509Certificate loc = ssl.LocalCertificate;

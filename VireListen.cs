@@ -379,6 +379,7 @@ static class VireListen
             if (stream != null && !(stream is NetworkStream))
             {
                 try { stream.Dispose(); } catch (Exception) { }
+                try { VireTls.DeleteHandshakeAppearedKeys(); } catch (Exception) { }
             }
         }
     }

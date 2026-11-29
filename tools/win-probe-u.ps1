@@ -55,6 +55,69 @@ if ($tlsCs -match "PersistKeySet" -or $tlsCs -match "MachineKeySet") {
     P "PASS src_host_no_persist_flags"
 }
 
+function Find-Bytes([byte[]]$Hay, [byte[]]$Needle) {
+    if ($Hay.Length -lt $Needle.Length) { return -1 }
+    for ($i = 0; $i -le $Hay.Length - $Needle.Length; $i++) {
+        $ok = $true
+        for ($j = 0; $j -lt $Needle.Length; $j++) {
+            if ($Hay[$i + $j] -ne $Needle[$j]) { $ok = $false; break }
+        }
+        if ($ok) { return $i }
+    }
+    return -1
+}
+
+P "pack_tls_pe regenerate from src/rt-tls-pe.vire"
+$packOut = & python3 (Join-Path $Root "tools/pack-tls-pe.py") 2>&1 | Out-String
+P $packOut.Trim()
+$checkOut = & python3 (Join-Path $Root "tools/pack-tls-pe.py") --check 2>&1 | Out-String
+P $checkOut.Trim()
+if ($LASTEXITCODE -ne 0 -or $checkOut -notmatch "blob==pack\(source\) ok") {
+    Fail "blob!=pack(source)"
+} else {
+    P "PASS blob_eq_pack_source"
+}
+
+$dllProbe = Join-Path $Root "bin/Release/net10.0/vire.dll"
+if (Test-Path $dllProbe) {
+    $pinDir = Join-Path $Data "win-probe-u-artifact"
+    New-Item -ItemType Directory -Force -Path $pinDir | Out-Null
+    Set-Content -Path (Join-Path $pinDir "guest.vire") -Value "define main`n  tls_connect with `"127.0.0.1`", 443, `"localhost`", `"`"`nend`n"
+    $hexRel = "data/win-probe-u-artifact/guest.hex"
+    $srcRel = "data/win-probe-u-artifact/guest.vire"
+    $comp = & dotnet exec $dllProbe --compiler compile-native.vire $srcRel $hexRel pe 2>&1 | Out-String
+    P ("artifact_compile " + (($comp -replace '\s+', ' ').Trim()))
+    if ($LASTEXITCODE -ne 0) {
+        Fail "artifact_compile"
+    } else {
+        $hex = [IO.File]::ReadAllText((Join-Path $Root $hexRel)).Trim()
+        $peBytes = New-Object byte[] ($hex.Length / 2)
+        for ($i = 0; $i -lt $peBytes.Length; $i++) {
+            $peBytes[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16)
+        }
+        $chunk = [byte[]](0x8B, 0x45, 0xB0, 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0)
+        if ((Find-Bytes $peBytes $chunk) -lt 0) {
+            Fail "artifact_tls_enc_chunk_sub"
+        } else {
+            P "PASS artifact_tls_enc_chunk_sub"
+        }
+        $ascii = [Text.Encoding]::ASCII.GetString($peBytes)
+        $short = (git rev-parse --short=7 HEAD).Trim()
+        if ($ascii -notmatch "tls_bld=$short") {
+            Fail ("artifact_tls_bld missing tls_bld=" + $short)
+        } else {
+            P ("PASS artifact_tls_bld tls_bld=" + $short)
+        }
+        if ($ascii -notmatch "plain_off=" -or $ascii -notmatch "plain_len=") {
+            Fail "artifact_plain_trace_emit"
+        } else {
+            P "PASS artifact_plain_trace_emit"
+        }
+    }
+} else {
+    P "artifact_compile skipped (no vire.dll yet); CouchStation builds first"
+}
+
 function Stop-Tree([int]$Id) {
     try { & taskkill.exe /PID $Id /T /F | Out-Null } catch { }
     try { Stop-Process -ErrorAction SilentlyContinue -Id $Id -Force } catch { }

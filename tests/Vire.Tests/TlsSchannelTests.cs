@@ -812,6 +812,56 @@ public class TlsSchannelTests
     }
 
     [Fact]
+    public void PackedTlsPeBlobMatchesRtTlsPeSource()
+    {
+        string root = DualMode.FindRoot();
+        ProcessStartInfo info = new ProcessStartInfo();
+        info.FileName = "python3";
+        info.Arguments = "tools/pack-tls-pe.py --check";
+        info.WorkingDirectory = root;
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        info.UseShellExecute = false;
+        Process p = Process.Start(info);
+        string stdout = p.StandardOutput.ReadToEnd();
+        string stderr = p.StandardError.ReadToEnd();
+        Assert.True(p.WaitForExit(60000), "pack --check timed out");
+        Assert.True(p.ExitCode == 0, DualMode.Norm(stdout + " " + stderr));
+        Assert.Contains("blob==pack(source) ok", stdout);
+    }
+
+    [Fact]
+    public void NativePeTlsGuestContainsTlsEncChunkSubAndBuildId()
+    {
+        string root = DualMode.FindRoot();
+        string work = Path.Combine(root, "data", "tls-artifact-pin", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            File.WriteAllText(Path.Combine(work, "guest.vire"),
+                "define main\n  tls_connect with \"127.0.0.1\", 443, \"localhost\", \"\"\nend\n");
+            string srcRel = Rel(work, "guest.vire");
+            string hexRel = Rel(work, "guest.hex");
+            DualMode.Proc compiled = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", srcRel, hexRel, "pe" },
+                root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            byte[] pe = HexToBytes(root, hexRel);
+            Assert.True(IndexOf(pe, new byte[] { 0x8B, 0x45, 0xB0, 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0 }) >= 0,
+                "compiled PE missing tls_enc ptr+=chunk remaining-=chunk");
+            string ascii = Encoding.ASCII.GetString(pe);
+            Assert.Contains("tls_bld=", ascii);
+            Assert.Contains("plain_off=", ascii);
+            Assert.Contains("plain_len=", ascii);
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
     public void TlsEncDecNoVolatileLiveAcrossCalls()
     {
         string root = DualMode.FindRoot();

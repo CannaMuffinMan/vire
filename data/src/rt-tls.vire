@@ -299,7 +299,9 @@ end
 
 define emitTlsPeGuest with image, fixes, labels
   ~ Packed SChannel emit (tools/pack-tls-pe.py from src/rt-tls-pe.vire) so gen1
-  ~ stays under the compiler list cap. Regen blobs after editing rt-tls-pe.vire.
+  ~ stays under the compiler list cap. Guest PE TLS bytes come from
+  ~ data/src/rt-tls-pe-blob.txt (read must stay in data/). pack writes src/
+  ~ and data/src; win-probe-u.ps1 regenerates both before compile.
   let base be length with image
   let names be tlsPeNames
   let image be emitHex with image, (read with "data/src/rt-tls-pe-blob.txt")

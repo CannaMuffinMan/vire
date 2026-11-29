@@ -100,7 +100,22 @@ def parse_args(s):
     return out
 
 
-def run():
+def git_short():
+    import subprocess
+
+    p = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "--short=7", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    s = (p.stdout or "").strip()
+    if len(s) < 7:
+        s = (s + "unknown")[:7]
+    return s[:7]
+
+
+def assemble():
     text = SRC.read_text()
     a = Asm()
     # Execute statements inside define bodies in file order, but only when
@@ -250,7 +265,11 @@ def run():
         raise SystemExit("unhandled: " + stmt)
 
     exec_fn("emitTlsPeGuest")
-    blob = bytes(a.image).hex()
+    sha = git_short().encode("ascii")
+    if "txt_tls_bld" in a.labels:
+        off = a.labels["txt_tls_bld"]
+        # tls_bld=XXXXXXX\n  (16 bytes; pack stamps HEAD)
+        a.image[off : off + 16] = b"tls_bld=" + sha + b"\n"
     names = []
     for _, n, _ in a.fixes:
         if n not in names:
@@ -268,18 +287,54 @@ def run():
         u32(at) + bytes((idx[n] & 255, (idx[n] >> 8) & 255, extra & 255, (extra >> 8) & 255))
         for at, n, extra in a.fixes
     )
+    return bytes(a.image), pin_raw, fix_raw, names, a
+
+
+def write_packed(blob, pin_raw, fix_raw, names):
+    blob_hex = blob.hex()
     for dest in (ROOT / "src", ROOT / "data" / "src"):
         dest.mkdir(parents=True, exist_ok=True)
-        (dest / "rt-tls-pe-blob.txt").write_text(blob)
+        (dest / "rt-tls-pe-blob.txt").write_text(blob_hex)
         (dest / "rt-tls-pe-pins.txt").write_text(pin_raw.hex())
         (dest / "rt-tls-pe-fixes.txt").write_text(fix_raw.hex())
-    (ROOT / "src" / "rt-tls-pe-names.txt").write_text("\n".join(names) + "\n")
+        (dest / "rt-tls-pe-names.txt").write_text("\n".join(names) + "\n")
+
+
+def check_packed():
+    blob, pin_raw, fix_raw, names, _ = assemble()
+    want = {
+        "rt-tls-pe-blob.txt": blob.hex(),
+        "rt-tls-pe-pins.txt": pin_raw.hex(),
+        "rt-tls-pe-fixes.txt": fix_raw.hex(),
+        "rt-tls-pe-names.txt": "\n".join(names) + "\n",
+    }
+    bad = []
+    for dest in (ROOT / "src", ROOT / "data" / "src"):
+        for name, text in want.items():
+            path = dest / name
+            got = path.read_text() if path.exists() else ""
+            if got != text:
+                bad.append(str(path.relative_to(ROOT)))
+    if bad:
+        raise SystemExit("blob!=pack(source): " + ", ".join(bad))
+    print("blob==pack(source) ok", "blob_bytes", len(blob), "tls_bld", git_short())
+
+
+def run():
+    blob, pin_raw, fix_raw, names, a = assemble()
+    write_packed(blob, pin_raw, fix_raw, names)
     quoted = ", ".join('"' + n + '"' for n in names)
     print("define tlsPeNames")
     print("  return [" + quoted + "]")
     print("end")
-    print("blob_bytes", len(a.image), "pins", len(a.labels), "fixes", len(a.fixes), "names", len(names))
+    print("blob_bytes", len(blob), "pins", len(a.labels), "fixes", len(a.fixes), "names", len(names))
+    print("tls_bld", git_short())
 
 
 if __name__ == "__main__":
-    run()
+    import sys
+
+    if len(sys.argv) > 1 and sys.argv[1] == "--check":
+        check_packed()
+    else:
+        run()

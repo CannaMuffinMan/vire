@@ -91,6 +91,8 @@ public class TlsServerTests : IDisposable
         Assert.Contains("cng.Key.Delete()", hostTls);
         Assert.Contains("LastKeyCreateNote", hostTls);
         Assert.Contains("NoteCreate", hostTls);
+        Assert.Contains("AuthenticateAsServer", hostTls);
+        Assert.Contains("DeleteHandshakeAppearedKeys", hostTls);
         Assert.Contains("cng.Key.UniqueName", hostTls);
         Assert.Contains("CngKey.Open(n, CngProvider.MicrosoftSoftwareKeyStorageProvider", hostTls);
         Assert.Contains("EnumerateMatchingKeyFiles", hostTls);
@@ -132,7 +134,7 @@ public class TlsServerTests : IDisposable
         HashSet<string> after = UserPrivateKeyFiles();
         after.ExceptWith(before);
         Assert.False(string.IsNullOrEmpty(VireTls.LastKeyDeleteNote), "delete= must print ok/notfound/exception");
-        Assert.True(after.Count == 0, "leftover CNG files: " + string.Join(" ; ", after) + " tracked=" + string.Join(",", VireTls.CopyTrackedKeyLeaves()) + " delete=" + VireTls.LastKeyDeleteNote);
+        Assert.True(after.Count == 0, "leftover CNG files: " + string.Join(" ; ", after) + " tracked=" + string.Join(",", VireTls.CopyTrackedKeyLeaves()) + " delete=" + VireTls.LastKeyDeleteNote + " create=" + VireTls.LastKeyCreateNote);
         Assert.Equal(storeBefore, PrivateKeysInMyStore(thumb));
     }
 
