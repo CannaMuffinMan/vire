@@ -78,6 +78,9 @@ public class TlsServerTests : IDisposable
         Assert.Contains("DeleteAppearedKeys", hostTls);
         Assert.Contains("ListenKeysBefore", hostTls);
         Assert.Contains("KeysetDoesNotExist", hostTls);
+        Assert.Contains("NCryptGetProperty", hostTls);
+        Assert.Contains("Unique Name", hostTls);
+        Assert.Contains("DeleteListenAppearedPaths", hostTls);
         Assert.Contains("notfound", hostTls);
         Assert.Contains("RememberAppearedKeys(ListenKeysBefore)", hostTls);
         Assert.Contains("return ImportPemThenPfx(certPem, keyPem);", hostTls);

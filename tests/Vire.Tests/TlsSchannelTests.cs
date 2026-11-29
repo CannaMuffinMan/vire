@@ -712,7 +712,7 @@ public class TlsSchannelTests
             Assert.DoesNotContain("3, 69, 224, 72, 137, 5", enc.Substring(0, dataPv + 20));
             int trailPv = enc.IndexOf("fixes, \"tls_bufs40\"", StringComparison.Ordinal);
             string beforeTrail = enc.Substring(Math.Max(0, trailPv - 220), 220);
-            Assert.Contains("72, 1, 200, 139, 77, 232, 72, 1, 200, 72, 137, 5", beforeTrail);
+            Assert.Contains("72, 1, 200, 139, 77, 208, 72, 1, 200, 72, 137, 5", beforeTrail);
             int decAt = enc.IndexOf("pin with labels, \"tls_dec\"", StringComparison.Ordinal);
             string dec = enc.Substring(decAt);
             Assert.Contains("emitMovImm32At with image, fixes, \"tls_desc4\", 4", dec);
@@ -735,6 +735,11 @@ public class TlsSchannelTests
             Assert.Contains("137, 69, 208, 137, 5", dec);
             Assert.Contains("tct_en", peSrc);
             Assert.DoesNotContain("emitRelTail with image, fixes, \"tls_sizes\", 8", enc);
+            Assert.Contains("tenc_more", enc);
+            Assert.Contains("tenc_ok", enc);
+            Assert.Contains("tls_sizes8", enc);
+            Assert.Contains("43, 69, 200, 15, 132", enc);
+            Assert.Contains("emitJmpTo with image, fixes, \"tenc_more\"", enc);
         }
         finally
         {

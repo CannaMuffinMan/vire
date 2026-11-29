@@ -186,33 +186,36 @@ public class TlsTests
             Assert.Contains("REC2!", got);
             Assert.Contains("SPL", got);
             Assert.Contains("ITME!", got);
-            DualMode.Proc compiled = DualMode.RunVire(
-                root,
-                new string[] { "compile-native.vire", Rel(work, "prog.vire"), Rel(work, "prog.hex"), "elf" },
-                root);
-            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
-            string hex = File.ReadAllText(Path.Combine(root, Rel(work, "prog.hex"))).Trim();
-            byte[] elf = new byte[hex.Length / 2];
-            for (int i = 0; i < elf.Length; i++)
-                elf[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
-            string elfPath = Path.Combine(work, "prog.elf");
-            File.WriteAllBytes(elfPath, elf);
-            ProcessStartInfo chmod = new ProcessStartInfo("chmod", "+x \"" + elfPath + "\"");
-            chmod.UseShellExecute = false;
-            Process.Start(chmod).WaitForExit(5000);
-            ProcessStartInfo run = new ProcessStartInfo(elfPath);
-            run.WorkingDirectory = work;
-            run.RedirectStandardOutput = true;
-            run.RedirectStandardError = true;
-            run.UseShellExecute = false;
-            Process native = Process.Start(run);
-            Assert.True(native.WaitForExit(20000), "native tls leftover recv timed out");
-            string nout = DualMode.Norm(native.StandardOutput.ReadToEnd() + " " + native.StandardError.ReadToEnd());
-            Assert.True(native.ExitCode == 0, nout);
-            Assert.Contains("REC1!", nout);
-            Assert.Contains("REC2!", nout);
-            Assert.Contains("SPL", nout);
-            Assert.Contains("ITME!", nout);
+            if (OperatingSystem.IsLinux())
+            {
+                DualMode.Proc compiled = DualMode.RunVire(
+                    root,
+                    new string[] { "compile-native.vire", Rel(work, "prog.vire"), Rel(work, "prog.hex"), "elf" },
+                    root);
+                Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+                string hex = File.ReadAllText(Path.Combine(root, Rel(work, "prog.hex"))).Trim();
+                byte[] elf = new byte[hex.Length / 2];
+                for (int i = 0; i < elf.Length; i++)
+                    elf[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+                string elfPath = Path.Combine(work, "prog.elf");
+                File.WriteAllBytes(elfPath, elf);
+                ProcessStartInfo chmod = new ProcessStartInfo("chmod", "+x \"" + elfPath + "\"");
+                chmod.UseShellExecute = false;
+                Process.Start(chmod).WaitForExit(5000);
+                ProcessStartInfo run = new ProcessStartInfo(elfPath);
+                run.WorkingDirectory = work;
+                run.RedirectStandardOutput = true;
+                run.RedirectStandardError = true;
+                run.UseShellExecute = false;
+                Process native = Process.Start(run);
+                Assert.True(native.WaitForExit(20000), "native tls leftover recv timed out");
+                string nout = DualMode.Norm(native.StandardOutput.ReadToEnd() + " " + native.StandardError.ReadToEnd());
+                Assert.True(native.ExitCode == 0, nout);
+                Assert.Contains("REC1!", nout);
+                Assert.Contains("REC2!", nout);
+                Assert.Contains("SPL", nout);
+                Assert.Contains("ITME!", nout);
+            }
         }
         finally
         {

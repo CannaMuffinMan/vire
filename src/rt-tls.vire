@@ -494,6 +494,7 @@ define parkTls with image, labels
   let image be emitU32 with image, 0
   pin with labels, "tls_sizes4", image
   let image be emitU32 with image, 0
+  pin with labels, "tls_sizes8", image
   let image be emitU32 with image, 0
   let image be emitU32 with image, 0
   let image be emitU32 with image, 0

@@ -162,6 +162,9 @@ iat_fct
 iat_fcc
 iat_fce
 tv_feng
+tenc_ok
+tls_sizes8
+tenc_max
 tls_sizes4
 tls_bufs36
 tls_bufs40
@@ -173,6 +176,7 @@ tls_desc8
 iat_enc
 tls_crypt_trace
 tenc_fail
+tenc_more
 tls_plain_len
 tdc_recv
 tls_plain

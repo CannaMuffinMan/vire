@@ -19,6 +19,10 @@ static class VireTls
     static readonly List<X509Certificate2> HeldCerts = new List<X509Certificate2>();
     internal static string LastKeyDeleteNote = "";
     static HashSet<string> ListenKeysBefore;
+    static readonly HashSet<string> ListenAppearedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    [DllImport("ncrypt.dll", CharSet = CharSet.Unicode)]
+    static extern int NCryptGetProperty(SafeHandle hObject, string pszProperty, byte[] pbOutput, int cbOutput, out int pcbResult, int dwFlags);
 
     internal static X509Certificate2 LoadPemPair(string certPath, string keyPath, int line, int column)
     {
@@ -141,6 +145,7 @@ static class VireTls
         GC.Collect();
         GC.WaitForPendingFinalizers();
         Thread.Sleep(50);
+        DeleteListenAppearedPaths();
         DeleteAppearedKeys(beforeKeys);
         ListenKeysBefore = null;
         if (LastKeyDeleteNote.Length == 0)
@@ -165,6 +170,7 @@ static class VireTls
                 RSACng cng = rsa as RSACng;
                 if (cng != null && cng.Key != null)
                 {
+                    RememberCngIdentity(cng.Key);
                     try { RememberKeyLeaf(cng.Key.UniqueName); } catch (CryptographicException) { }
                     try { RememberKeyLeaf(cng.Key.KeyName); } catch (CryptographicException) { }
                 }
@@ -174,6 +180,7 @@ static class VireTls
                 ECDsaCng ec = ecdsa as ECDsaCng;
                 if (ec != null && ec.Key != null)
                 {
+                    RememberCngIdentity(ec.Key);
                     try { RememberKeyLeaf(ec.Key.UniqueName); } catch (CryptographicException) { }
                     try { RememberKeyLeaf(ec.Key.KeyName); } catch (CryptographicException) { }
                 }
@@ -195,6 +202,101 @@ static class VireTls
             string[] leaves = new string[TrackedKeyLeaves.Count];
             TrackedKeyLeaves.CopyTo(leaves);
             return leaves;
+        }
+    }
+
+    static void RememberAppearedPath(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        lock (TrackedKeyLock)
+            ListenAppearedPaths.Add(path);
+    }
+
+    static void RememberCngIdentity(CngKey key)
+    {
+        if (key == null) return;
+        RememberNcryptProperty(key, "Unique Name");
+        RememberNcryptProperty(key, "Name");
+        try { RememberKeyLeaf(key.UniqueName); } catch (CryptographicException) { }
+        try { RememberKeyLeaf(key.KeyName); } catch (CryptographicException) { }
+    }
+
+    static void RememberNcryptProperty(CngKey key, string property)
+    {
+        string value = NcryptProperty(key, property);
+        if (string.IsNullOrEmpty(value)) return;
+        RememberKeyLeaf(value);
+        string leaf = Path.GetFileName(value.TrimEnd('\0'));
+        if (string.IsNullOrEmpty(leaf)) return;
+        string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        string[] roots = new string[]
+        {
+            Path.Combine(roaming, "Microsoft", "Crypto", "Keys"),
+            Path.Combine(local, "Microsoft", "Crypto", "Keys"),
+            Path.Combine(common, "Microsoft", "Crypto", "Keys")
+        };
+        for (int i = 0; i < roots.Length; i++)
+        {
+            string path = Path.Combine(roots[i], leaf);
+            if (File.Exists(path))
+                RememberAppearedPath(path);
+        }
+    }
+
+    static string NcryptProperty(CngKey key, string property)
+    {
+        if (key == null || string.IsNullOrEmpty(property) || !OperatingSystem.IsWindows()) return null;
+        try
+        {
+            int needed;
+            int st = NCryptGetProperty(key.Handle, property, null, 0, out needed, 0);
+            if (needed < 2) return null;
+            byte[] buf = new byte[needed];
+            st = NCryptGetProperty(key.Handle, property, buf, buf.Length, out needed, 0);
+            if (st != 0 || needed < 2) return null;
+            return Encoding.Unicode.GetString(buf, 0, needed).TrimEnd('\0');
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    static void DeleteListenAppearedPaths()
+    {
+        string[] paths;
+        lock (TrackedKeyLock)
+        {
+            paths = new string[ListenAppearedPaths.Count];
+            ListenAppearedPaths.CopyTo(paths);
+            ListenAppearedPaths.Clear();
+        }
+        for (int i = 0; i < paths.Length; i++)
+        {
+            string path = paths[i];
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
+            for (int n = 0; n < 4; n++)
+            {
+                try
+                {
+                    File.Delete(path);
+                    if (!File.Exists(path))
+                    {
+                        NoteDelete("ok:" + Path.GetFileName(path));
+                        break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (n == 3)
+                        NoteDelete(ex.GetType().Name + ":" + Path.GetFileName(path));
+                }
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                Thread.Sleep(50);
+            }
         }
     }
 
@@ -272,7 +374,10 @@ static class VireTls
         foreach (string path in now)
         {
             if (!before.Contains(path))
+            {
                 RememberKeyLeaf(path);
+                RememberAppearedPath(path);
+            }
         }
     }
 
