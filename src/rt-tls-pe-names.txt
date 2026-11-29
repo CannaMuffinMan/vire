@@ -124,9 +124,8 @@ tat_done
 txt_vtrace
 tls_vfy
 iat_ev
-tls_hex8
-tat_x
 iat_gs
+txt_asctrace
 iat_wf
 txt_hex
 tv_fail
@@ -244,6 +243,7 @@ tls_ep_alg512
 tls_ep_hash
 iat_chc
 tpx_w
+tls_hex8
 th8
 tv_w
 rt_tls_wrap

@@ -99,14 +99,22 @@ public class TlsServerTests : IDisposable
         int storeBefore = PrivateKeysInMyStore(thumb);
         using (TlsListenHost extra = TlsListenHost.Start(HealthSource(), cert, key))
         {
+            LogKeyFiles("after-start", before);
             using (HttpClient client = HttpsClient(cert))
             {
                 HttpResponseMessage res = client.GetAsync("https://127.0.0.1:" + extra.Port + "/health").Result;
                 Assert.Equal(HttpStatusCode.OK, res.StatusCode);
             }
+            LogKeyFiles("after-get", before);
+            foreach (string path in UserPrivateKeyFiles())
+            {
+                if (!before.Contains(path))
+                    VireTls.RememberAppearedKeyFile(path);
+            }
         }
         GC.Collect();
         GC.WaitForPendingFinalizers();
+        LogKeyFiles("after-dispose", before);
         HashSet<string> after = UserPrivateKeyFiles();
         after.ExceptWith(before);
         Assert.Empty(after);
@@ -168,6 +176,20 @@ public class TlsServerTests : IDisposable
         HashSet<string> after = UserPrivateKeyFiles();
         after.ExceptWith(before);
         Assert.Empty(after);
+    }
+
+    static void LogKeyFiles(string label, HashSet<string> before)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string[] tracked = VireTls.CopyTrackedKeyLeaves();
+        Console.WriteLine("tls-dispose tracked " + label + " count=" + tracked.Length);
+        foreach (string leaf in tracked)
+            Console.WriteLine("tls-dispose tracked " + label + " " + leaf);
+        HashSet<string> now = UserPrivateKeyFiles();
+        now.ExceptWith(before);
+        Console.WriteLine("tls-dispose files " + label + " count=" + now.Count);
+        foreach (string path in now)
+            Console.WriteLine("tls-dispose files " + label + " " + path + " bytes=" + (File.Exists(path) ? new FileInfo(path).Length : 0));
     }
 
     static HashSet<string> UserPrivateKeyFiles()

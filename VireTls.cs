@@ -155,6 +155,21 @@ static class VireTls
         catch (PlatformNotSupportedException) { }
     }
 
+    internal static void RememberAppearedKeyFile(string path)
+    {
+        RememberKeyLeaf(path);
+    }
+
+    internal static string[] CopyTrackedKeyLeaves()
+    {
+        lock (TrackedKeyLock)
+        {
+            string[] leaves = new string[TrackedKeyLeaves.Count];
+            TrackedKeyLeaves.CopyTo(leaves);
+            return leaves;
+        }
+    }
+
     static void RememberKeyLeaf(string name)
     {
         if (string.IsNullOrEmpty(name)) return;
@@ -374,6 +389,8 @@ static class VireTls
                 catch (PlatformNotSupportedException) { }
             }
             ssl.AuthenticateAsServer(opts);
+            TrackCertificateKeys(cert);
+            TrackCertificateKeys(ctx.TargetCertificate);
             return ssl;
         }
         catch (Exception)
