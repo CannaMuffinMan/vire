@@ -1,5 +1,3 @@
-# Lane V CouchStation probe: FCG rebuild stack + POST /block auth.
-# Prints PASS/FAIL per item. Captures stderr. Does not skip.
 $ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
