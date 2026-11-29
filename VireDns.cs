@@ -323,7 +323,12 @@ static class VireDns
             {
                 sock.ReceiveTimeout = TimeoutMs;
                 sock.SendTimeout = TimeoutMs;
-                sock.Bind(new IPEndPoint(server.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0));
+                IPAddress local = IPAddress.Any;
+                if (server.AddressFamily == AddressFamily.InterNetworkV6)
+                    local = IPAddress.IsLoopback(server.Address) ? IPAddress.IPv6Loopback : IPAddress.IPv6Any;
+                else if (IPAddress.IsLoopback(server.Address))
+                    local = IPAddress.Loopback;
+                sock.Bind(new IPEndPoint(local, 0));
                 sock.Connect(server);
                 if (sock.Send(query) != query.Length) return null;
                 byte[] buf = new byte[MaxPacket];

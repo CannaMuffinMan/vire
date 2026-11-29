@@ -102,7 +102,8 @@ define emitNetRuntime with image, fixes, labels, has_route, need_net, route_npar
       let image be emitHex with image, (read with "data/src/rt-net-r4-blob.txt")
       applyPackedPins with labels, base, (read with "data/src/rt-net-r4-pins.txt"), names
       applyPackedFixes with fixes, base, (read with "data/src/rt-net-r4-fixes.txt"), names
-      return image
+      let image be emitDnsNsEnv with image, fixes, labels
+      return emitDnsFailPrint with image, fixes, labels
     end
     let names be netNames
     let image be emitHex with image, (read with "data/src/rt-net-blob.txt")
@@ -120,10 +121,134 @@ define emitNetRuntime with image, fixes, labels, has_route, need_net, route_npar
   return image
 end
 
+~ mov ecx, code; jmp dns_fail_core (print + ExitProcess).
+define emitDnsX with image, fixes, labels, name, code
+  pin with labels, name, image
+  emitList with image, [185]
+  emitU32 with image, code
+  emitList with image, [233]
+  emitRel with image, fixes, "dns_fail_core"
+  return image
+end
+
+define emitDnsNsEnv with image, fixes, labels
+  ~ Continuation of dns_ns. xor r8d,r8d then mov r8d,64.
+  pin with labels, "dns_ns_env", image
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "env_vire_dns"
+  emitList with image, [72, 141, 85, 128, 69, 49, 192, 65, 184, 64, 0, 0, 0]
+  emitIat with image, fixes, "iat_ev"
+  emitList with image, [133, 192, 15, 132]
+  emitRel with image, fixes, "dns_ns_env_def"
+  emitList with image, [61, 64, 0, 0, 0, 15, 131]
+  emitRel with image, fixes, "dns_ns_env_def"
+  emitList with image, [137, 69, 240, 49, 219]
+  pin with labels, "dns_ns_env_scan", image
+  emitList with image, [59, 93, 240, 15, 131]
+  emitRel with image, fixes, "dns_ns_env_def"
+  emitList with image, [15, 182, 68, 29, 128, 60, 58, 15, 132]
+  emitRel with image, fixes, "dns_ns_env_colon"
+  emitList with image, [255, 195]
+  emitJmpTo with image, fixes, "dns_ns_env_scan"
+  pin with labels, "dns_ns_env_colon", image
+  emitList with image, [255, 195, 49, 201]
+  pin with labels, "dns_ns_env_pr", image
+  emitList with image, [59, 93, 240, 15, 131]
+  emitRel with image, fixes, "dns_ns_env_have"
+  emitList with image, [15, 182, 68, 29, 128, 60, 48, 15, 130]
+  emitRel with image, fixes, "dns_ns_env_have"
+  emitList with image, [60, 57, 15, 135]
+  emitRel with image, fixes, "dns_ns_env_have"
+  emitList with image, [107, 201, 10, 15, 182, 68, 29, 128, 44, 48, 1, 193, 255, 195]
+  emitJmpTo with image, fixes, "dns_ns_env_pr"
+  pin with labels, "dns_ns_env_have", image
+  emitList with image, [133, 201, 15, 132]
+  emitRel with image, fixes, "dns_ns_env_def"
+  emitList with image, [129, 249]
+  emitU32 with image, 65535
+  emitJcc with image, fixes, 135, "dns_ns_env_def"
+  emitList with image, [184, 127, 0, 0, 1, 137, 202, 91, 201, 195]
+  pin with labels, "dns_ns_env_def", image
+  emitList with image, [184, 127, 0, 0, 1, 186, 53, 0, 0, 0, 91, 201, 195]
+  return image
+end
+
+define emitDnsRSave with image, fixes, labels
+  pin with labels, "dns_r_save", image
+  emitList with image, [83, 86, 87, 80, 85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 247, 196, 8, 0, 0, 0, 15, 133]
+  emitRel with image, fixes, "dns_x_en"
+  emitJmpTo with image, fixes, "dns_r_body"
+  return image
+end
+
+define emitDnsRAfter with image, fixes, labels
+  pin with labels, "dns_r_after", image
+  emitList with image, [133, 192, 15, 132]
+  emitRel with image, fixes, "dns_r_rest"
+  emitList with image, [73, 131, 125, 240, 4, 15, 133]
+  emitRel with image, fixes, "dns_r_rest"
+  emitList with image, [73, 139, 85, 248, 72, 133, 210, 15, 132]
+  emitRel with image, fixes, "dns_r_rest"
+  emitList with image, [72, 139, 2, 72, 133, 192, 15, 132]
+  emitRel with image, fixes, "dns_r_rest"
+  pin with labels, "dns_r_rest", image
+  emitList with image, [201, 89, 95, 94, 91, 144, 144, 144, 144, 144, 195]
+  return image
+end
+
+define emitDnsFailPrint with image, fixes, labels
+  pin with labels, "dns_fail_core", image
+  emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 137, 77, 240, 72, 141, 21]
+  emitRel with image, fixes, "msg_resolve"
+  emitList with image, [72, 137, 211, 185]
+  emitU32 with image, 4294967285
+  emitList with image, [255, 21]
+  emitRel with image, fixes, "iat_gs"
+  emitList with image, [76, 139, 3, 72, 141, 83, 8, 72, 137, 193, 72, 137, 195, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
+  emitRel with image, fixes, "iat_wf"
+  emitList with image, [72, 137, 217, 72, 141, 21]
+  emitRel with image, fixes, "nlchar"
+  emitList with image, [65, 184, 1, 0, 0, 0, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
+  emitRel with image, fixes, "iat_wf"
+  emitList with image, [139, 77, 240, 255, 21]
+  emitRel with image, fixes, "iat_ep"
+  emitList with image, [201, 195]
+  pin with labels, "dns_fail_print", image
+  emitList with image, [185, 53, 0, 0, 0, 233]
+  emitRel with image, fixes, "dns_fail_core"
+  let image be emitDnsX with image, fixes, labels, "dns_x_en", 51
+  let image be emitDnsX with image, fixes, labels, "dns_x_ps", 54
+  let image be emitDnsX with image, fixes, labels, "dns_x_sk", 52
+  let image be emitDnsX with image, fixes, labels, "dns_x_ns", 58
+  let image be emitDnsX with image, fixes, labels, "dns_x_bd", 50
+  let image be emitDnsX with image, fixes, labels, "dns_x_rv", 60
+  let image be emitDnsX with image, fixes, labels, "dns_x_id", 61
+  let image be emitDnsX with image, fixes, labels, "dns_x_rc", 62
+  let image be emitDnsX with image, fixes, labels, "dns_x_an", 63
+  let image be emitDnsX with image, fixes, labels, "dns_x_rr", 64
+  let image be emitDnsX with image, fixes, labels, "dns_x_rd", 65
+  let image be emitDnsX with image, fixes, labels, "dns_x_cn", 55
+  let image be emitDnsX with image, fixes, labels, "dns_x_pz", 70
+  let image be emitDnsX with image, fixes, labels, "dns_x_tg", 71
+  let image be emitDnsX with image, fixes, labels, "dns_x_ln", 72
+  let image be emitDnsX with image, fixes, labels, "dns_x_fa", 73
+  let image be emitDnsRAfter with image, fixes, labels
+  pin with labels, "dns_pre_sk", image
+  emitList with image, [72, 247, 196, 8, 0, 0, 0, 15, 132]
+  emitRel with image, fixes, "dns_x_ps"
+  emitList with image, [72, 131, 236, 40, 255, 21]
+  emitRel with image, fixes, "iat_sk"
+  emitList with image, [72, 131, 196, 40, 195]
+  put ((labels at "rt_resolve") + 11) into labels at "dns_r_body"
+  return emitDnsRSave with image, fixes, labels
+end
+
 define parkDns with image, labels
   parkMsg with image, labels, "msg_resolve", "could not resolve"
   parkMsg with image, labels, "msg_dnsname", "that name is not valid"
   parkMsg with image, labels, "dns_loop_ip", "127.0.0.1"
+  pin with labels, "env_vire_dns", image
+  emitStr with image, "VIRE_DNS"
   pin with labels, "dns_path_fix", image
   emitStr with image, "data/vire-dns"
   pin with labels, "dns_path_resolv", image

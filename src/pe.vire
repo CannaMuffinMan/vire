@@ -513,8 +513,98 @@ define parkPool with image, labels, pool
   return image
 end
 
+define skipPackedLinuxSyscallJe with image, pos
+  ~ Packed r4 keeps Linux open/poll syscalls behind je linux_flag==0.
+  ~ Alignment fixes did not stop CouchStation AV addr=-1 in a system DLL
+  ~ (same RIP after #166). If that je is not taken, PE executes syscall.
+  ~ 0f 84 rel32 → 90 e9 rel32 keeps the displacement (both end at pos+6).
+  put 144 into image at pos
+  put 233 into image at (pos + 1)
+  return image
+end
+
 define finishImage with image, labels, fixes, hints, ilts, iats
   patchRel with image, labels, fixes
+  if has with labels, "dns_ns"
+    let image be skipPackedLinuxSyscallJe with image, ((labels at "dns_ns") + 22)
+    let image be skipPackedLinuxSyscallJe with image, ((labels at "dns_ns_etc") + 10)
+    let image be skipPackedLinuxSyscallJe with image, ((labels at "dns_udp") + 288)
+  end
+  ~ Packed dns_u_no is only 4 bytes (xor eax; leave; ret). A 5-byte jmp there
+  ~ overwrites dns_ns's push rbp. Retarget the socket je's rel32 instead.
+  if (has with labels, "dns_udp") and (has with labels, "dns_x_sk")
+    let image be poke32 with image, ((labels at "dns_udp") + 72), ((labels at "dns_x_sk") - ((labels at "dns_udp") + 76))
+  end
+  if (has with labels, "dns_udp") and (has with labels, "dns_pre_sk")
+    let u be labels at "dns_udp"
+    put 232 into image at (u + 60)
+    let image be poke32 with image, (u + 61), ((labels at "dns_pre_sk") - (u + 65))
+    put 144 into image at (u + 65)
+  end
+  ~ Prefer VIRE_DNS (colon host:port) over data/vire-dns. CreateFile of the
+  ~ stub map can fail or parse as :53; env is what the harness sets.
+  if (has with labels, "dns_ns_cf") and (has with labels, "dns_ns_env")
+    let src be labels at "dns_ns_cf"
+    put 233 into image at src
+    let image be poke32 with image, (src + 1), ((labels at "dns_ns_env") - (src + 5))
+  end
+  if (has with labels, "dns_ns_win") and (has with labels, "dns_ns_env")
+    let src be labels at "dns_ns_win"
+    put 233 into image at src
+    let image be poke32 with image, (src + 1), ((labels at "dns_ns_env") - (src + 5))
+  end
+  if (has with labels, "dns_r_fail") and (has with labels, "dns_fail_print")
+    let src be labels at "dns_r_fail"
+    put 233 into image at src
+    let image be poke32 with image, (src + 1), ((labels at "dns_fail_print") - (src + 5))
+  end
+  if (has with labels, "dns_u_cs") and (has with labels, "dns_x_cn")
+    let src be labels at "dns_u_cs"
+    put 233 into image at src
+    let image be poke32 with image, (src + 1), ((labels at "dns_x_cn") - (src + 5))
+  end
+  if (has with labels, "dns_ns_env_def") and (has with labels, "dns_x_ns")
+    let src be labels at "dns_ns_env_def"
+    put 233 into image at src
+    let image be poke32 with image, (src + 1), ((labels at "dns_x_ns") - (src + 5))
+  end
+  ~ Packed dns_parse/dns_udp fail jccs (rel32 after patchRel). Probe-only
+  ~ unique ExitProcess so one CouchStation run names the post-send site.
+  ~ Blob: dns_parse=9175 dns_udp=9634. rel32 at opcode+2.
+  if (has with labels, "dns_parse") and (has with labels, "dns_x_id")
+    let p be labels at "dns_parse"
+    let u be labels at "dns_udp"
+    let image be poke32 with image, (u + 363), ((labels at "dns_x_rv") - (u + 367))
+    let image be poke32 with image, (p + 33), ((labels at "dns_x_rv") - (p + 37))
+    let image be poke32 with image, (p + 46), ((labels at "dns_x_rv") - (p + 50))
+    let image be poke32 with image, (p + 71), ((labels at "dns_x_id") - (p + 75))
+    let image be poke32 with image, (p + 98), ((labels at "dns_x_rc") - (p + 102))
+    let image be poke32 with image, (p + 112), ((labels at "dns_x_rc") - (p + 116))
+    let image be poke32 with image, (p + 121), ((labels at "dns_x_rc") - (p + 125))
+    let image be poke32 with image, (p + 165), ((labels at "dns_x_an") - (p + 169))
+    let image be poke32 with image, (p + 174), ((labels at "dns_x_an") - (p + 178))
+    let image be poke32 with image, (p + 143), ((labels at "dns_x_rr") - (p + 147))
+    let image be poke32 with image, (p + 203), ((labels at "dns_x_rr") - (p + 207))
+    let image be poke32 with image, (p + 212), ((labels at "dns_x_rr") - (p + 216))
+    let image be poke32 with image, (p + 221), ((labels at "dns_x_rr") - (p + 225))
+    let image be poke32 with image, (p + 259), ((labels at "dns_x_rr") - (p + 263))
+    let image be poke32 with image, (p + 277), ((labels at "dns_x_rr") - (p + 281))
+    let image be poke32 with image, (p + 326), ((labels at "dns_x_rd") - (p + 330))
+    let image be poke32 with image, (p + 344), ((labels at "dns_x_rd") - (p + 348))
+    ~ packed e8 dns_fmta rel32 at parse+402: leave packed (no wrap).
+  end
+  ~ packed+0 jmp dns_r_save (rbx/rsi/rdi). packed+200 jmp dns_r_after.
+  ~ Do not CALL-wrap dns_udp or rt_resolve (5th arg / return frame).
+  if (has with labels, "rt_resolve") and (has with labels, "dns_r_save")
+    let src be labels at "rt_resolve"
+    put 233 into image at src
+    let image be poke32 with image, (src + 1), ((labels at "dns_r_save") - (src + 5))
+  end
+  if (has with labels, "rt_resolve") and (has with labels, "dns_r_after")
+    let src be ((labels at "rt_resolve") + 200)
+    put 233 into image at src
+    let image be poke32 with image, (src + 1), ((labels at "dns_r_after") - (src + 5))
+  end
   let i be 0
   while i < (length with hints)
     let target be 4096 + (labels at (hints at i))

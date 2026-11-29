@@ -147,11 +147,134 @@ function Get-ChildExitCode {
     return [int]$Proc.ExitCode
 }
 
+function Wait-VireDetachedExit {
+    param(
+        [Parameter(Mandatory = $true)][System.Diagnostics.Process]$Proc,
+        [int]$TimeoutMs = 15000
+    )
+    # PS 5.1 Start-Process -PassThru: ExitCode stays empty until Handle is touched.
+    $null = $Proc.Handle
+    $ok = $Proc.WaitForExit($TimeoutMs)
+    if ($ok) { $null = $Proc.WaitForExit() }
+    return $ok
+}
+
+function Get-VireExitCode {
+    param([Parameter(Mandatory = $true)][System.Diagnostics.Process]$Proc)
+    $null = $Proc.Handle
+    if (-not $Proc.HasExited) { return $null }
+    return [int]$Proc.ExitCode
+}
+
+function Stop-VireProcess {
+    param([System.Diagnostics.Process]$Proc)
+    if ($null -eq $Proc) { return }
+    $id = 0
+    try { $id = $Proc.Id } catch { }
+    try { if (-not $Proc.HasExited) { $Proc.Kill() } } catch { }
+    if ($id -gt 0) {
+        try { & taskkill.exe /PID $id /T /F 2>$null | Out-Null } catch { }
+    }
+}
+
+function Start-VireDetached {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$ArgumentList,
+        [string]$WorkingDirectory,
+        [Parameter(Mandatory = $true)][string]$OutLog,
+        [Parameter(Mandatory = $true)][string]$ErrLog
+    )
+    # File redirects, not anonymous pipes. A pipe-backed child inherits the
+    # caller's stdout handle; if this script dies, CouchStation WaitForExit
+    # hangs until that orphan is killed. Manual isolation used Start-Process
+    # -RedirectStandardOutput to a file and the stub answered UDP.
+    foreach ($p in @($OutLog, $ErrLog)) {
+        $dir = Split-Path -Parent $p
+        if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
+        New-Item -ItemType File -Path $p | Out-Null
+    }
+    $argLine = ""
+    if ($ArgumentList) { $argLine = ConvertTo-ProcessArguments $ArgumentList }
+    $wd = $(if ($WorkingDirectory) { $WorkingDirectory } else { (Get-Location).Path })
+    if ($argLine) {
+        return Start-Process -FilePath $FilePath -ArgumentList $argLine -WorkingDirectory $wd -PassThru -NoNewWindow -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
+    }
+    return Start-Process -FilePath $FilePath -WorkingDirectory $wd -PassThru -NoNewWindow -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
+}
+
+function Remove-VireDnsArtifacts([string]$Data) {
+    foreach ($n in @("vire-dns", "dns-stub.out", "dns-stub.err")) {
+        $p = Join-Path $Data $n
+        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
+    }
+    Get-ChildItem -LiteralPath $Data -Filter "vire-dns.tmp*" -ErrorAction SilentlyContinue | ForEach-Object {
+        Remove-Item -LiteralPath $_.FullName -Force
+    }
+}
+
+function Wait-VireDnsStub {
+    param(
+        [Parameter(Mandatory = $true)][System.Diagnostics.Process]$Proc,
+        [Parameter(Mandatory = $true)][string]$MapPath,
+        [Parameter(Mandatory = $true)][string]$OutLog,
+        [int]$Seconds = 8
+    )
+    $until = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $until) {
+        if ($Proc.HasExited) { throw "dns-stub exited $($Proc.ExitCode)" }
+        $logged = $null
+        if (Test-Path -LiteralPath $OutLog) {
+            $txt = Read-SharedText $OutLog
+            if ($txt -match "dns_stub 127\.0\.0\.1:(\d+)") { $logged = [int]$Matches[1] }
+        }
+        $mapped = $null
+        if (Test-Path -LiteralPath $MapPath) {
+            $line = (Read-SharedText $MapPath).Trim()
+            if ($line -match "^127\.0\.0\.1 (\d+)$") { $mapped = [int]$Matches[1] }
+        }
+        if ($logged -and $mapped -and ($logged -eq $mapped)) { return $logged }
+        Start-Sleep -Milliseconds 50
+    }
+    throw "dns-stub did not publish a matching map+log port"
+}
+
+function Test-VireDnsStub {
+    param(
+        [Parameter(Mandatory = $true)][int]$Port,
+        [int]$TimeoutMs = 2000
+    )
+    $q = [byte[]](0x11, 0x11, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x6f, 0x6b, 0x04, 0x74, 0x65, 0x73, 0x74, 0x00, 0x00, 0x01, 0x00, 0x01)
+    $udp = New-Object System.Net.Sockets.UdpClient
+    try {
+        $udp.Client.Bind((New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Loopback, 0)))
+        $udp.Client.ReceiveTimeout = $TimeoutMs
+        $udp.Connect([System.Net.IPAddress]::Loopback, $Port)
+        [void]$udp.Send($q, $q.Length)
+        $from = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
+        $got = $udp.Receive([ref]$from)
+        if ($got -and $got.Length -ge 16) {
+            $tail = $got[($got.Length - 4)..($got.Length - 1)]
+            if ($tail[0] -eq 127 -and $tail[1] -eq 0 -and $tail[2] -eq 0 -and $tail[3] -eq 1) {
+                return "stub_selfcheck ok bytes=$($got.Length)"
+            }
+        }
+        return ("stub_selfcheck timeout unexpected_len=" + $(if ($got) { $got.Length } else { 0 }))
+    } catch {
+        return ("stub_selfcheck timeout ERR=" + $_.Exception.Message)
+    } finally {
+        try { $udp.Close() } catch { }
+    }
+}
+
 function Start-VireProcess {
     param(
         [Parameter(Mandatory = $true)][string]$FilePath,
         [string[]]$ArgumentList,
-        [string]$WorkingDirectory
+        [string]$WorkingDirectory,
+        [hashtable]$ExtraEnv,
+        [switch]$DrainOutput
     )
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $FilePath
@@ -161,7 +284,29 @@ function Start-VireProcess {
     $psi.RedirectStandardError = $true
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
-    return [System.Diagnostics.Process]::Start($psi)
+    # PS 5.1 / .NET Framework: touching EnvironmentVariables replaces inherit
+    # with a snapshot that can omit vars set later. Copy the process block,
+    # then force allow-listed VIRE_DNS (test stub) if the parent has it.
+    $block = [Environment]::GetEnvironmentVariables("Process")
+    foreach ($key in @($block.Keys)) {
+        $psi.EnvironmentVariables[$key] = [string]$block[$key]
+    }
+    $dns = [Environment]::GetEnvironmentVariable("VIRE_DNS", "Process")
+    if (-not $dns) { $dns = $env:VIRE_DNS }
+    if ($dns) { $psi.EnvironmentVariables["VIRE_DNS"] = [string]$dns }
+    if ($ExtraEnv) {
+        foreach ($k in $ExtraEnv.Keys) {
+            $psi.EnvironmentVariables[$k] = [string]$ExtraEnv[$k]
+        }
+    }
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    if ($DrainOutput) {
+        $proc.add_OutputDataReceived({ })
+        $proc.add_ErrorDataReceived({ })
+        $proc.BeginOutputReadLine()
+        $proc.BeginErrorReadLine()
+    }
+    return $proc
 }
 
 function Get-ListenPort {
