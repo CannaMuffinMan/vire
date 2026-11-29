@@ -6,11 +6,11 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
-REST = bytes([0xC9, 0xC9, 0x59, 0x5F, 0x5E, 0x5B, 0x90, 0x90, 0x90, 0x90, 0xC3])
+REST = bytes([0xC9, 0x59, 0x5F, 0x5E, 0x5B, 0x90, 0x90, 0x90, 0x90, 0x90, 0xC3])
 OLD_LEA_POP_RAX = bytes([0xC9, 0x48, 0x8D, 0x65, 0x08, 0x58])
 OLD_LEA_POP_RCX = bytes([0xC9, 0x48, 0x8D, 0x65, 0x08, 0x59])
 OLD_LEAVE_POPS_RET = bytes([0xC9, 0x58, 0x5F, 0x5E, 0x5B, 0xC3])
-OLD_LEAVE_LEAVE_RET = bytes([0xC9, 0xC9, 0xC3])
+OLD_DOUBLE_LEAVE = bytes([0xC9, 0xC9, 0x59, 0x5F, 0x5E, 0x5B])
 
 RET_SENTINEL = 0xA11A11A11A11A11A
 CALLER_RBP = 0xB100B100B100B100
@@ -60,6 +60,8 @@ def simulate_restore(rest: bytes) -> tuple[int, int, int, int, int, int]:
 
     def pop() -> int:
         nonlocal rsp
+        if rsp not in mem:
+            raise SystemExit("pop from unmapped rsp " + hex(rsp))
         v = mem[rsp]
         rsp += 8
         return v
@@ -75,14 +77,14 @@ def simulate_restore(rest: bytes) -> tuple[int, int, int, int, int, int]:
     push(rax)
     push(rbp)
     rbp = rsp
+    rbp_t = rbp
     rsp -= 0x80
-
-    # packed rt_resolve prologue (offset 11)
-    push(rbp)
-    rbp = rsp
+    # packed+0 is jmp save, so packed emitPro is gone. +11 is only sub rsp,0x400.
     rsp -= 0x400
 
     rax = RESULT_RAX
+    after_leave_rsp = None
+    leaves = 0
 
     i = 0
     while i < len(rest):
@@ -93,10 +95,19 @@ def simulate_restore(rest: bytes) -> tuple[int, int, int, int, int, int]:
         if op == 0xC9:
             rsp = rbp
             rbp = pop()
+            leaves += 1
+            if leaves == 1:
+                after_leave_rsp = rsp
             i += 1
             continue
         if op == 0xC3:
             rip = pop()
+            if leaves != 1:
+                raise SystemExit("restore must use exactly one leave")
+            if after_leave_rsp != rbp_t + 8:
+                raise SystemExit("after leave rsp is not rbp_t+8")
+            if mem[after_leave_rsp + 32] != RET_SENTINEL:
+                raise SystemExit("5th slot after leave is not the return address")
             return rip, rax, rbx, rsi, rdi, rbp
         if op == 0x58:
             rax = pop()
@@ -172,7 +183,7 @@ def main() -> int:
         ("old_lea_pop_rax", OLD_LEA_POP_RAX),
         ("old_lea_pop_rcx", OLD_LEA_POP_RCX),
         ("old_leave_pops_ret", OLD_LEAVE_POPS_RET),
-        ("old_double_leave_ret", OLD_LEAVE_LEAVE_RET),
+        ("old_double_leave", OLD_DOUBLE_LEAVE),
     ):
         if text.find(pat) >= 0:
             print("stale restore", name)
