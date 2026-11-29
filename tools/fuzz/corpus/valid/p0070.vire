@@ -1,0 +1,7 @@
+define main
+  say (1 * 2)
+  say ([1, 2] at 0)
+  say (7 + 2)
+  say 4
+  say (length with "abcd")
+end

@@ -1,0 +1,3 @@
+define main
+  say "a" + "b"
+end

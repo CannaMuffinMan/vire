@@ -1,27 +1,27 @@
 # Round-4 fuzz harness
 
-One command, fixed budget, committed seeds:
+Short (PR):
 
 ```bash
 VIRE_FUZZ_SECONDS=30 VIRE_FUZZ_SEED=20261129 bash tools/fuzz/run.sh
 ```
 
-Default budget is 30 wall-clock seconds **per in-process target** (lexer/parser, HTTP, JSON, DNS, token compare, caps, Redis RESP, PG row, TLS DER), then a bounded host-vs-native ELF differential (`VIRE_FUZZ_NATIVE_ITERS`, default 4).
+Coverage-guided, 10 minutes per target on every core, then 500 host==native ELF programs:
 
-PR `dotnet test … ~Fuzz` keeps the short seeded path (`VIRE_FUZZ_SECONDS` unset → 400 iterations/target).
+```bash
+VIRE_FUZZ_SECONDS=600 VIRE_FUZZ_SEED=20261129 bash tools/fuzz/campaign.sh
+```
+
+`tools/fuzz/Vire.Fuzz` is a SharpFuzz-capable driver (`VIRE_FUZZ_SHARP=1` for `Fuzzer.Run`). The campaign uses in-process edge maps plus all `nproc` workers so it runs without libFuzzer/AFL installed.
 
 ## Oracles
 
-- no host crash / SEGV / unexpected exception
-- no hang past 4000 ms per iteration
+- no host crash / unexpected exception
+- no hang past 4s per guest
 - caps fail closed (arena 33554432, list 100000, steps 5000000, itemCap 1e6)
-- HTTP empty recv / chunked / oversize refuse
-- DNS compression loops and truncation return fail-closed
-- token/auth compare is not a prefix match
-- host stdout equals native ELF stdout on the valid-program corpus
+- HTTP empty recv / chunked / oversize / query-only `GET ?q` → 400 (host and native)
+- DNS pointer loops and truncation fail closed
+- TLS record/handshake headers fail closed (`TlsWire`)
+- host stdout equals native ELF stdout on generated valid programs
 
-Fuzzing is evidence, not a guarantee. Numbers live in `docs/SECURITY-FUZZING.md` after a measured run.
-
-## Seeds
-
-`tools/fuzz/corpus/` plus `tests/fuzz/corpus/`. Do not raise caps to make a seed pass.
+Numbers: `docs/SECURITY-FUZZING.md` and `tools/fuzz/CAMPAIGN-R4B.md`.

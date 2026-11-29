@@ -1,47 +1,50 @@
-# Security fuzzing (round 4)
+# Security fuzzing (round 4b)
 
-Fuzzing is evidence, not a guarantee. This run shows the named surfaces did not crash, hang past 4s, or violate pinned caps on the inputs and budget below. It does not prove absence of bugs.
+Fuzzing is evidence, not a guarantee. This file records one measured campaign on this tree.
 
 Replay:
 
 ```bash
-VIRE_FUZZ_SECONDS=30 VIRE_FUZZ_SEED=20261129 bash tools/fuzz/run.sh
+VIRE_FUZZ_SECONDS=600 VIRE_FUZZ_SEED=20261129 bash tools/fuzz/campaign.sh
 ```
 
-Host: Linux 6.12, .NET SDK 10.0.404, seed `20261129`, wall clock for `dotnet test --filter FullyQualifiedName~Fuzz` **324 s** (one core; DNS/JSON/token hit the 8e6 iter cap before 30 s because those parsers are cheap on tiny buffers, not because the grammar is exhausted). Coverage was **not** collected (no sanitizer map, no `dotnet-coverage`). Frontend ~2k exec/s is lexer+parser bound. HTTP ~170k exec/s is `ParseComplete` on ≤96-byte buffers.
+Host: Linux 6.12, 4 cores, .NET 10.0.404, seed `20261129`.
 
-## In-process targets (30 s or until 8e6 iters)
+## Coverage-guided in-process campaign
 
-| Target | Seed | Executions | Seconds | Findings |
-|---|---:|---:|---:|---:|
-| frontend (campaign) | 20261230 | 61808 | 30.001 | 0 |
-| builtins | 20261231 | 174419 | 30.000 | 0 |
-| gc | 20261232 | 19018 | 30.003 | 0 |
-| path | 20261233 | 406208 | 30.000 | 0 |
-| http | 20261234 | 5132967 | 30.000 | 0 |
-| json | 20261235 | 8000000 | 15.682 | 0 |
-| dns | 20261236 | 8000000 | 1.503 | 0 |
-| token | 20261237 | 8000000 | 5.533 | 0 |
-| frontend (r4) | 20261230 | 66530 | 30.000 | 0 |
-| caps | 20261238 | 192297 | 30.000 | 0 |
-| redis (`redis_decode_full`) | 20261239 | 526986 | 30.000 | 0 |
-| pg (`pg_rows_parse`) | 20261240 | 127447 | 30.000 | 0 |
-| tls (`VireTls.EndPoint` DER) | 20261241 | 5425173 | 30.000 | 0 |
+`tools/fuzz/Vire.Fuzz` (SharpFuzz package; `VIRE_FUZZ_SHARP=1` uses `Fuzzer.Run`). Campaign workers: **4**. Budget: **600 s wall per target** (40 CPU-minutes per target, **360 CPU-minutes** for nine targets). Edge counts are a 64 KiB map of **observable parser outcomes** (status, token counts, TLS type), not IL branch coverage.
 
-## Native differential
+| Target | Execs | Outcome edges | Findings | Seconds | Jobs |
+|---|---:|---:|---:|---:|---:|
+| lexer/parser | 94127921 | 4 | 0 | 600 | 4 |
+| http (`HttpWire`) | 105138334 | 385 | 0 | 600 | 4 |
+| json | 97386681 | 3 | 0 | 600 | 4 |
+| dns | 106656996 | 7 | 0 | 600 | 4 |
+| tls DER/`EndPoint` | 80855553 | 2 | 0 | 600 | 4 |
+| tls handshake framing (`TlsWire`) | 106260715 | 3 | 0 | 600 | 4 |
+| redis (`redis_decode_full`) | 37569327 | 2 | 0 | 600 | 4 |
+| pg (`pg_rows_parse`) | 4220484 | 4 | 0 | 600 | 4 |
+| caps/sandbox escape | 4240115 | 2 | 0 | 600 | 4 |
 
-`tools/fuzz/diff-host-native.sh`: 4 valid programs, host interpreter stdout == native ELF stdout, compile-native from this tree. ok=4 fail=0. Not a random grammar walk of the compiler (compile cost).
+Coverlet (`dotnet test --collect:"XPlat Code Coverage"` on Fuzz/Dns/TlsWire tests, not the 10-minute run): assembly line **34.9%** / branch **30.2%**. Parser-facing classes: Lexer branch **96.5%**, Parser **91.3%**, Json **75.2%**, HttpWire **59.0%**, VireDns **75.7%**, TlsWire **88.9%**, VireTls (handshake/SslStream) **5.4%**.
 
-## Finding fixed this round
+## Host vs native ELF
 
-`GET ?q HTTP/1.1` made `HttpWire.ParseHeaders` return status 0 with an empty path (query stripped to nothing). Fail-before: `FuzzRound4Tests.QueryOnlyRequestLineDoesNotParseAsOkEmptyPath` (status 0). Fix: refuse empty path as 400. Pass-after: that fact plus `FuzzTests.ListenRequestParseSeededFuzzNeverCrashes` at 200000 iters.
+Grammar generator `tools/fuzz/gen-valid.py` wrote **500** programs (`tools/fuzz/corpus/valid/p0000.vire`–`p0499.vire`). `diff-host-native.py`: **ok=500 fail=0**.
 
-## Honest limits
+## Native `GET ?q`
 
-- Host JSON/HTTP/DNS/token are C# parsers. Redis/PG wire is the guest library driven on the host `Machine`, not a second C# decoder.
-- TLS fuzz is DER/`EndPoint`, not a full handshake fuzzer (SslStream owns the record layer).
-- Native packed `rt-net` HTTP is not byte-patched here. Query-only lines on a native listener are a residual.
-- No ASAN/UBSAN. Hangs are a 4s wall check, not a timeout thread inside the runtime.
-- Caps were not raised: arena 33554432, list 100000, steps 5000000, itemCap 1e6.
+Packed `rt-net` already 400s query-only lines because `rt_net_pathok` requires a leading `/`. No blob patch (gen1 stays **999424**). ELF proof: `NativeQueryOnlyListenTests.NativeListenRejectsQueryOnlyRequestLineWith400`. Host `HttpWire` 400 from the empty-path fix. PE: `tools/win-probe-w.ps1` item `native-pe-query-only-400`.
 
-Seeds: `tools/fuzz/corpus/` and `tests/fuzz/corpus/`.
+## Finding (host, earlier)
+
+`GET ?q HTTP/1.1` → `HttpWire` status 0 empty path. Fail-before `QueryOnlyRequestLineDoesNotParseAsOkEmptyPath`. Fix: 400 if path empty after `?`. Pass-after that fact plus 200000-iter HTTP fuzz.
+
+## Limits
+
+- Outcome-edge maps under-count JSON/lexer (few distinct Cov sites). IL coverlet is from the short xUnit filter, not 94M execs.
+- No ASAN. Redis/PG are guest libraries on the host `Machine`.
+- `TlsWire` frames records; `SslStream` still does the crypto handshake (`VireTls` coverlet 5.4%).
+- Caps fuzzer uses step 4000 / recursion / `../secret` / string doubling, not a 32MB native arena fill.
+
+Caps unchanged: arena 33554432, list 100000, steps 5000000, itemCap 1e6.

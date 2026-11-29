@@ -83,6 +83,26 @@ public class FuzzRound4Tests
     }
 
     [Fact]
+    public void CapsEscapeProgramsFailClosed()
+    {
+        string[] programs =
+        {
+            "define main\n  while true\n  end\nend\n",
+            "define a\n  a\nend\ndefine main\n  a\nend\n",
+            "define main\n  say (read with \"../secret\")\nend\n",
+            "define main\n  let t be \"xx\"\n  let i be 0\n  while i < 24\n    let t be t + t\n    let i be i + 1\n  end\nend\n"
+        };
+        for (int i = 0; i < programs.Length; i++)
+        {
+            string captured;
+            int code = RunGuest(programs[i], 8000, out captured);
+            Assert.True(code == 0 || code == 1 || code == 2, "exit " + code + " kind " + i);
+            Assert.DoesNotContain("escaped-list-cap", captured);
+            Assert.DoesNotContain("internal error", captured, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
     public void CapsEnforcementFailClosed()
     {
         string dir = Path.Combine(Path.GetTempPath(), "vire-fuzz-caps-" + Guid.NewGuid().ToString("n"));
@@ -139,6 +159,7 @@ public class FuzzRound4Tests
         if (only.Length == 0 || only == "redis") RunTimed("redis", FuzzCore.SeedFor("redis"), DriveRedis);
         if (only.Length == 0 || only == "pg") RunTimed("pg", FuzzCore.SeedFor("pg"), DrivePg);
         if (only.Length == 0 || only == "tls") RunTimed("tls", FuzzCore.SeedFor("tls"), DriveTls);
+        if (only.Length == 0 || only == "handshake") RunTimed("handshake", FuzzCore.SeedFor("tls"), DriveHandshake);
         WriteRound4Report();
         foreach (FuzzFinding finding in Log.Findings)
             Console.WriteLine("FINDING " + finding.Classification + " " + finding.Path + " " + finding.RootCause);
@@ -330,6 +351,45 @@ public class FuzzRound4Tests
         }
         if (one.ElapsedMilliseconds > FuzzCore.HangMs)
             NoteHang(stats, "pg", "pg-row", one.ElapsedMilliseconds);
+    }
+
+    static void DriveHandshake(FuzzRng rng, FuzzStats stats)
+    {
+        byte[] rec = NextHandshake(rng);
+        Stopwatch one = Stopwatch.StartNew();
+        try
+        {
+            int type, ver, recLen;
+            int hdr = TlsWire.ParseRecord(rec, rec.Length, out type, out ver, out recLen);
+            if (hdr >= 0 && type == 22)
+            {
+                int hsType, hsLen;
+                TlsWire.ParseHandshake(rec, hdr, recLen, out hsType, out hsLen);
+            }
+        }
+        catch (Exception ex)
+        {
+            Note(stats, "tls", Convert.ToHexString(rec), ex, one.ElapsedMilliseconds);
+        }
+        if (one.ElapsedMilliseconds > FuzzCore.HangMs)
+            NoteHang(stats, "tls", "handshake", one.ElapsedMilliseconds);
+    }
+
+    static byte[] NextHandshake(FuzzRng rng)
+    {
+        int kind = rng.Next(4);
+        if (kind == 0) return new byte[] { 22, 3, 3, 0, 4, 1, 0, 0, 0 };
+        if (kind == 1) return new byte[] { 22, 3, 1, 0, 0 };
+        if (kind == 2) return new byte[] { 20, 3, 3, 0, 1, 1 };
+        byte[] b = new byte[5 + rng.Next(40)];
+        b[0] = (byte)(20 + rng.Next(5));
+        b[1] = 3;
+        b[2] = (byte)(1 + rng.Next(4));
+        int ln = b.Length - 5;
+        b[3] = (byte)((ln >> 8) & 255);
+        b[4] = (byte)(ln & 255);
+        for (int i = 5; i < b.Length; i++) b[i] = (byte)rng.Next(256);
+        return b;
     }
 
     static void DriveTls(FuzzRng rng, FuzzStats stats)

@@ -1,0 +1,6 @@
+define main
+  say (text with 0)
+  say "t1"
+  say (7 + 5)
+  say (1 * 2)
+end

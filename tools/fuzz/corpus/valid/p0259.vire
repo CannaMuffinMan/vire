@@ -1,0 +1,7 @@
+define main
+  say "a" + "b"
+  say (text with 7)
+  say "t9"
+  say "a" + "b"
+  say ([1, 2] at 0)
+end

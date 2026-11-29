@@ -1,0 +1,6 @@
+define main
+  say (6 + 0)
+  say (text with 5)
+  say (5 + 6)
+  say "t0"
+end
