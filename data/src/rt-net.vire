@@ -123,8 +123,10 @@ end
 
 ~ Packed json_val leftover skip is JMP leave (blob 5845 E9, reloc 5846
 ~ removed so it is not rewritten to skip). land_sock_fini / emitPackedListenFixes: r4 listen_loop d3b
-~ calls the linger+closesocket helper (SO_LINGER then iat_cs; skip linger
-~ when linux_flag is set). 3-param stays IAT close. No extra emitList.
+~ calls linger+closesocket. Windows linger is two u16 (l_onoff|l_linger)
+~ optlen 4; two u32/optlen 8 is RST abort. linux_flag skips linger.
+~ rt_json parks map on r13 across buf_new; je_map parks across buf_byte
+~ / json_enc. Number digits stay in ecx for add rdx,rcx. No extra emitList.
 
 ~ mov ecx, code; jmp dns_fail_core (print + ExitProcess).
 define emitDnsX with image, fixes, labels, name, code

@@ -176,7 +176,10 @@ public class NativeJsonPeTests
                     string resp = System.Text.Encoding.ASCII.GetString(got, 0, n);
                     Assert.DoesNotContain("\"error\":\"bad\"", resp);
                     Assert.StartsWith("HTTP/1.1 200 ", resp);
-                    Assert.Contains("a", resp);
+                    int hdr = resp.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                    Assert.True(hdr >= 0, resp);
+                    string body = resp.Substring(hdr + 4);
+                    Assert.Equal("{\"a\":1}", body.TrimEnd('\0'));
                 }
                 try { if (!p.HasExited) p.Kill(); } catch { }
                 p.WaitForExit(5000);
