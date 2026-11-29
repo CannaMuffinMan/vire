@@ -2,7 +2,11 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using Xunit;
@@ -128,6 +132,141 @@ public class TlsTests
         Assert.DoesNotContain("SCH_CRED_IGNORE_NO_REVOCATION_CHECK", peTls);
         Assert.Contains("openTlsPeImage", File.ReadAllText(Path.Combine(root, "src", "pe.vire")));
         Assert.Contains("openTlsPeImage", native);
+    }
+
+    [Fact]
+    public void HostTlsRecvTwoRecordsAndSplitAcrossRecvs()
+    {
+        string root = DualMode.FindRoot();
+        string work = Path.Combine(root, "data", "tls-two-rec", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(work, "data"));
+        string certPath = Path.Combine(work, "data", "tls-test-cert.pem");
+        string keyPath = Path.Combine(work, "data", "tls-test-key.pem");
+        MakeSelfSignedPem(certPath, keyPath);
+        TcpListener listen = new TcpListener(IPAddress.Loopback, 0);
+        listen.Start();
+        int port = ((IPEndPoint)listen.LocalEndpoint).Port;
+        CancellationTokenSource cts = new CancellationTokenSource();
+        Thread server = new Thread(() =>
+        {
+            try
+            {
+                while (!cts.IsCancellationRequested)
+                {
+                    if (!listen.Pending())
+                    {
+                        Thread.Sleep(20);
+                        continue;
+                    }
+                    TcpClient tcp = listen.AcceptTcpClient();
+                    ThreadPool.QueueUserWorkItem(_ => ServeTwoRecords(tcp, certPath, keyPath));
+                }
+            }
+            catch (Exception) { }
+        });
+        server.IsBackground = true;
+        server.Start();
+        try
+        {
+            string src =
+                "define main\n" +
+                "  let h be tls_connect with \"127.0.0.1\", " + port + ", \"localhost\", \"data/tls-test-cert.pem\"\n" +
+                "  let a be tls_recv with h, 5\n" +
+                "  let b be tls_recv with h, 5\n" +
+                "  let c be tls_recv with h, 3\n" +
+                "  let d be tls_recv with h, 5\n" +
+                "  tls_close with h\n" +
+                "  say a\n  say b\n  say c\n  say d\n" +
+                "end\n";
+            File.WriteAllText(Path.Combine(work, "prog.vire"), src);
+            DualMode.Proc interp = DualMode.RunVire(root, new string[] { "prog.vire" }, work);
+            Assert.True(interp.Code == 0, DualMode.Norm(interp.Out + " " + interp.Err));
+            string got = DualMode.Norm(interp.Out);
+            Assert.Contains("REC1!", got);
+            Assert.Contains("REC2!", got);
+            Assert.Contains("SPL", got);
+            Assert.Contains("ITME!", got);
+            DualMode.Proc compiled = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", Rel(work, "prog.vire"), Rel(work, "prog.hex"), "elf" },
+                root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            string hex = File.ReadAllText(Path.Combine(root, Rel(work, "prog.hex"))).Trim();
+            byte[] elf = new byte[hex.Length / 2];
+            for (int i = 0; i < elf.Length; i++)
+                elf[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+            string elfPath = Path.Combine(work, "prog.elf");
+            File.WriteAllBytes(elfPath, elf);
+            ProcessStartInfo chmod = new ProcessStartInfo("chmod", "+x \"" + elfPath + "\"");
+            chmod.UseShellExecute = false;
+            Process.Start(chmod).WaitForExit(5000);
+            ProcessStartInfo run = new ProcessStartInfo(elfPath);
+            run.WorkingDirectory = work;
+            run.RedirectStandardOutput = true;
+            run.RedirectStandardError = true;
+            run.UseShellExecute = false;
+            Process native = Process.Start(run);
+            Assert.True(native.WaitForExit(20000), "native tls leftover recv timed out");
+            string nout = DualMode.Norm(native.StandardOutput.ReadToEnd() + " " + native.StandardError.ReadToEnd());
+            Assert.True(native.ExitCode == 0, nout);
+            Assert.Contains("REC1!", nout);
+            Assert.Contains("REC2!", nout);
+            Assert.Contains("SPL", nout);
+            Assert.Contains("ITME!", nout);
+        }
+        finally
+        {
+            cts.Cancel();
+            try { listen.Stop(); } catch (Exception) { }
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    static string Rel(string work, string name)
+    {
+        string root = DualMode.FindRoot();
+        return Path.GetRelativePath(root, Path.Combine(work, name)).Replace('\\', '/');
+    }
+
+    static void ServeTwoRecords(TcpClient tcp, string certPath, string keyPath)
+    {
+        try
+        {
+            using (tcp)
+            using (X509Certificate2 cert = VireTls.LoadPemPair(certPath, keyPath, 1, 1))
+            using (SslStream ssl = new SslStream(tcp.GetStream(), false))
+            {
+                ssl.AuthenticateAsServer(cert, false, SslProtocols.Tls12 | SslProtocols.Tls13, false);
+                byte[] rec1 = Encoding.ASCII.GetBytes("REC1!");
+                byte[] rec2 = Encoding.ASCII.GetBytes("REC2!");
+                byte[] rec3 = Encoding.ASCII.GetBytes("SPLITME!");
+                ssl.Write(rec1, 0, rec1.Length);
+                ssl.Flush();
+                ssl.Write(rec2, 0, rec2.Length);
+                ssl.Flush();
+                ssl.Write(rec3, 0, rec3.Length);
+                ssl.Flush();
+                Thread.Sleep(2000);
+            }
+        }
+        catch (Exception) { }
+    }
+
+    static void MakeSelfSignedPem(string certPath, string keyPath)
+    {
+        using (RSA rsa = RSA.Create(2048))
+        {
+            CertificateRequest req = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            SubjectAlternativeNameBuilder san = new SubjectAlternativeNameBuilder();
+            san.AddDnsName("localhost");
+            san.AddIpAddress(IPAddress.Loopback);
+            req.CertificateExtensions.Add(san.Build());
+            using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+            {
+                File.WriteAllText(certPath, cert.ExportCertificatePem());
+                File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem());
+            }
+        }
     }
 
     [Fact]

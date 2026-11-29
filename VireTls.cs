@@ -404,6 +404,32 @@ static class VireTls
         }
     }
 
+    static bool KeysetDoesNotExist(CryptographicException ex)
+    {
+        if (ex == null) return false;
+        if ((uint)ex.HResult == 0x80090016u) return true;
+        string m = ex.Message == null ? "" : ex.Message;
+        return m.IndexOf("Keyset does not exist", StringComparison.OrdinalIgnoreCase) >= 0
+            || m.IndexOf("NTE_BAD_KEYSET", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    internal static void DeleteNamedKeyIfPresent(string keyName)
+    {
+        if (string.IsNullOrEmpty(keyName) || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            using (CngKey opened = CngKey.Open(keyName, CngProvider.MicrosoftSoftwareKeyStorageProvider))
+            {
+                opened.Delete();
+                NoteDelete("ok");
+            }
+        }
+        catch (CryptographicException ex)
+        {
+            NoteDelete(KeysetDoesNotExist(ex) ? "notfound" : ex.GetType().Name);
+        }
+    }
+
     static void TryDeleteCng(string name, bool machine)
     {
         if (string.IsNullOrEmpty(name) || !OperatingSystem.IsWindows()) return;
@@ -425,7 +451,7 @@ static class VireTls
             }
             catch (CryptographicException ex)
             {
-                NoteDelete(ex.GetType().Name);
+                NoteDelete(KeysetDoesNotExist(ex) ? "notfound" : ex.GetType().Name);
             }
         }
         foreach (string path in EnumerateMatchingKeyFiles(name))
@@ -440,10 +466,15 @@ static class VireTls
                     NoteDelete("ok");
                 }
             }
-            catch (CryptographicException)
+            catch (CryptographicException ex)
             {
-                try { File.Delete(path); NoteDelete("ok"); }
-                catch (Exception ex) { NoteDelete(ex.GetType().Name); }
+                if (KeysetDoesNotExist(ex))
+                    NoteDelete("notfound");
+                else
+                {
+                    try { File.Delete(path); NoteDelete("ok"); }
+                    catch (Exception ex2) { NoteDelete(ex2.GetType().Name); }
+                }
             }
         }
         if (!opened)

@@ -77,6 +77,8 @@ public class TlsServerTests : IDisposable
         Assert.Contains("X509KeyStorageFlags.Exportable", hostTls);
         Assert.Contains("DeleteAppearedKeys", hostTls);
         Assert.Contains("ListenKeysBefore", hostTls);
+        Assert.Contains("KeysetDoesNotExist", hostTls);
+        Assert.Contains("notfound", hostTls);
         Assert.Contains("RememberAppearedKeys(ListenKeysBefore)", hostTls);
         Assert.Contains("return ImportPemThenPfx(certPem, keyPem);", hostTls);
         Assert.Contains("TryDeleteKeyFile", hostTls);
@@ -172,10 +174,7 @@ public class TlsServerTests : IDisposable
                 }
             }
         }
-        using (CngKey opened = CngKey.Open(keyName, CngProvider.MicrosoftSoftwareKeyStorageProvider))
-        {
-            opened.Delete();
-        }
+        VireTls.DeleteNamedKeyIfPresent(keyName);
         if (File.Exists(path))
             VireTls.ForgetPersistedKeyFile(unique);
         Assert.False(File.Exists(path), "RSACng.Key.Delete left the UniqueName file");
