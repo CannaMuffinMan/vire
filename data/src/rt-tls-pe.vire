@@ -7,7 +7,8 @@ define emitTlsCopyFns with image, fixes, labels
   pin with labels, "tls_copy", image
   let image be emitHex with image, "4d85c0740f8a02880148ffc148ffc249ffc875f1c3"
   pin with labels, "tls_zero", image
-  let image be emitHex with image, "85d27409c6000048ffc1ffc975f7c3"
+  ~ rcx=dest edx=count. Old 85d27409c60000 wrote [rax] (BOOL leftover) and dec ecx.
+  let image be emitHex with image, "85d2740ac6010048ffc1ffca75f6c3"
   return image
 end
 

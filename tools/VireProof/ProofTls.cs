@@ -101,7 +101,7 @@ static class ProofTls
     {
         SslServerAuthenticationOptions opts = new SslServerAuthenticationOptions
         {
-            ServerCertificate = cert,
+            ServerCertificateContext = SslStreamCertificateContext.Create(cert, additionalCertificates: null, offline: true),
             EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
             CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
             ClientCertificateRequired = false,
@@ -151,7 +151,10 @@ static class ProofTls
 
     public static X509Certificate2 LoadStubPfx(string pfxPath, string password)
     {
-        return X509CertificateLoader.LoadPkcs12FromFile(pfxPath, password, X509KeyStorageFlags.Exportable);
+        return X509CertificateLoader.LoadPkcs12FromFile(
+            pfxPath,
+            password,
+            X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
     }
 
     public static int TlsEcho(string pfxPath, string password)

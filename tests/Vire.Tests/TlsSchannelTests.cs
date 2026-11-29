@@ -133,6 +133,62 @@ public class TlsSchannelTests
     }
 
     [Fact]
+    public void NativePeTlsZeroHelperWritesRcxNotRax()
+    {
+        // FAIL_BEFORE: packed tls_zero was 85d27409c60000 (mov [rax],0 after BOOL TRUE).
+        // PASS_AFTER: rcx dest, edx count. ELF has no this helper (OpenSSL).
+        string root = DualMode.FindRoot();
+        byte[] badZero = HexBytes("85d27409c6000048ffc1ffc975f7c3");
+        byte[] goodZero = HexBytes("85d2740ac6010048ffc1ffca75f6c3");
+        string peSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        Assert.Contains("85d2740ac6010048ffc1ffca75f6c3", peSrc);
+        Assert.DoesNotContain("85d27409c6000048ffc1ffc975f7c3", peSrc);
+        string elfSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-elf.vire"));
+        Assert.DoesNotContain("85d27409c6000048ffc1ffc975f7c3", elfSrc);
+        Assert.DoesNotContain("c6000048ffc1ffc9", File.ReadAllText(Path.Combine(root, "src", "rt-tls-elf-blob.txt")));
+        string work = Path.Combine(root, "data", "tls-zero", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            File.WriteAllText(Path.Combine(work, "guest.vire"),
+                "define main\n  tls_connect with \"127.0.0.1\", 443, \"localhost\", \"\"\nend\n");
+            string srcRel = Rel(work, "guest.vire");
+            string hexRel = Rel(work, "guest.hex");
+            DualMode.Proc compiled = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", srcRel, hexRel, "pe" },
+                root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            byte[] pe = HexToBytes(root, hexRel);
+            Assert.True(IndexOf(pe, goodZero) >= 0, "compiled PE missing tls_zero rcx dest");
+            Assert.True(IndexOf(pe, badZero) < 0, "compiled PE still has tls_zero rax dest");
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    static byte[] HexBytes(string hex)
+    {
+        byte[] b = new byte[hex.Length / 2];
+        for (int i = 0; i < b.Length; i++)
+            b[i] = byte.Parse(hex.Substring(i * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return b;
+    }
+
+    static int IndexOf(byte[] hay, byte[] needle)
+    {
+        for (int i = 0; i <= hay.Length - needle.Length; i++)
+        {
+            int j = 0;
+            while (j < needle.Length && hay[i + j] == needle[j]) j++;
+            if (j == needle.Length) return i;
+        }
+        return -1;
+    }
+
+    [Fact]
     public void NativeElfTlsGuestDoesNotImportSchannel()
     {
         string root = DualMode.FindRoot();

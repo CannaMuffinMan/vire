@@ -47,19 +47,27 @@ function Invoke-Vire {
     }
 }
 
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 git cat-file -e "$PinSha^{commit}" 2>$null
 if ($LASTEXITCODE -ne 0) { git fetch --depth 1 origin $PinSha }
+git cat-file -e "$PinSha^{commit}" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    $ErrorActionPreference = $prevEap
+    throw "missing pin commit $PinSha"
+}
 function Get-GitBlob([string]$Sha, [string]$Path) {
-    git -C $Root cat-file -e "${Sha}:${Path}" 2>$null
+    git -C $Root cat-file -e "${Sha}:${Path}" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { return "" }
-    return (& git -C $Root cat-file -p "${Sha}:${Path}") -join "`n"
+    return (@(& git -C $Root cat-file -p "${Sha}:${Path}" 2>$null) -join "`n")
 }
 $pinTls = Get-GitBlob $PinSha "src/rt-tls.vire"
 $pinPg = Get-GitBlob $PinSha "src/rt-pg.vire"
+$ErrorActionPreference = $prevEap
 if ($pinTls -match "rt_tls_wrap" -and $pinPg -match "pg_open_ssl") {
     throw "FAIL_BEFORE expected missing tls_wrap/pg_open_ssl at $PinSha"
 }
-Write-Output "FAIL_BEFORE at $PinSha source pin: missing tls_wrap/pg_open_ssl (git cat-file; path absent is the pin)"
+Write-Output "FAIL_BEFORE at $PinSha source pin: missing tls_wrap/pg_open_ssl (git cat-file; missing blob is the pin)"
 
 # CouchStation has no PostgreSQL 16. This script starts a loopback SSLRequest TLS stub
 # via tools/VireProof (pg-tls-stub). Named skip only if vire-proof cannot start.

@@ -84,18 +84,19 @@ static class VireTls
         string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         byte[] pfx = withKey.Export(X509ContentType.Pfx, password);
         try { return LoadPkcs12ForListen(pfx, password); }
-        finally { CryptographicOperations.ZeroMemory(pfx); }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pfx);
+            DeleteImportedKey(withKey);
+        }
     }
 
     internal static X509Certificate2 LoadPkcs12ForListen(byte[] pfx, string password)
     {
-        // Windows Schannel AuthenticateAsServer / AcceptSecurityContext cannot use
-        // EphemeralKeySet private keys (handshake EOF). Exportable persist + DeleteImportedKey
-        // on release. Non-Windows keeps EphemeralKeySet so the key never hits disk.
-        X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable;
-        if (!OperatingSystem.IsWindows())
-            flags |= X509KeyStorageFlags.EphemeralKeySet;
-        return X509CertificateLoader.LoadPkcs12(pfx, password, flags);
+        return X509CertificateLoader.LoadPkcs12(
+            pfx,
+            password,
+            X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
     }
 
     internal static void ReleaseListenCertificate(X509Certificate2 cert)
@@ -143,10 +144,10 @@ static class VireTls
                 RSACng cng = rsa as RSACng;
                 if (cng != null && cng.Key != null)
                 {
-                    try { cngName = cng.Key.KeyName; } catch (CryptographicException) { }
+                    try { cngName = cng.Key.UniqueName; } catch (CryptographicException) { }
                     if (cngName == null)
                     {
-                        try { cngName = cng.Key.UniqueName; } catch (CryptographicException) { }
+                        try { cngName = cng.Key.KeyName; } catch (CryptographicException) { }
                     }
                     try { machine = cng.Key.IsMachineKey; } catch (CryptographicException) { }
                     try { cng.Key.Delete(); } catch (CryptographicException) { }
@@ -186,6 +187,29 @@ static class VireTls
                 key.Delete();
         }
         catch (CryptographicException) { }
+        TryDeleteKeyFile(name);
+    }
+
+    static void TryDeleteKeyFile(string name)
+    {
+        if (string.IsNullOrEmpty(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return;
+        string leaf = Path.GetFileName(name);
+        string[] roots = new string[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Crypto", "Keys"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Crypto", "Keys"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft", "Crypto", "Keys")
+        };
+        foreach (string root in roots)
+        {
+            try
+            {
+                string path = Path.Combine(root, leaf);
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     static void TryDeleteCsp(string container, bool machine)

@@ -34,10 +34,15 @@ if ($pe -match 'fixes, "tls_plain"' -and $pe -match 'fixes, "tls_outbuf8"') {
 } else {
     Fail "src_hs_out_tls_plain"
 }
-if ($tlsCs -match "X509KeyStorageFlags.Exportable" -and $tlsCs -match "return ImportPemThenPfx\(certPem, keyPem\);") {
-    P "PASS src_host_exportable_no_createfrompem"
+if ($tlsCs -match "Exportable \| X509KeyStorageFlags.EphemeralKeySet" -and $tlsCs -match "return ImportPemThenPfx\(certPem, keyPem\);") {
+    P "PASS src_host_ephemeral_exportable"
 } else {
-    Fail "src_host_exportable_no_createfrompem"
+    Fail "src_host_ephemeral_exportable"
+}
+if ($pe -match "85d2740ac6010048ffc1ffca75f6c3" -and $pe -notmatch "85d27409c6000048ffc1ffc975f7c3") {
+    P "PASS src_tls_zero_rcx"
+} else {
+    Fail "src_tls_zero_rcx"
 }
 if ($pe -match "emitU32 with image, 32769" -and $pe -notmatch "emitU32 with image, 65537") {
     P "PASS src_pe_pfx_32769"

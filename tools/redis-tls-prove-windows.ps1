@@ -47,14 +47,22 @@ function Invoke-Vire {
     }
 }
 
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 git cat-file -e "$PinSha^{commit}" 2>$null
 if ($LASTEXITCODE -ne 0) { git fetch --depth 1 origin $PinSha }
+git cat-file -e "$PinSha^{commit}" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    $ErrorActionPreference = $prevEap
+    throw "missing pin commit $PinSha"
+}
 function Get-GitBlob([string]$Sha, [string]$Path) {
-    git -C $Root cat-file -e "${Sha}:${Path}" 2>$null
+    git -C $Root cat-file -e "${Sha}:${Path}" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { return "" }
-    return (& git -C $Root cat-file -p "${Sha}:${Path}") -join "`n"
+    return (@(& git -C $Root cat-file -p "${Sha}:${Path}" 2>$null) -join "`n")
 }
 $pinRedis = Get-GitBlob $PinSha "src/rt-redis.vire"
+$ErrorActionPreference = $prevEap
 if ($pinRedis -match "redis_open_tls") {
     throw "FAIL_BEFORE expected missing redis_open_tls at $PinSha"
 }

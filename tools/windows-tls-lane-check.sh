@@ -56,10 +56,16 @@ else
   echo "FAIL pe_schannel_dwflags_offset44"
   fail=1
 fi
-if grep -q "EphemeralKeySet" "$tls" && grep -q "X509KeyStorageFlags.Exportable" "$tls" && grep -q "return ImportPemThenPfx(certPem, keyPem);" "$tls"; then
-  echo "PASS host_pem_windows_exportable_no_createfrompem"
+if grep -q "Exportable | X509KeyStorageFlags.EphemeralKeySet" "$tls" && grep -q "return ImportPemThenPfx(certPem, keyPem);" "$tls"; then
+  echo "PASS host_pem_ephemeralkeyset"
 else
-  echo "FAIL host_pem_windows_exportable_no_createfrompem"
+  echo "FAIL host_pem_ephemeralkeyset"
+  fail=1
+fi
+if grep -F -q "85d2740ac6010048ffc1ffca75f6c3" "$pe" && ! grep -F -q "85d27409c6000048ffc1ffc975f7c3" "$pe"; then
+  echo "PASS pe_tls_zero_rcx"
+else
+  echo "FAIL pe_tls_zero_rcx (want mov [rcx],0 / dec edx, not mov [rax],0 / dec ecx)"
   fail=1
 fi
 if grep -q "CRYPT_STRING_BASE64_ANY" "$pe" && grep -F -q "emitRel with image, fixes, \"tls_plain\"" "$pe"; then

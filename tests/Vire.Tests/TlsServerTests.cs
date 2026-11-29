@@ -74,7 +74,7 @@ public class TlsServerTests : IDisposable
         string root = DualMode.FindRoot();
         string hostTls = File.ReadAllText(Path.Combine(root, "VireTls.cs"));
         Assert.Contains("EphemeralKeySet", hostTls);
-        Assert.Contains("X509KeyStorageFlags.Exportable", hostTls);
+        Assert.Contains("Exportable | X509KeyStorageFlags.EphemeralKeySet", hostTls);
         Assert.Contains("return ImportPemThenPfx(certPem, keyPem);", hostTls);
         Assert.Contains("SslStreamCertificateContext", hostTls);
         Assert.Contains("DeleteImportedKey", hostTls);
@@ -262,7 +262,7 @@ public class TlsServerTests : IDisposable
         Assert.DoesNotContain("native tls_listen is fail-closed", tls);
         string hostTls = File.ReadAllText(Path.Combine(root, "VireTls.cs"));
         Assert.Contains("EphemeralKeySet", hostTls);
-        Assert.Contains("X509KeyStorageFlags.Exportable", hostTls);
+        Assert.Contains("Exportable | X509KeyStorageFlags.EphemeralKeySet", hostTls);
         Assert.Contains("return ImportPemThenPfx(certPem, keyPem);", hostTls);
         Assert.Contains("SslStreamCertificateContext", hostTls);
         Assert.Contains("DeleteImportedKey", hostTls);
@@ -334,6 +334,7 @@ public class TlsServerTests : IDisposable
             {
                 File.WriteAllText(certPath, cert.ExportCertificatePem());
                 File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem());
+                VireTls.ReleaseListenCertificate(cert);
             }
         }
     }
