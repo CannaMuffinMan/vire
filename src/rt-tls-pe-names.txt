@@ -16,6 +16,8 @@ tls_ep_raw
 tls_ep_have
 iat_ep
 stub_ep_tls
+tls_fd
+tcp_socks
 trf_fail
 iat_cf
 iat_sz
@@ -92,7 +94,6 @@ tls_indesc8
 ths_asc1
 tls_status
 ths_nosend
-tls_fd
 rt_net_sendall
 ths_ok
 ths_append
@@ -147,6 +148,7 @@ iat_cst
 tls_wrap_bad
 tls_checkhost
 tls_captr
+tls_fd_sock
 tls_pe_after_tcp
 tls_conn_bad
 rt_connect

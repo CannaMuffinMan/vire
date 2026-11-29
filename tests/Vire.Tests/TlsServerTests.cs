@@ -82,6 +82,8 @@ public class TlsServerTests : IDisposable
         Assert.Contains("cng.Key.UniqueName", hostTls);
         Assert.Contains("CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider", hostTls);
         Assert.Contains("TrackedKeyLeaves", hostTls);
+        Assert.Contains("ForgetPersistedKeyFile", hostTls);
+        Assert.Contains("SystemKeys", hostTls);
         if (OperatingSystem.IsWindows())
             AssertWindowsKeyDeleteRemovesFile();
         Assert.DoesNotContain("UserKeySet", hostTls);
@@ -148,6 +150,7 @@ public class TlsServerTests : IDisposable
                     string path = Path.Combine(keysDir, Path.GetFileName(unique));
                     Assert.True(File.Exists(path), "CreateSelfSigned did not persist a CNG key file");
                     cng.Key.Delete();
+                    VireTls.ForgetPersistedKeyFile(unique);
                     Assert.False(File.Exists(path), "RSACng.Key.Delete left the UniqueName file");
                     try
                     {

@@ -437,6 +437,50 @@ public class TlsSchannelTests
         }
     }
 
+    [Fact]
+    public void NativePeTlsHookCallSaveRawDoesNotRecurse()
+    {
+        string root = DualMode.FindRoot();
+        string peSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        Assert.Contains("emitU8 with image, 67", peSrc);
+        Assert.DoesNotContain("emitU8 with image, 68", peSrc);
+        Assert.Contains("tls_fd_sock", peSrc);
+        Assert.Contains("tcp_socks", peSrc);
+        string net = File.ReadAllText(Path.Combine(root, "src", "rt-net-blob.txt"));
+        Assert.Contains("85c090900f8e", net);
+        Assert.DoesNotContain("4883f8ff0f84", net.Substring(0, Math.Min(net.Length, 800)));
+        string work = Path.Combine(root, "data", "tls-hook-call", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            File.WriteAllText(Path.Combine(work, "guest.vire"),
+                "define route with method, path, body\n  return \"{\\\"ok\\\":true}\"\nend\n" +
+                "define main\n  tls_listen with 0, \"data/tls-health.pfx\", \"x\"\nend\n");
+            DualMode.Proc compiled = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", Rel(work, "guest.vire"), Rel(work, "guest.hex"), "pe" },
+                root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            byte[] pe = HexToBytes(root, Rel(work, "guest.hex"));
+            byte[] jnz = HexBytes("4885c075");
+            int at = IndexOf(pe, jnz);
+            Assert.True(at >= 0, "tls_save_raw test/jnz missing");
+            int skip = pe[at + 4];
+            int retAt = at + 5 + skip;
+            Assert.True(retAt < pe.Length && pe[retAt] == 0xC3, "jnz skips the ret into the next call (hook recursion)");
+            Assert.Equal(0xE8, pe[retAt + 1]);
+            int callAt = retAt + 1;
+            int tgt = callAt + 5 + BitConverter.ToInt32(pe, callAt + 1);
+            int save = at - 7;
+            Assert.Equal(save, tgt);
+            Assert.True(IndexOf(pe, HexBytes("4883f80175")) >= 0, "tls_fd_sock cmp handle 1 missing");
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
     static string Rel(string work, string name)
     {
         string root = DualMode.FindRoot();

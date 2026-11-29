@@ -217,6 +217,7 @@ static class VireTls
                     RememberKeyLeaf(cngName);
                     try { machine = cng.Key.IsMachineKey; } catch (CryptographicException) { }
                     try { cng.Key.Delete(); } catch (CryptographicException) { }
+                    ForgetPersistedKeyFile(cngName);
                     if (cngName != null)
                     {
                         TryDeleteCng(cngName, true);
@@ -248,6 +249,7 @@ static class VireTls
                     try { if (cngName == null) cngName = ec.Key.KeyName; } catch (CryptographicException) { }
                     RememberKeyLeaf(cngName);
                     try { ec.Key.Delete(); } catch (CryptographicException) { }
+                    ForgetPersistedKeyFile(cngName);
                 }
             }
         }
@@ -264,6 +266,11 @@ static class VireTls
                 key.Delete();
         }
         catch (CryptographicException) { }
+        ForgetPersistedKeyFile(name);
+    }
+
+    internal static void ForgetPersistedKeyFile(string name)
+    {
         TryDeleteKeyFile(name);
     }
 
@@ -271,11 +278,17 @@ static class VireTls
     {
         if (string.IsNullOrEmpty(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return;
         string leaf = Path.GetFileName(name);
+        string app = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         string[] roots = new string[]
         {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Crypto", "Keys"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Crypto", "Keys"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft", "Crypto", "Keys")
+            Path.Combine(app, "Microsoft", "Crypto", "Keys"),
+            Path.Combine(local, "Microsoft", "Crypto", "Keys"),
+            Path.Combine(common, "Microsoft", "Crypto", "Keys"),
+            Path.Combine(common, "Microsoft", "Crypto", "SystemKeys"),
+            Path.Combine(common, "Microsoft", "Crypto", "RSA", "MachineKeys"),
+            Path.Combine(app, "Microsoft", "Crypto", "RSA")
         };
         foreach (string root in roots)
         {
