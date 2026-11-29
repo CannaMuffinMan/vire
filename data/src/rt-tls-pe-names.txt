@@ -159,6 +159,7 @@ iat_fct
 iat_fcc
 iat_fce
 tv_feng
+tenc_fail
 tls_sizes4
 tls_bufs36
 tls_bufs40
@@ -170,7 +171,6 @@ tls_desc4
 tls_desc8
 iat_enc
 tls_crypt_trace
-tenc_fail
 tls_plain_len
 tdc_recv
 tls_plain
@@ -183,11 +183,16 @@ tdc_d1
 tdc_d2
 tdc_d3
 tdc_plain
+tdc_xscan
+tdc_x0
 tdc_x1
 tdc_x2
 tdc_x3
-tdc_take
+tdc_nox
 tdc_xgo
+tdc_xpv
+tdc_xset
+tdc_take
 sac_fail
 tls_hs
 sac_bad

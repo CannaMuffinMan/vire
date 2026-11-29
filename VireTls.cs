@@ -18,6 +18,7 @@ static class VireTls
     static readonly HashSet<string> TrackedKeyLeaves = new HashSet<string>();
     static readonly List<X509Certificate2> HeldCerts = new List<X509Certificate2>();
     internal static string LastKeyDeleteNote = "";
+    static HashSet<string> ListenKeysBefore;
 
     internal static X509Certificate2 LoadPemPair(string certPath, string keyPath, int line, int column)
     {
@@ -106,10 +107,11 @@ static class VireTls
         X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable;
         if (!OperatingSystem.IsWindows())
             flags |= X509KeyStorageFlags.EphemeralKeySet;
-        HashSet<string> before = SnapshotUserKeyFiles();
+        if (ListenKeysBefore == null)
+            ListenKeysBefore = SnapshotUserKeyFiles();
         X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(pfx, password, flags);
         TrackCertificateKeys(loaded);
-        RememberAppearedKeys(before);
+        RememberAppearedKeys(ListenKeysBefore);
         return loaded;
     }
 
@@ -117,7 +119,7 @@ static class VireTls
     {
         if (cert == null) return;
         LastKeyDeleteNote = "";
-        HashSet<string> beforeKeys = SnapshotUserKeyFiles();
+        HashSet<string> beforeKeys = ListenKeysBefore != null ? ListenKeysBefore : SnapshotUserKeyFiles();
         X509Certificate2[] extra;
         lock (TrackedKeyLock)
         {
@@ -136,7 +138,11 @@ static class VireTls
         GC.Collect();
         GC.WaitForPendingFinalizers();
         ForgetTrackedWindowsKeys();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        Thread.Sleep(50);
         DeleteAppearedKeys(beforeKeys);
+        ListenKeysBefore = null;
         if (LastKeyDeleteNote.Length == 0)
             NoteDelete("ok");
     }
@@ -277,14 +283,39 @@ static class VireTls
         {
             if (before.Contains(path)) continue;
             RememberKeyLeaf(path);
-            try
+            bool gone = false;
+            for (int n = 0; n < 4; n++)
             {
-                File.Delete(path);
-                NoteDelete("ok:" + Path.GetFileName(path));
+                try
+                {
+                    File.Delete(path);
+                    gone = !File.Exists(path);
+                    if (gone)
+                    {
+                        NoteDelete("ok:" + Path.GetFileName(path));
+                        break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (n == 3)
+                        NoteDelete(ex.GetType().Name + ":" + Path.GetFileName(path));
+                }
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                Thread.Sleep(50);
             }
-            catch (Exception ex)
+            if (!gone && File.Exists(path))
             {
-                NoteDelete(ex.GetType().Name + ":" + Path.GetFileName(path));
+                try
+                {
+                    File.Delete(path);
+                    NoteDelete("ok:" + Path.GetFileName(path));
+                }
+                catch (Exception ex)
+                {
+                    NoteDelete(ex.GetType().Name + ":" + Path.GetFileName(path));
+                }
             }
         }
     }
@@ -564,10 +595,15 @@ static class VireTls
                 }
                 catch (PlatformNotSupportedException) { }
             }
-            HashSet<string> beforeAuth = SnapshotUserKeyFiles();
+            if (ListenKeysBefore == null)
+                ListenKeysBefore = SnapshotUserKeyFiles();
             ssl.AuthenticateAsServer(opts);
             TrackCertificateKeys(cert);
-            RememberAppearedKeys(beforeAuth);
+            RememberAppearedKeys(ListenKeysBefore);
+            X509Certificate loc = ssl.LocalCertificate;
+            X509Certificate2 loc2 = loc as X509Certificate2;
+            if (loc2 != null && !object.ReferenceEquals(loc2, cert))
+                HoldCert(loc2);
             return ssl;
         }
         catch (Exception)

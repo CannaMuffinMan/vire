@@ -76,7 +76,8 @@ public class TlsServerTests : IDisposable
         Assert.Contains("EphemeralKeySet", hostTls);
         Assert.Contains("X509KeyStorageFlags.Exportable", hostTls);
         Assert.Contains("DeleteAppearedKeys", hostTls);
-        Assert.Contains("RememberAppearedKeys(beforeAuth)", hostTls);
+        Assert.Contains("ListenKeysBefore", hostTls);
+        Assert.Contains("RememberAppearedKeys(ListenKeysBefore)", hostTls);
         Assert.Contains("return ImportPemThenPfx(certPem, keyPem);", hostTls);
         Assert.Contains("TryDeleteKeyFile", hostTls);
         Assert.Contains("SslStreamCertificateContext", hostTls);
