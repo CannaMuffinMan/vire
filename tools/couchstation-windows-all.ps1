@@ -278,8 +278,8 @@ Run-Proof "session-prove-pe" {
     $script:LastCommand = "Compile-VireNative compile-native.vire data/session-prove.vire data/session-prove.hex pe"
     Write-ProofLog "COMMAND $($script:LastCommand)"
     Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel "data/session-prove.vire" -HexRel "data/session-prove.hex" -OutPath (Join-Path $Data "session-prove.exe") -Pe
-    $peOut = & (Join-Path $Data "session-prove.exe") | Out-String
-    $hostOut = & dotnet exec $VireDll $src | Out-String
+    $peOut = ((& (Join-Path $Data "session-prove.exe") | Out-String) -replace "`r", "").Trim()
+    $hostOut = ((& dotnet exec $VireDll $src | Out-String) -replace "`r", "").Trim()
     if ($peOut -ne $hostOut) { throw "session-prove host vs PE stdout mismatch" }
     Log "session_prove_host_native_match"
 }

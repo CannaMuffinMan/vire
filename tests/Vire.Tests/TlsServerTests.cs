@@ -263,6 +263,8 @@ public class TlsServerTests : IDisposable
         Assert.DoesNotContain("UserKeySet", hostTls);
         Assert.DoesNotContain("LoadPkcs12(pfx, (string)null", hostTls);
         string auth = File.ReadAllText(Path.Combine(root, "tools", "post-block-auth-windows.ps1"));
+        Assert.Contains("[void]$blockArgs.Add(\"pe\")", auth);
+        Assert.Contains("Ensure-VireGen1", auth);
         Assert.Contains("Read-SharedText", auth);
         Assert.DoesNotContain("ReadAllText($outLog)", auth);
         Assert.Contains("\"/health\"", File.ReadAllText(Path.Combine(root, "guest-health-tls.vire")));

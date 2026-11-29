@@ -246,11 +246,23 @@ grep -q "about.html" "$STAGE/nat_okp.txt"
 echo "dist path CLI host-vs-native match"
 
 echo "== rpc JWT CLI + gated GET =="
-dotnet exec "$VIRE_DLL" "$STAGE/rpc-portal-go.vire" "9" jwt-sign "$SECRET" "$NOW" "-" "-" "-" "$RPC_PAY" >"$STAGE/host_rpc_jwt.txt"
-"$STAGE/rpc-portal-go.elf" "9" jwt-sign "$SECRET" "$NOW" "-" "-" "-" "$RPC_PAY" >"$STAGE/nat_rpc_jwt.txt"
+mkdir -p "$STAGE/data"
+printf '%s' "$RPC_PAY" >"$ROOT/data/jwt-pay.json"
+printf '%s' "$RPC_PAY" >"$STAGE/data/jwt-pay.json"
+dotnet exec "$VIRE_DLL" "$STAGE/rpc-portal-go.vire" "9" jwt-sign "$SECRET" "$NOW" "-" "-" "-" "@data/jwt-pay.json" >"$STAGE/host_rpc_jwt.txt"
+"$STAGE/rpc-portal-go.elf" "9" jwt-sign "$SECRET" "$NOW" "-" "-" "-" "@data/jwt-pay.json" >"$STAGE/nat_rpc_jwt.txt"
 cmp -s "$STAGE/host_rpc_jwt.txt" "$STAGE/nat_rpc_jwt.txt"
 TOK="$(awk 'NR==2 {print}' "$STAGE/host_rpc_jwt.txt")"
 test -n "$TOK"
+python3 - "$TOK" "$RPC_PAY" <<'PY'
+import base64, sys
+tok, want = sys.argv[1], sys.argv[2]
+p = tok.split(".")[1]
+p += "=" * ((4 - len(p) % 4) % 4)
+got = base64.urlsafe_b64decode(p.encode()).decode()
+if got != want:
+    raise SystemExit("jwt decoded payload mismatch")
+PY
 dotnet exec "$VIRE_DLL" "$STAGE/rpc-portal-go.vire" "9" jwt-verify "$SECRET" "$NOW" "-" "-" "$TOK" >"$STAGE/host_rpc_v.txt"
 "$STAGE/rpc-portal-go.elf" "9" jwt-verify "$SECRET" "$NOW" "-" "-" "$TOK" >"$STAGE/nat_rpc_v.txt"
 cmp -s "$STAGE/host_rpc_v.txt" "$STAGE/nat_rpc_v.txt"
@@ -348,8 +360,11 @@ stop_guest "$HOST_PID"
 stop_guest "$NAT_PID"
 
 echo "== dev-portal JWT session =="
-dotnet exec "$VIRE_DLL" "$STAGE/dev-portal-go.vire" "9" jwt-sign "$SECRET" "$NOW" "-" "-" "1" "$DEV_PAY" >"$STAGE/host_dev_jwt.txt"
-"$STAGE/dev-portal-go.elf" "9" jwt-sign "$SECRET" "$NOW" "-" "-" "1" "$DEV_PAY" >"$STAGE/nat_dev_jwt.txt"
+mkdir -p "$STAGE/data"
+printf '%s' "$DEV_PAY" >"$ROOT/data/dev-jwt-pay.json"
+printf '%s' "$DEV_PAY" >"$STAGE/data/dev-jwt-pay.json"
+dotnet exec "$VIRE_DLL" "$STAGE/dev-portal-go.vire" "9" jwt-sign "$SECRET" "$NOW" "-" "-" "1" "@data/dev-jwt-pay.json" >"$STAGE/host_dev_jwt.txt"
+"$STAGE/dev-portal-go.elf" "9" jwt-sign "$SECRET" "$NOW" "-" "-" "1" "@data/dev-jwt-pay.json" >"$STAGE/nat_dev_jwt.txt"
 cmp -s "$STAGE/host_dev_jwt.txt" "$STAGE/nat_dev_jwt.txt"
 DTOK="$(awk 'NR==2 {print}' "$STAGE/host_dev_jwt.txt")"
 test -n "$DTOK"
