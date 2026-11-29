@@ -265,11 +265,6 @@ def assemble():
         raise SystemExit("unhandled: " + stmt)
 
     exec_fn("emitTlsPeGuest")
-    sha = git_short().encode("ascii")
-    if "txt_tls_bld" in a.labels:
-        off = a.labels["txt_tls_bld"]
-        # tls_bld=XXXXXXX\n  (16 bytes; pack stamps HEAD)
-        a.image[off : off + 16] = b"tls_bld=" + sha + b"\n"
     names = []
     for _, n, _ in a.fixes:
         if n not in names:
@@ -290,7 +285,16 @@ def assemble():
     return bytes(a.image), pin_raw, fix_raw, names, a
 
 
-def write_packed(blob, pin_raw, fix_raw, names):
+def stamp_build_id(blob, labels):
+    raw = bytearray(blob)
+    if "txt_tls_bld" in labels:
+        off = labels["txt_tls_bld"]
+        raw[off : off + 16] = b"tls_bld=" + git_short().encode("ascii") + b"\n"
+    return bytes(raw)
+
+
+def write_packed(blob, pin_raw, fix_raw, names, labels):
+    blob = stamp_build_id(blob, labels)
     blob_hex = blob.hex()
     for dest in (ROOT / "src", ROOT / "data" / "src"):
         dest.mkdir(parents=True, exist_ok=True)
@@ -301,9 +305,10 @@ def write_packed(blob, pin_raw, fix_raw, names):
 
 
 def check_packed():
-    blob, pin_raw, fix_raw, names, _ = assemble()
+    blob, pin_raw, fix_raw, names, a = assemble()
+    off = a.labels.get("txt_tls_bld")
     want = {
-        "rt-tls-pe-blob.txt": blob.hex(),
+        "rt-tls-pe-blob.txt": None,
         "rt-tls-pe-pins.txt": pin_raw.hex(),
         "rt-tls-pe-fixes.txt": fix_raw.hex(),
         "rt-tls-pe-names.txt": "\n".join(names) + "\n",
@@ -313,16 +318,23 @@ def check_packed():
         for name, text in want.items():
             path = dest / name
             got = path.read_text() if path.exists() else ""
-            if got != text:
+            if name == "rt-tls-pe-blob.txt":
+                got_b = bytes.fromhex(got.strip()) if got.strip() else b""
+                exp = bytearray(blob)
+                if off is not None and len(got_b) == len(exp) and got_b[off : off + 8] == b"tls_bld=":
+                    exp[off : off + 16] = got_b[off : off + 16]
+                if bytes(exp) != got_b:
+                    bad.append(str(path.relative_to(ROOT)))
+            elif got != text:
                 bad.append(str(path.relative_to(ROOT)))
     if bad:
         raise SystemExit("blob!=pack(source): " + ", ".join(bad))
-    print("blob==pack(source) ok", "blob_bytes", len(blob), "tls_bld", git_short())
+    print("blob==pack(source) ok", "blob_bytes", len(blob), "tls_bld_slot", "txt_tls_bld")
 
 
 def run():
     blob, pin_raw, fix_raw, names, a = assemble()
-    write_packed(blob, pin_raw, fix_raw, names)
+    write_packed(blob, pin_raw, fix_raw, names, a.labels)
     quoted = ", ".join('"' + n + '"' for n in names)
     print("define tlsPeNames")
     print("  return [" + quoted + "]")
