@@ -745,7 +745,9 @@ public class TlsSchannelTests
             Assert.True(maxLoad > 0);
             Assert.Contains("139, 13", enc.Substring(Math.Max(0, maxLoad - 80), 80));
             Assert.DoesNotContain("emitRelTail with image, fixes, \"tls_sizes8\"", enc);
-            Assert.Contains("139, 69, 176, 72, 1, 69, 240, 41, 69, 192", enc);
+            Assert.Contains("137, 69, 176, 137, 69, 184", enc);
+            Assert.Contains("139, 69, 184, 133, 192, 126, 22, 59, 69, 192, 119, 17, 72, 1, 69, 240, 41, 69, 192", enc);
+            Assert.DoesNotContain("139, 69, 176, 72, 1, 69, 240, 41, 69, 192", enc);
             Assert.DoesNotContain("76, 1, 238", enc);
             Assert.Contains("emitJmpTo with image, fixes, \"tenc_more\"", enc);
             string park = File.ReadAllText(Path.Combine(root, "src", "rt-tls.vire"));
@@ -797,8 +799,10 @@ public class TlsSchannelTests
         Assert.True(IndexOf(loop, new byte[] { 0x8B, 0x0D }) >= 0, "mov ecx, [tls_sizes8] (cbMaximumMessage at +8)");
         Assert.True(IndexOf(loop, new byte[] { 0xB9, 0x00, 0x40, 0x00, 0x00 }) >= 0, "default 16384 in ecx");
         byte[] enc = Slice(blob, pins["tls_enc"], pins["tls_dec"]);
-        Assert.True(IndexOf(enc, new byte[] { 0x8B, 0x45, 0xB0, 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0 }) >= 0,
-            "ptr += chunk; remaining -= chunk from the chunk slot, not SecBuffer cbBuffer");
+        Assert.True(IndexOf(enc, new byte[] { 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0 }) >= 0,
+            "ptr += chunk; remaining -= frozen [rbp-72], not SecBuffer cbBuffer");
+        Assert.True(IndexOf(enc, new byte[] { 0x8B, 0x45, 0xB8, 0x85, 0xC0, 0x7E }) >= 0,
+            "remaining fail-closed if frozen chunk <= 0");
         Assert.True(IndexOf(enc, new byte[] { 0x01, 0x45, 0xC0 }) < 0, "remaining must not be added to");
         string encSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
         int crypt = encSrc.IndexOf("define emitTlsCrypt", StringComparison.Ordinal);
@@ -864,7 +868,7 @@ public class TlsSchannelTests
         }
         string joined = string.Join(" ", seq);
         Assert.Contains("call:tls_secbuf_trace iat:iat_enc call:tls_secbuf_trace", joined);
-        Assert.Contains("call:tls_copy call:tls_copy call:tls_copy call:rt_net_sendall iat:iat_wge call:tls_snd_trace", joined);
+        Assert.Contains("call:tls_copy call:tls_copy call:tls_copy call:rt_net_sendall iat:iat_wge call:tls_snd_trace call:tls_crypt_trace", joined);
         int sb0 = seq.IndexOf("call:tls_secbuf_trace");
         int iat = seq.IndexOf("iat:iat_enc");
         int sb1 = seq.LastIndexOf("call:tls_secbuf_trace");
@@ -875,9 +879,46 @@ public class TlsSchannelTests
         }
         int send = seq.IndexOf("call:rt_net_sendall");
         int snd = seq.IndexOf("call:tls_snd_trace");
-        Assert.True(sb0 >= 0 && sb0 < iat && iat < sb1 && sb1 < packCopy && packCopy < send && send < snd, joined);
+        int crypt = seq.IndexOf("call:tls_crypt_trace");
+        Assert.True(sb0 >= 0 && sb0 < iat && iat < sb1 && sb1 < packCopy && packCopy < send && send < snd && snd < crypt, joined);
         Assert.Contains("4585c0740f8a02880148ffc148ffc241ffc875f1c3", File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")));
         Assert.DoesNotContain("4d85c0740f8a02880148ffc148ffc249ffc875f1c3", File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")));
+    }
+
+    [Fact]
+    public void PackedTlsEncStubEncryptOneRecordNoSpin()
+    {
+        byte[] fdfdfd7Sub = new byte[] { 0x8B, 0x45, 0xB0, 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0 };
+        int rem = 0x4c;
+        int spins = 0;
+        while (rem > 0 && spins < 64)
+        {
+            int chunk = rem > 0x4000 ? 0x4000 : rem;
+            int dataAfter = chunk >= 0x4c ? 0x2f : chunk;
+            rem -= dataAfter;
+            spins++;
+        }
+        Assert.True(spins > 1, "fdfdfd7 remaining-=ciphertext(0x2f) must leftover 0x1d and spin");
+
+        string root = DualMode.FindRoot();
+        byte[] blob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt")));
+        string[] names = File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Dictionary<string, int> pins = ParsePins(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-pins.txt")), names);
+        byte[] enc = Slice(blob, pins["tls_enc"], pins["tls_dec"]);
+        Assert.True(IndexOf(enc, fdfdfd7Sub) < 0, "fdfdfd7 subtracted [rbp-80] after traces could smash it");
+        Assert.True(IndexOf(enc, new byte[] { 0x8B, 0x45, 0xB8, 0x85, 0xC0, 0x7E }) >= 0, "frozen chunk [rbp-72] with jle fail-closed");
+
+        EncStubRun run = RunEncStub(0x4c, 0x4000, true);
+        Assert.Equal(0, run.Status);
+        Assert.Equal(1, run.Sends);
+        Assert.Equal(1, run.Iters);
+        Assert.Equal(0, run.Remaining);
+        Assert.Equal(0x69, run.LastTot);
+        EncStubRun shrink = RunEncStub(0x4c, 0x4000, false);
+        Assert.Equal(0, shrink.Status);
+        Assert.Equal(1, shrink.Sends);
+        Assert.Equal(0, shrink.Remaining);
+        Assert.Equal(0x4c, shrink.LastTot);
     }
 
     [Fact]
@@ -977,8 +1018,10 @@ public class TlsSchannelTests
                     root);
                 Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
                 byte[] pe = HexToBytes(root, hexRel);
-                Assert.True(IndexOf(pe, new byte[] { 0x8B, 0x45, 0xB0, 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0 }) >= 0,
-                    "compiled PE missing tls_enc ptr+=chunk remaining-=chunk");
+                Assert.True(IndexOf(pe, new byte[] { 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0 }) >= 0,
+                    "compiled PE missing tls_enc ptr+=chunk remaining-=frozen chunk");
+                Assert.True(IndexOf(pe, new byte[] { 0x8B, 0x45, 0xB8, 0x85, 0xC0, 0x7E }) >= 0,
+                    "compiled PE missing remaining fail-closed");
                 string ascii = Encoding.ASCII.GetString(pe);
                 Assert.Contains("tls_bld=" + sha, ascii);
                 Assert.Contains("plain_off=", ascii);
@@ -1220,6 +1263,54 @@ public class TlsSchannelTests
         if (mod == 1) at++;
         if (mod == 2) at += 4;
         return at;
+    }
+
+    struct EncStubRun
+    {
+        public int Status;
+        public int Sends;
+        public int Iters;
+        public int Remaining;
+        public int LastTot;
+    }
+
+    static EncStubRun RunEncStub(int len, int maxMsg, bool keepPlainDataCb)
+    {
+        EncStubRun run = new EncStubRun();
+        int remaining = len;
+        int orig = len;
+        int prev = remaining + 1;
+        while (remaining > 0)
+        {
+            run.Iters++;
+            if (run.Iters > 8)
+            {
+                run.Status = -1;
+                run.Remaining = remaining;
+                return run;
+            }
+            if (remaining >= prev)
+            {
+                run.Status = -1;
+                run.Remaining = remaining;
+                return run;
+            }
+            prev = remaining;
+            int ecx = maxMsg == 0 ? 16384 : maxMsg;
+            if (ecx == 0) { run.Status = -1; return run; }
+            int chunk = remaining <= ecx ? remaining : ecx;
+            if (chunk <= 0) { run.Status = -1; return run; }
+            int dataAfter = keepPlainDataCb ? chunk : (chunk >= 0x4c ? 0x2f : chunk);
+            int tot = 0xd + dataAfter + 0x10;
+            run.Sends++;
+            run.LastTot = tot;
+            if (chunk > remaining) { run.Status = -1; return run; }
+            remaining -= chunk;
+            if (remaining > orig) { run.Status = -1; run.Remaining = remaining; return run; }
+        }
+        run.Status = 0;
+        run.Remaining = remaining;
+        return run;
     }
 
     static int[] EncChunks(int len, int maxmsg)

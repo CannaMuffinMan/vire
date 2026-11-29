@@ -182,10 +182,10 @@ tls_desc4
 tls_desc8
 tls_secbuf_trace
 iat_enc
-tls_crypt_trace
 tls_plain
 iat_wge
 tls_snd_trace
+tls_crypt_trace
 tenc_more
 tdc_recv
 tdc_have

@@ -732,8 +732,10 @@ define emitTlsCrypt with image, fixes, labels
   pin with labels, "tenc_chunk", image
   emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "tenc_fail"
-  emitList with image, [137, 69, 176, 137, 5]
-  emitRel with image, fixes, "tls_plain_off"
+  ~ Freeze chunk at [rbp-72] (B8). Traces/EncryptMessage smash [rbp-80];
+  ~ remaining must subtract this copy, never post-encrypt DATA cb (0x2f) or
+  ~ a leftover pv byte (0xc3). 0x4c-0x2f=0x1d is hdr+trl and the spin stride.
+  emitList with image, [137, 69, 176, 137, 69, 184]
   emitList with image, [139, 69, 192, 137, 5]
   emitRel with image, fixes, "tls_dec_have"
   emitList with image, [139, 5]
@@ -788,7 +790,6 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [137, 5]
   emitRel with image, fixes, "tls_status"
   emitCallTo with image, fixes, "tls_secbuf_trace"
-  emitCallTo with image, fixes, "tls_crypt_trace"
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_status"
   emitList with image, [133, 192, 15, 133]
@@ -844,15 +845,15 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [137, 5]
   emitRel with image, fixes, "tls_bufs52"
   emitCallTo with image, fixes, "tls_snd_trace"
+  emitCallTo with image, fixes, "tls_crypt_trace"
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_bufs48"
   emitList with image, [133, 192, 15, 136]
   emitRel with image, fixes, "tenc_fail"
   pin with labels, "tenc_send", image
   pin with labels, "tenc_sent", image
-  emitList with image, [139, 69, 176, 72, 1, 69, 240, 41, 69, 192]
-  emitList with image, [139, 69, 192, 137, 5]
-  emitRel with image, fixes, "tls_plain_len"
+  ~ eax=frozen chunk. jle/ja short to tenc_fail (after tenc_ok).
+  emitList with image, [139, 69, 184, 133, 192, 126, 22, 59, 69, 192, 119, 17, 72, 1, 69, 240, 41, 69, 192]
   emitJmpTo with image, fixes, "tenc_more"
   pin with labels, "tenc_ok", image
   emitList with image, [139, 69, 248]
