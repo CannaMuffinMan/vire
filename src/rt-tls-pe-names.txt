@@ -47,8 +47,9 @@ tls_cflags
 tfc_set
 tls_sch4
 tls_sch8
-tls_sch44
 tls_sch72
+tls_sch56
+tfc_ach
 tls_sch16
 txt_unisp
 tls_cred

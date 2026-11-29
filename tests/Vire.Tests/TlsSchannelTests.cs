@@ -133,6 +133,61 @@ public class TlsSchannelTests
     }
 
     [Fact]
+    public void NativePeAchCallSiteNullsPvLogonIdAndUsesX64SchannelCred()
+    {
+        string root = DualMode.FindRoot();
+        string peSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        int start = peSrc.IndexOf("define emitTlsFillCred", StringComparison.Ordinal);
+        int stop = peSrc.IndexOf("define emitTlsSetupOut", StringComparison.Ordinal);
+        Assert.True(start >= 0 && stop > start);
+        string fill = peSrc.Substring(start, stop - start);
+        Assert.Contains("xor r9d", fill);
+        Assert.Contains("[49, 201, 69, 49, 201, 72, 141, 21]", fill);
+        Assert.Contains("emitU8 with image, 6", fill);
+        Assert.DoesNotContain("emitU8 with image, 7", fill);
+        Assert.Contains("fixes, \"tls_cflags\"", fill);
+        int flagsTo = fill.IndexOf("fixes, \"tls_sch72\"", StringComparison.Ordinal);
+        int protoTo = fill.IndexOf("fixes, \"tls_sch56\"", StringComparison.Ordinal);
+        Assert.True(flagsTo >= 0 && protoTo >= 0);
+        int flagsFrom = fill.LastIndexOf("fixes, \"tls_cflags\"", flagsTo, StringComparison.Ordinal);
+        int protoFrom = fill.LastIndexOf("fixes, \"tls_proto\"", protoTo, StringComparison.Ordinal);
+        Assert.True(flagsFrom >= 0 && flagsTo > flagsFrom && flagsTo - flagsFrom < 120);
+        Assert.True(protoFrom >= 0 && protoTo > protoFrom && protoTo - protoFrom < 120);
+        Assert.DoesNotContain("fixes, \"tls_sch44\"", fill);
+        string bss = File.ReadAllText(Path.Combine(root, "src", "rt-tls.vire"));
+        int sch = bss.IndexOf("pin with labels, \"tls_sch\"", StringComparison.Ordinal);
+        int sch56 = bss.IndexOf("pin with labels, \"tls_sch56\"", StringComparison.Ordinal);
+        int sch72 = bss.IndexOf("pin with labels, \"tls_sch72\"", StringComparison.Ordinal);
+        Assert.True(sch >= 0 && sch56 > sch && sch72 > sch56);
+        string layout = bss.Substring(sch, sch72 - sch);
+        Assert.Contains("tls_sch4", layout);
+        Assert.Contains("tls_sch8", layout);
+        Assert.Contains("tls_sch16", layout);
+        string work = Path.Combine(root, "data", "tls-ach", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            File.WriteAllText(Path.Combine(work, "guest.vire"),
+                "define main\n  tls_connect with \"127.0.0.1\", 443, \"localhost\", \"\"\nend\n");
+            DualMode.Proc compiled = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", Rel(work, "guest.vire"), Rel(work, "guest.hex"), "pe" },
+                root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            byte[] pe = HexToBytes(root, Rel(work, "guest.hex"));
+            Assert.True(IndexOf(pe, HexBytes("31c94531c9488d15")) >= 0, "ACH missing xor ecx / xor r9d / lea rdx");
+            Assert.True(IndexOf(pe, HexBytes("41b8020000004885c0740641b801000000")) >= 0,
+                "ACH outbound SECPKG_CRED_OUTBOUND then jz +6 then inbound SECPKG_CRED_INBOUND");
+            Assert.True(IndexOf(pe, HexBytes("41b8020000004885c07407")) < 0,
+                "ACH jz +7 after outbound r8d=2 still present (skips into xor r9d)");
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
     public void NativePeTlsZeroHelperWritesRcxNotRax()
     {
         // FAIL_BEFORE: packed tls_zero was 85d27409c60000 (mov [rax],0 after BOOL TRUE).

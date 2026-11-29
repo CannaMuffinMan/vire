@@ -93,10 +93,12 @@ static class VireTls
 
     internal static X509Certificate2 LoadPkcs12ForListen(byte[] pfx, string password)
     {
-        return X509CertificateLoader.LoadPkcs12(
-            pfx,
-            password,
-            X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
+        // Windows Schannel cannot use EphemeralKeySet (SEC_E_UNKNOWN_CREDENTIALS /
+        // handshake EOF). Persist Exportable, then DeleteImportedKey + file delete.
+        X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable;
+        if (!OperatingSystem.IsWindows())
+            flags |= X509KeyStorageFlags.EphemeralKeySet;
+        return X509CertificateLoader.LoadPkcs12(pfx, password, flags);
     }
 
     internal static void ReleaseListenCertificate(X509Certificate2 cert)

@@ -151,10 +151,12 @@ static class ProofTls
 
     public static X509Certificate2 LoadStubPfx(string pfxPath, string password)
     {
-        return X509CertificateLoader.LoadPkcs12FromFile(
-            pfxPath,
-            password,
-            X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
+        X509Certificate2 cert = X509CertificateLoader.LoadPkcs12FromFile(pfxPath, password, X509KeyStorageFlags.Exportable);
+        AppDomain.CurrentDomain.ProcessExit += delegate
+        {
+            try { ForgetWindowsKey(cert); } catch (Exception) { }
+        };
+        return cert;
     }
 
     public static int TlsEcho(string pfxPath, string password)

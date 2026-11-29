@@ -44,22 +44,22 @@ elif grep -q "PersistKeySet" "$tls"; then
 else
   echo "PASS host_pem_no_persistkeyset"
 fi
-if grep -F -q "32769" "$pe" && ! grep -q "emitU32 with image, 65537" "$pe"; then
-  echo "PASS pe_pfx_no_persist_exportable"
+if grep -q "emitU32 with image, 32769" "$pe" || grep -q "emitU32 with image, 65537" "$pe"; then
+  echo "FAIL pe_pfx_persist (want PFXImport dwFlags 0, not NO_PERSIST/VBS)"
+  fail=1
 else
-  echo "FAIL pe_pfx_no_persist_exportable (want PKCS12_NO_PERSIST_KEY|CRYPT_EXPORTABLE=32769)"
+  echo "PASS pe_pfx_persist"
+fi
+if grep -F -q "tls_sch72" "$pe" && grep -F -q "tls_sch56" "$pe" && grep -q "emitU8 with image, 6" "$pe"; then
+  echo "PASS pe_schannel_dwflags_offset72_ach_jz6"
+else
+  echo "FAIL pe_schannel_dwflags_offset72_ach_jz6"
   fail=1
 fi
-if grep -F -q "tls_sch44" "$pe" && grep -F -q "tls_sch44" "$ROOT/src/rt-tls.vire"; then
-  echo "PASS pe_schannel_dwflags_offset44"
+if grep -q "TryDeleteKeyFile" "$tls" && grep -q "return ImportPemThenPfx(certPem, keyPem);" "$tls"; then
+  echo "PASS host_pem_persist_and_delete"
 else
-  echo "FAIL pe_schannel_dwflags_offset44"
-  fail=1
-fi
-if grep -q "Exportable | X509KeyStorageFlags.EphemeralKeySet" "$tls" && grep -q "return ImportPemThenPfx(certPem, keyPem);" "$tls"; then
-  echo "PASS host_pem_ephemeralkeyset"
-else
-  echo "FAIL host_pem_ephemeralkeyset"
+  echo "FAIL host_pem_persist_and_delete"
   fail=1
 fi
 if grep -F -q "85d2740ac6010048ffc1ffca75f6c3" "$pe" && ! grep -F -q "85d27409c6000048ffc1ffc975f7c3" "$pe"; then

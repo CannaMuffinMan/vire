@@ -34,20 +34,20 @@ if ($pe -match 'fixes, "tls_plain"' -and $pe -match 'fixes, "tls_outbuf8"') {
 } else {
     Fail "src_hs_out_tls_plain"
 }
-if ($tlsCs -match "Exportable \| X509KeyStorageFlags.EphemeralKeySet" -and $tlsCs -match "return ImportPemThenPfx\(certPem, keyPem\);") {
-    P "PASS src_host_ephemeral_exportable"
+if ($tlsCs -match "TryDeleteKeyFile" -and $tlsCs -match "return ImportPemThenPfx\(certPem, keyPem\);") {
+    P "PASS src_host_persist_and_delete"
 } else {
-    Fail "src_host_ephemeral_exportable"
+    Fail "src_host_persist_and_delete"
 }
 if ($pe -match "85d2740ac6010048ffc1ffca75f6c3" -and $pe -notmatch "85d27409c6000048ffc1ffc975f7c3") {
     P "PASS src_tls_zero_rcx"
 } else {
     Fail "src_tls_zero_rcx"
 }
-if ($pe -match "emitU32 with image, 32769" -and $pe -notmatch "emitU32 with image, 65537") {
-    P "PASS src_pe_pfx_32769"
+if ($pe -notmatch "emitU32 with image, 32769" -and $pe -match "tls_sch56" -and $pe -match "emitU8 with image, 6") {
+    P "PASS src_pe_ach_jz6_sch56"
 } else {
-    Fail "src_pe_pfx_32769"
+    Fail "src_pe_ach_jz6_sch56"
 }
 if ($tlsCs -match "PersistKeySet" -or $tlsCs -match "MachineKeySet") {
     Fail "src_host_no_persist_flags"

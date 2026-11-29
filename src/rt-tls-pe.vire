@@ -225,9 +225,9 @@ define emitTlsLoadPfx with image, fixes, labels
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_pw"
   emitList with image, [65, 184]
-  ~ PKCS12_NO_PERSIST_KEY|CRYPT_EXPORTABLE. VIRTUAL_ISOLATION_KEY (65537) needs VBS
-  ~ and PFXImportCertStore returns NULL on stock Windows 11 → tls_listen exit 1.
-  emitU32 with image, 32769
+  ~ dwFlags 0: persist the CNG key. PKCS12_NO_PERSIST_KEY (0x8000) makes
+  ~ AcquireCredentialsHandleA return SEC_E_UNKNOWN_CREDENTIALS on SChannel.
+  emitU32 with image, 0
   let image be emitIat with image, fixes, "iat_pfx"
   emitList with image, [72, 133, 192, 15, 132]
   emitRel with image, fixes, "tpx_fail"
@@ -277,7 +277,8 @@ define emitTlsFillCred with image, fixes, labels
   emitU32 with image, 10240
   emitList with image, [199, 5]
   emitRel with image, fixes, "tls_cflags"
-  emitU32 with image, 4194352
+  ~ SCH_USE_STRONG_CRYPTO | SCH_CRED_NO_DEFAULT_CREDS | SCH_CRED_MANUAL_CRED_VALIDATION
+  emitU32 with image, 4194328
   emitJmpTo with image, fixes, "tfc_set"
   pin with labels, "tfc_srv", image
   emitList with image, [199, 5]
@@ -294,32 +295,39 @@ define emitTlsFillCred with image, fixes, labels
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_sch8"
   pin with labels, "tfc_set", image
-  ~ SCHANNEL_CRED dwFlags is at +44; grbitEnabledProtocols (legacy) at +72.
-  ~ Writing flags at +72 put SCH_USE_STRONG_CRYPTO into protocols and left
-  ~ dwFlags 0, so PE clients used the system root store (handshake failed).
+  ~ x64 SCHANNEL_CRED: grbitEnabledProtocols @56, dwFlags @72 (not +44).
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_cflags"
   emitList with image, [137, 5]
-  emitRel with image, fixes, "tls_sch44"
+  emitRel with image, fixes, "tls_sch72"
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_proto"
   emitList with image, [137, 5]
-  emitRel with image, fixes, "tls_sch72"
+  emitRel with image, fixes, "tls_sch56"
+  emitList with image, [72, 139, 5]
+  emitRel with image, fixes, "tls_server"
+  emitList with image, [72, 133, 192, 15, 133]
+  emitRel with image, fixes, "tfc_ach"
   emitList with image, [72, 139, 5]
   emitRel with image, fixes, "tls_store"
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_sch16"
-  emitList with image, [49, 201, 72, 141, 21]
+  pin with labels, "tfc_ach", image
+  ~ ACH Win64: rcx=pszPrincipal NULL, rdx=package, r8=fCredentialUse,
+  ~ r9=pvLogonId NULL, [rsp+20h]=pAuthData, +28h/+30h NULL, +38h phCredential,
+  ~ +40h ptsExpiry. jz +6 skips only inbound mov r8d,1 (6 bytes). jz +7
+  ~ landed in xor r9d and left r9 as CryptStringToBinaryA pbBinary.
+  emitList with image, [49, 201, 69, 49, 201, 72, 141, 21]
   emitRel with image, fixes, "txt_unisp"
   emitList with image, [72, 139, 5]
   emitRel with image, fixes, "tls_server"
   emitList with image, [65, 184]
   emitU32 with image, 2
   emitList with image, [72, 133, 192, 116]
-  emitU8 with image, 7
+  emitU8 with image, 6
   emitList with image, [65, 184]
   emitU32 with image, 1
-  emitList with image, [69, 49, 201, 72, 141, 5]
+  emitList with image, [72, 141, 5]
   emitRel with image, fixes, "tls_sch"
   emitList with image, [72, 137, 68, 36, 32, 72, 199, 68, 36, 40, 0, 0, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0]
   emitList with image, [72, 141, 5]

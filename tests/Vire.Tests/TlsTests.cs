@@ -76,13 +76,15 @@ public class TlsTests
         string peTlsSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
         Assert.Contains("85d2740ac6010048ffc1ffca75f6c3", peTlsSrc);
         Assert.DoesNotContain("85d27409c6000048ffc1ffc975f7c3", peTlsSrc);
-        Assert.Contains("32769", peTlsSrc);
+        Assert.Contains("SEC_E_UNKNOWN_CREDENTIALS", peTlsSrc);
+        Assert.DoesNotContain("emitU32 with image, 32769", peTlsSrc);
         Assert.DoesNotContain("emitU32 with image, 65537", peTlsSrc);
+        Assert.Contains("tls_sch56", peTlsSrc);
+        Assert.Contains("tls_sch72", peTlsSrc);
         Assert.Contains("CRYPT_STRING_BASE64_ANY", peTlsSrc);
         Assert.Contains("[49, 210, 65, 184]\n  emitU32 with image, 6", peTlsSrc);
         Assert.DoesNotContain("[49, 210, 65, 184]\n  emitU32 with image, 1", peTlsSrc);
         Assert.Contains("emitRel with image, fixes, \"tls_plain\"\n  emitList with image, [72, 137, 5]\n  emitRel with image, fixes, \"tls_outbuf8\"", peTlsSrc);
-        Assert.Contains("tls_sch44", peTlsSrc);
         Assert.Contains("tls_sch44", File.ReadAllText(Path.Combine(root, "src", "rt-tls.vire")));
         Assert.Contains("needWs", File.ReadAllText(Path.Combine(root, "compile-native.vire")));
         Assert.Contains("openPeTlsImage", File.ReadAllText(Path.Combine(root, "src", "pe.vire")));
@@ -103,7 +105,8 @@ public class TlsTests
         Assert.Contains("iat_asc", peTls);
         Assert.Contains("iat_enc", peTls);
         Assert.DoesNotContain("SCH_CRED_NO_SERVERNAME_CHECK", peTls);
-        Assert.DoesNotContain("SCH_CRED_MANUAL_CRED_VALIDATION", peTls);
+        Assert.Contains("SCH_CRED_MANUAL_CRED_VALIDATION", peTls);
+        Assert.Contains("SCH_CRED_NO_DEFAULT_CREDS", peTls);
         Assert.DoesNotContain("SCH_CRED_IGNORE_NO_REVOCATION_CHECK", peTls);
         Assert.Contains("openTlsPeImage", File.ReadAllText(Path.Combine(root, "src", "pe.vire")));
         Assert.Contains("openTlsPeImage", native);
