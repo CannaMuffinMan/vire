@@ -1,3 +1,40 @@
+# Security fuzzing (round 4d)
+
+`IlInstrument` now inserts AFL `loc^prev` probes with `ILProcessor.InsertBefore` on the original instruction references (never rebuilt branch targets). After each insert, `ExceptionHandler` `TryStart`/`TryEnd`/`HandlerStart`/`HandlerEnd`/`FilterStart` are retargeted to the first probe opcode when that probe sits on a region bound. `SimplifyMacros`/`OptimizeMacros` wrap the rewrite. `--smoke` JIT-invokes instrumented `HttpWire`/`Lexer`/`Parser`/`VireDns`/`TlsWire`/`Json`/`VireTls` and fails on `InvalidProgramException` (680 blocks this tree). Seed corpora for DNS/HTTP/TLS/Redis/PG are the same fixtures as `DnsTests` / `FuzzRound4Tests` / `VireTlsFailClosedTests`. Instrumented dll lives under `data/ilcov-instrumented` so `GitTracksNoBinaries` does not see it.
+
+900 s × 4 jobs, seed `20261129` (vs round-4c: HttpWire 39, DNS 13, TLS DER 6, Redis 110, PG 112, caps 60):
+
+| Target | Execs | execs/s | IL edges before→after | Corpus in→out | Findings |
+|---|---:|---:|---|---|---:|
+| lexer | 47877775 | 53200 | 125→128 | 165→165 | 0 |
+| HttpWire | 72114019 | 80127 | 47→53 | 40→40 | 0 |
+| JSON | 45200430 | 50223 | 72→72 | 104→104 | 0 |
+| DNS | 33059689 | 36733 | 13→13 | 27→27 | 0 |
+| TLS DER | 47684200 | 52982 | 8→8 | 31→31 | 0 |
+| handshake | 653728 | 726 | 18→18 | 33→33 | 0 |
+| Redis | 33532401 | 37258 | 117→117 | 20→20 | 0 |
+| PG | 25430 | 28 | 119→119 | 17→17 | 0 |
+| caps | 4520465 | 5023 | 65→65 | 27→27 | 0 |
+
+HttpWire **39→47** from EH-region probes on `ParseHeaders`, then **47→53** in the 900 s run. TLS DER **6→8** from `Rfc5929EndPoint`/`TlsWire` entry blocks. DNS stays **13** (SkipName/ParseResponse already had no EH; few distinct `Hit` edges). Redis/PG/caps grew corpus in (2–3 → 17–20) from fixtures; IL edges of the host `Machine` decoder stay flat (guest Vire, not C#).
+
+PG cost: each exec is `new Machine` + `pg_tab` + `pg_rows_parse` on the host interpreter (`ApplyStepLimit(50000)`). Round-4c ~6.5k execs/s used 2 tiny seeds. This run’s 17 fixture/grown buffers make the interpreter walk larger row encodings, so **28 execs/s**. The hot path is Vire bytecode `at`/list ops inside `rt-pg.vire`, not C# IL.
+
+## Native WS exit 1 — gen1 wall (not patched)
+
+Finding: `GET /ws/echo` Upgrade (`tests/fuzz/findings/native-ws-exit.bin`) against `tests/rebuild/guests/listen-ws.vire` (`number with (args at 0)` with empty args). Host: HTTP 500 `route failed`, process stays up. Native 3-param ELF: `rt_fail` with empty trap stack → `ExitProcess` 1.
+
+A same-length packed overlay is not enough: the 3-param blob’s `fn_route` site at offset **2752** is a 5-byte `e8`, and a trap frame needs **68** extra x86 bytes (lea rcx / `rt_trap_push` / `fn_route` / `rt_trap_pop` / jmp restore / catch → `txt_err500` + `rt_net_sendhttp` + leave/ret).
+
+Tried and measured:
+
+- Appending those 68 bytes to `src/rt-net-blob.txt` (11519 → **11587**) plus packed pins/fixes.
+- Adding 6 names to `netNames` (`pr_route_wrap`, `pr_route_catch`, `pr_route_resume`, `rt_trap_push`, `rt_trap_pop`, `txt_err500`) so packed relocs can name runtime labels.
+
+`netNames`-only (+6 strings, no blob change) makes host `compile-native.vire` → `data/gen1.hex` throw `list is too large` at `compile-native.vire:274` (`parseClimb`). HEAD gen1 ELF is already **999424** (the cap). Compiler-mode image list cap is **1000000** (`Vire.cs` `itemCap`). Extra names/statements in `emitLandingHttp` (15 Vire ops) hit the same error. Removing 4 `say` lines from `compile-native.vire` did not free enough. Unpacked `rt-net-unpacked.vire` is **not** on the compile-native use graph (3-param guests use `rt-net-blob.txt`).
+
+No cap raise. No test removal. Native ELF still exits 1 on this payload until Lane A can free ≥ the packed 68 bytes **and** the `netNames` slots without growing the compiler image list past 1e6.
+
 # Security fuzzing (round 4c)
 
 Replay host IL campaign:

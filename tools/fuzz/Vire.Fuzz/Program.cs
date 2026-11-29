@@ -126,6 +126,8 @@ static class FuzzMain
 
     static void DriveHttp(byte[] buf)
     {
+        HttpWire.Result h = HttpWire.ParseHeaders(buf, buf.Length);
+        _ = h.Status;
         HttpWire.Result r = HttpWire.ParseComplete(buf, buf.Length);
         if (r.Status == 0 && (r.Path == null || r.Path.Length == 0))
             throw new InvalidOperationException("empty path status 0");
@@ -333,8 +335,55 @@ static class FuzzMain
             int cap = Math.Min(40, files.Length);
             for (int i = 0; i < cap; i++) list.Add(File.ReadAllBytes(files[i]));
         }
+        AddFixtureSeeds(list, target);
         if (list.Count == 0) list.Add(new byte[] { 1, 2, 3 });
         return list.ToArray();
+    }
+
+    static void AddFixtureSeeds(List<byte[]> list, string target)
+    {
+        if (target == "dns")
+        {
+            list.Add(new byte[] { 0xC0, 0x00 });
+            list.Add(new byte[] { 0x40, 0 });
+            list.Add(new byte[] { 0x80, 0 });
+            byte[] q = VireDns.BuildQuery("ok.example", 0x1111, VireDns.TypeA);
+            if (q != null) list.Add(q);
+            byte[] loop = new byte[] { 0xC0, 0x00 };
+            list.Add(loop);
+        }
+        if (target == "http")
+        {
+            list.Add(Encoding.ASCII.GetBytes("GET / HTTP/1.1\r\nHost: x\r\n\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("GET ?q HTTP/1.1\r\nHost: x\r\n\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("POST / HTTP/1.1\r\nContent-Length: 1000001\r\n\r\n"));
+        }
+        if (target == "tls" || target == "handshake")
+        {
+            list.Add(new byte[] { 0x30, 0x00 });
+            list.Add(new byte[] { 21, 3, 3, 0, 2, 2, 40 });
+            list.Add(new byte[] { 22, 3, 3, 0, 4, 1, 0, 0, 0 });
+            list.Add(new byte[] { 22, 3, 3, 0x48, 0x01 });
+            list.Add(new byte[] { 22, 3, 0, 0, 0 });
+            list.Add(new byte[] { 22, 3, 3, 0, 3, 1, 0, 10 });
+        }
+        if (target == "redis")
+        {
+            list.Add(Encoding.ASCII.GetBytes("+OK\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("-ERR x\r\n"));
+            list.Add(Encoding.ASCII.GetBytes(":1\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("$3\r\nfoo\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("*2\r\n$3\r\nfoo\r\n$3\r\nbar\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("$999999\r\n"));
+        }
+        if (target == "pg")
+        {
+            list.Add(new byte[] { 0, 1, 0, 0, 0, 1, (byte)'A' });
+            list.Add(new byte[] { 0xff, 0xff });
+            list.Add(new byte[] { 0, 1, 0xff, 0xff, 0xff, 0xff });
+            list.Add(new byte[] { 0, 1, 0, 0, 0x10, 0x00, (byte)'x', (byte)'x' });
+        }
     }
 
     static void AddFiles(List<byte[]> list, string dir, string target)

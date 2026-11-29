@@ -12,10 +12,10 @@ SEED="${VIRE_FUZZ_SEED:-20261129}"
 dotnet build "$ROOT/vire.csproj" -c Release --nologo
 dotnet build "$ROOT/tools/fuzz/IlInstrument/IlInstrument.csproj" -c Release --nologo
 dotnet build "$ROOT/tools/fuzz/Vire.Fuzz/Vire.Fuzz.csproj" -c Release --nologo
-INST="$ROOT/tools/fuzz/instrumented"
+INST="$ROOT/data/ilcov-instrumented"
 mkdir -p "$INST"
 dotnet exec "$ROOT/tools/fuzz/IlInstrument/bin/Release/net10.0/IlInstrument.dll" \
-  "$ROOT/bin/Release/net10.0/vire.dll" "$INST/vire.dll"
+  "$ROOT/bin/Release/net10.0/vire.dll" "$INST/vire.dll" --smoke
 cp "$INST/vire.dll" "$ROOT/tools/fuzz/Vire.Fuzz/bin/Release/net10.0/vire.dll"
 FUZZ="$ROOT/tools/fuzz/Vire.Fuzz/bin/Release/net10.0/Vire.Fuzz.dll"
 REPORT="$ROOT/tools/fuzz/CAMPAIGN-R4C.md"
