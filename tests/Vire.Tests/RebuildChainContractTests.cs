@@ -70,6 +70,13 @@ public class RebuildChainContractTests
         Assert.True(File.Exists(Path.Combine(root, "tools", "rebuild-chain-tamper.sh")));
         Assert.True(File.Exists(Path.Combine(root, "tools", "rebuild-chain-remainder.py")));
         Assert.True(File.Exists(Path.Combine(root, "tools", "rebuild-fcgcpa-windows.ps1")));
+        string fcgcpa = File.ReadAllText(Path.Combine(root, "tools", "rebuild-fcgcpa-windows.ps1"));
+        Assert.Contains("Get-ChildItem -LiteralPath (Join-Path $Root \"src\") -Filter \"*.vire\"", fcgcpa);
+        Assert.Contains("data/$Stem.vire data/$Stem.hex pe", fcgcpa);
+        string postWin = File.ReadAllText(Path.Combine(root, "tools", "post-block-auth-windows.ps1"));
+        Assert.Contains("data/block-auth.vire data/block-auth.hex pe", postWin);
+        Assert.Contains("missing MZ", postWin);
+        Assert.True(File.Exists(Path.Combine(root, "tools", "win-probe-v.ps1")));
         Assert.True(File.Exists(Path.Combine(root, "tests", "rebuild", "fail-before-chain-remainder.vire")));
         Assert.True(File.Exists(Path.Combine(root, "tests", "rebuild", "contracts", "fcg-chain-remainder.json")));
     }

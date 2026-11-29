@@ -255,8 +255,8 @@ Run-Proof "session-prove-pe" {
     & dotnet exec $VireDll --compiler compile-native.vire data/session-prove.vire data/session-prove.hex pe
     if ($LASTEXITCODE -ne 0) { throw "session-prove compile exit $LASTEXITCODE" }
     Convert-HexToExe $hex (Join-Path $Data "session-prove.exe")
-    $peOut = & (Join-Path $Data "session-prove.exe") | Out-String
-    $hostOut = & dotnet exec $VireDll $src | Out-String
+    $peOut = ((& (Join-Path $Data "session-prove.exe") | Out-String) -replace "`r", "").Trim()
+    $hostOut = ((& dotnet exec $VireDll $src | Out-String) -replace "`r", "").Trim()
     if ($peOut -ne $hostOut) { throw "session-prove host vs PE stdout mismatch" }
     Log "session_prove_host_native_match"
 }

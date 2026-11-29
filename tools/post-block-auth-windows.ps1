@@ -21,7 +21,7 @@ $utf8nb = New-Object System.Text.UTF8Encoding $false
 $hex = Join-Path $Data "block-auth.hex"
 $exe = Join-Path $Data "block-auth.exe"
 if (Test-Path $hex) { Remove-Item -Force $hex }
-$p = Start-Process -FilePath $gen1 -ArgumentList "data/block-auth.vire data/block-auth.hex" -WorkingDirectory $Root -NoNewWindow -PassThru
+$p = Start-Process -FilePath $gen1 -ArgumentList "data/block-auth.vire data/block-auth.hex pe" -WorkingDirectory $Root -NoNewWindow -PassThru
 $code = Get-ChildExitCode $p
 if ($code -ne 0) { throw "gen1 compile exit $code" }
 $h = [IO.File]::ReadAllText($hex).Trim()
@@ -33,6 +33,12 @@ while ($i -lt $n) {
     $i = $i + 1
 }
 [IO.File]::WriteAllBytes($exe, $arr)
+$mz = [IO.File]::OpenRead($exe)
+try {
+    $b0 = $mz.ReadByte()
+    $b1 = $mz.ReadByte()
+} finally { $mz.Dispose() }
+if ($b0 -ne 0x4d -or $b1 -ne 0x5a) { throw "block-auth missing MZ; pass pe to gen1" }
 New-Item -ItemType Directory -Force -Path (Join-Path $Data "chain") | Out-Null
 Copy-Item (Join-Path $Root "data/rebuild/chain/head.json") (Join-Path $Data "chain/head.json") -Force
 Copy-Item (Join-Path $Root "data/rebuild/chain/000001.json") (Join-Path $Data "chain/000001.json") -Force

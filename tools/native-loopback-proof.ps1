@@ -164,7 +164,7 @@ function Compile-VireNative {
     $outLog = Join-Path $rootText ("data/compile-" + $stamp + ".out")
     $errLog = $outLog + ".err"
     $p = Start-OwnedProcess -FilePath "dotnet" -ArgumentList $argLine -WorkingDirectory $rootText -OutLog $outLog -ErrLog $errLog
-    $code = Get-OwnedExitCode $p
+    $code = Get-OwnedExitCode $p -TimeoutMs 600000
     $compOut = Read-OwnedLog $outLog
     $compErr = Read-OwnedLog $errLog
     if ($compOut) { Write-Host $compOut }
