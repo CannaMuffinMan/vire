@@ -101,9 +101,11 @@ static class VireTls
 
     internal static X509Certificate2 LoadPkcs12ForListen(byte[] pfx, string password)
     {
-        // Host SslStream: EphemeralKeySet so Crypto\Keys is not written.
-        // Native PE SChannel PFXImportCertStore is a separate persist path.
-        X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet;
+        // Windows SslStream/Schannel cannot serve with EphemeralKeySet (handshake
+        // or first app-data EOF). Persist Exportable, then delete appeared files.
+        X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable;
+        if (!OperatingSystem.IsWindows())
+            flags |= X509KeyStorageFlags.EphemeralKeySet;
         HashSet<string> before = SnapshotUserKeyFiles();
         X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(pfx, password, flags);
         TrackCertificateKeys(loaded);
@@ -562,8 +564,10 @@ static class VireTls
                 }
                 catch (PlatformNotSupportedException) { }
             }
+            HashSet<string> beforeAuth = SnapshotUserKeyFiles();
             ssl.AuthenticateAsServer(opts);
             TrackCertificateKeys(cert);
+            RememberAppearedKeys(beforeAuth);
             return ssl;
         }
         catch (Exception)

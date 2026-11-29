@@ -72,6 +72,7 @@ tls_outdesc
 tls_outdesc4
 tls_outdesc8
 tls_first
+tls_dec_have
 tls_hs_n
 ths_fail
 tls_setup_out
@@ -132,6 +133,8 @@ tat_h
 iat_gs
 iat_wf
 tls_ctxt8
+tct_done
+tls_bufs32
 th8
 tpd_done
 tls_pol
@@ -157,7 +160,6 @@ iat_fcc
 iat_fce
 tv_feng
 tls_sizes4
-tls_bufs32
 tls_bufs36
 tls_bufs40
 tls_bufs48
@@ -167,11 +169,12 @@ tls_desc
 tls_desc4
 tls_desc8
 iat_enc
+tls_crypt_trace
 tenc_fail
 tls_plain_len
 tdc_recv
 tls_plain
-tls_dec_have
+tdc_have
 tdc_fail
 iat_dec
 tdc_inc

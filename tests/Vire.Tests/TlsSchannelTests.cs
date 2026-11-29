@@ -723,6 +723,9 @@ public class TlsSchannelTests
             Assert.Contains("72, 137, 5", dec.Substring(0, dec.IndexOf("tls_desc8", StringComparison.Ordinal)));
             Assert.Contains("tdc_d0", dec);
             Assert.Contains("tdc_d3", dec);
+            Assert.Contains("tdc_have", dec);
+            Assert.Contains("tls_crypt_trace", peSrc);
+            Assert.Contains("tls_dec_have", hs);
             Assert.Contains("emitU8 with image, 1", dec);
             int d0 = dec.IndexOf("pin with labels, \"tdc_d0\"", StringComparison.Ordinal);
             int x1 = dec.IndexOf("pin with labels, \"tdc_x1\"", StringComparison.Ordinal);
