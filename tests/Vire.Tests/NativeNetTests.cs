@@ -185,6 +185,8 @@ public class NativeNetTests
             Assert.Contains("488b05000000004885c00f84", r4);
             Assert.Contains("44894de08b45308945d8", r4);
             Assert.DoesNotContain("44894de08b45288945d8", r4);
+            Assert.Contains("89c281e2c000000081fac0000000", r4);
+            Assert.DoesNotContain("89c181e1c000000081f9c0000000", r4);
         }
         finally
         {

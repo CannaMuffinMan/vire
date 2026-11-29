@@ -14,13 +14,13 @@ define emitDnsSkip with image, fixes, labels
   let image be emitRel with image, fixes, "dns_sk_bad"
   let image be emitList with image, [72, 139, 77, 248, 15, 182, 4, 25, 255, 195, 132, 192, 15, 132]
   let image be emitRel with image, fixes, "dns_sk_nul"
-  let image be emitList with image, [137, 193, 129, 225]
+  let image be emitList with image, [137, 194, 129, 226]
   let image be emitU32 with image, 192
-  let image be emitList with image, [129, 249]
+  let image be emitList with image, [129, 250]
   let image be emitU32 with image, 192
   let image be emitList with image, [15, 132]
   let image be emitRel with image, fixes, "dns_sk_ptr"
-  let image be emitList with image, [133, 201, 15, 133]
+  let image be emitList with image, [133, 210, 15, 133]
   let image be emitRel with image, fixes, "dns_sk_bad"
   let image be emitList with image, [60, 63, 15, 135]
   let image be emitRel with image, fixes, "dns_sk_bad"

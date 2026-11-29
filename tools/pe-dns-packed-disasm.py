@@ -285,6 +285,17 @@ def main() -> int:
     if lr >= 0:
         print("packed rt_resolve still has leave; ret")
         return 1
+
+    clobber = bytes.fromhex("89c181e1c000000081f9c0000000")
+    edx_mask = bytes.fromhex("89c281e2c000000081fac0000000")
+    if text.find(clobber) >= 0:
+        print("dns_skip mask clobbers rcx (buffer base)")
+        return 1
+    k = text.find(edx_mask)
+    print("dns_skip_mask_edx", hex(text_va + k) if k >= 0 else "missing")
+    if k < 0:
+        print("dns_skip must and/cmp edx,0xc0")
+        return 1
     print("packed_dns_ok")
     return 0
 
