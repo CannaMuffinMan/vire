@@ -201,12 +201,10 @@ public class TlsSchannelTests
                 search = lea + 1;
             }
             Assert.True(schAt >= 0, "lea rcx,tls_sch / mov edx,80 not found");
-            int verStore = IndexOf(pe, HexBytes("b8040000008905"));
-            Assert.True(verStore >= 0, "mov eax,4 / mov [disp],eax (dwVersion) missing");
-            Assert.Equal(schAt, RipTarget(pe, verStore + 7));
-            int credsStore = IndexOf(pe, HexBytes("b8010000008905"));
-            Assert.True(credsStore >= 0, "mov eax,1 / mov [disp],eax (cCreds) missing");
-            Assert.Equal(schAt + 4, RipTarget(pe, credsStore + 7));
+            int verStore = FindRipStoreImm32(pe, 4, schAt);
+            Assert.True(verStore >= 0, "C7 05 dwVersion=4 missing or RIP ignores imm32");
+            int credsStore = FindRipStoreImm32(pe, 1, schAt + 4);
+            Assert.True(credsStore >= 0, "C7 05 cCreds=1 missing or RIP ignores imm32");
             int flagsStore = -1;
             int protoStore = -1;
             int p = credsStore;
@@ -226,7 +224,7 @@ public class TlsSchannelTests
             }
             Assert.True(flagsStore >= 0, "dwFlags store is not SCHANNEL_CRED+72");
             Assert.True(protoStore >= 0, "grbitEnabledProtocols store is not SCHANNEL_CRED+56");
-            Assert.True(IndexOf(pe, HexBytes("b8180040008905")) >= 0, "client dwFlags 0x400018 not stored");
+            Assert.True(FindRipStoreImm32Any(pe, 0x00400018) >= 0, "client dwFlags 0x400018 not stored via C7 05");
         }
         finally
         {
@@ -300,6 +298,113 @@ public class TlsSchannelTests
     {
         int rel = BitConverter.ToInt32(pe, dispAt);
         return dispAt + 4 + rel;
+    }
+
+    static int RipTargetTail(byte[] pe, int dispAt, int extra)
+    {
+        return dispAt + 4 + extra + BitConverter.ToInt32(pe, dispAt);
+    }
+
+    static int FindRipStoreImm32(byte[] pe, int imm, int dest)
+    {
+        int search = 0;
+        while (search < pe.Length)
+        {
+            int at = FindRipStoreImm32AnyFrom(pe, imm, search);
+            if (at < 0) return -1;
+            if (RipTargetTail(pe, at + 2, 4) == dest)
+                return at;
+            search = at + 1;
+        }
+        return -1;
+    }
+
+    static int FindRipStoreImm32Any(byte[] pe, int imm)
+    {
+        return FindRipStoreImm32AnyFrom(pe, imm, 0);
+    }
+
+    static int FindRipStoreImm32AnyFrom(byte[] pe, int imm, int start)
+    {
+        byte[] op = HexBytes("c705");
+        int search = start;
+        while (search < pe.Length)
+        {
+            int at = IndexOfFrom(pe, op, search);
+            if (at < 0 || at + 10 > pe.Length) return -1;
+            if ((at == 0 || pe[at - 1] != 0x48) && BitConverter.ToInt32(pe, at + 6) == imm)
+                return at;
+            search = at + 1;
+        }
+        return -1;
+    }
+
+    [Fact]
+    public void NativePeRipRelImm32UsesWholeInstruction()
+    {
+        string root = DualMode.FindRoot();
+        string asm = File.ReadAllText(Path.Combine(root, "src", "asm.vire"));
+        Assert.Contains("define emitRelTail with buf, fixes, name, extra", asm);
+        Assert.Contains("let rel be dest - (pos + 4 + extra)", asm);
+        string peSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        Assert.Contains("emitRelTail with image, fixes, name, 4", peSrc);
+        Assert.Contains("emitMovQwordImm32At", peSrc);
+        Assert.DoesNotContain("emitList with image, [72, 199, 5]\n  emitRel with image, fixes", peSrc.Replace("\r\n", "\n"));
+        string net = File.ReadAllText(Path.Combine(root, "src", "rt-net.vire"));
+        Assert.Contains("define applyPackedFixesTail", net);
+        Assert.Contains("\"tail\": extra", net);
+        string fixesHex = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-fixes.txt")).Trim();
+        string pinsHex = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-pins.txt")).Trim();
+        string namesRaw = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-names.txt"));
+        byte[] blob = HexBytes(File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-blob.txt")).Trim());
+        string[] names = namesRaw.Split(new char[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        Assert.True(fixesHex.Length % 16 == 0, "packed TLS PE fixes must be 8-byte records");
+        int extra4 = 0;
+        for (int i = 0; i < fixesHex.Length; i += 16)
+        {
+            int at = int.Parse(fixesHex.Substring(i, 8).Substring(0, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 2, 2), NumberStyles.HexNumber) << 8)
+                + (int.Parse(fixesHex.Substring(i + 4, 2), NumberStyles.HexNumber) << 16)
+                + (int.Parse(fixesHex.Substring(i + 6, 2), NumberStyles.HexNumber) << 24);
+            int id = int.Parse(fixesHex.Substring(i + 8, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 10, 2), NumberStyles.HexNumber) << 8);
+            int extra = int.Parse(fixesHex.Substring(i + 12, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 14, 2), NumberStyles.HexNumber) << 8);
+            if (extra == 4) extra4++;
+            Assert.True(id >= 0 && id < names.Length);
+            Assert.True(at >= 0 && at + 4 <= blob.Length);
+            if (at >= 3 && blob[at - 3] == 0x48 && blob[at - 2] == 0xC7 && blob[at - 1] == 0x05)
+                Assert.Equal(4, extra);
+            if (at >= 2 && blob[at - 2] == 0xC7 && blob[at - 1] == 0x05 && (at < 3 || blob[at - 3] != 0x48))
+                Assert.Equal(4, extra);
+            if (extra == 4)
+            {
+                int dest = RipTargetTail(blob, at, 4);
+                int pinAt = PinOffset(pinsHex, names, names[id]);
+                if (pinAt >= 0)
+                    Assert.Equal(pinAt, dest);
+            }
+        }
+        Assert.True(extra4 >= 10, "expected RIP+imm32 stores in packed TLS PE");
+        Assert.Contains("tls_hs_n", namesRaw);
+        Assert.Contains("15, 134", peSrc);
+        Assert.Contains("tls_ep_have", peSrc);
+    }
+
+    static int PinOffset(string pinsHex, string[] names, string want)
+    {
+        int idWant = Array.IndexOf(names, want);
+        for (int i = 0; i < pinsHex.Length; i += 12)
+        {
+            int off = int.Parse(pinsHex.Substring(i, 2), NumberStyles.HexNumber)
+                + (int.Parse(pinsHex.Substring(i + 2, 2), NumberStyles.HexNumber) << 8)
+                + (int.Parse(pinsHex.Substring(i + 4, 2), NumberStyles.HexNumber) << 16)
+                + (int.Parse(pinsHex.Substring(i + 6, 2), NumberStyles.HexNumber) << 24);
+            int id = int.Parse(pinsHex.Substring(i + 8, 2), NumberStyles.HexNumber)
+                + (int.Parse(pinsHex.Substring(i + 10, 2), NumberStyles.HexNumber) << 8);
+            if (id == idWant) return off;
+        }
+        return -1;
     }
 
     [Fact]

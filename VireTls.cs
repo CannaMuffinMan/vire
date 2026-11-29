@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -12,6 +13,8 @@ static class VireTls
 {
     const int ConnectTimeoutMs = 5000;
     const SslProtocols Tls12Plus = SslProtocols.Tls12 | SslProtocols.Tls13;
+    static readonly object TrackedKeyLock = new object();
+    static readonly HashSet<string> TrackedKeyLeaves = new HashSet<string>();
 
     internal static X509Certificate2 LoadPemPair(string certPath, string keyPath, int line, int column)
     {
@@ -88,6 +91,7 @@ static class VireTls
         finally
         {
             CryptographicOperations.ZeroMemory(pfx);
+            TrackCertificateKeys(withKey);
             DeleteImportedKey(withKey);
         }
     }
@@ -99,7 +103,9 @@ static class VireTls
         X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable;
         if (!OperatingSystem.IsWindows())
             flags |= X509KeyStorageFlags.EphemeralKeySet;
-        return X509CertificateLoader.LoadPkcs12(pfx, password, flags);
+        X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(pfx, password, flags);
+        TrackCertificateKeys(loaded);
+        return loaded;
     }
 
     internal static void ReleaseListenCertificate(X509Certificate2 cert)
@@ -117,6 +123,61 @@ static class VireTls
         }
         if (cspName != null)
             TryDeleteCsp(cspName, machine);
+        ForgetTrackedWindowsKeys();
+    }
+
+    internal static void TrackCertificateKeys(X509Certificate2 cert)
+    {
+        if (cert == null || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            using (RSA rsa = cert.GetRSAPrivateKey())
+            {
+                RSACng cng = rsa as RSACng;
+                if (cng != null && cng.Key != null)
+                {
+                    try { RememberKeyLeaf(cng.Key.UniqueName); } catch (CryptographicException) { }
+                    try { RememberKeyLeaf(cng.Key.KeyName); } catch (CryptographicException) { }
+                }
+            }
+            using (ECDsa ecdsa = cert.GetECDsaPrivateKey())
+            {
+                ECDsaCng ec = ecdsa as ECDsaCng;
+                if (ec != null && ec.Key != null)
+                {
+                    try { RememberKeyLeaf(ec.Key.UniqueName); } catch (CryptographicException) { }
+                    try { RememberKeyLeaf(ec.Key.KeyName); } catch (CryptographicException) { }
+                }
+            }
+        }
+        catch (CryptographicException) { }
+        catch (PlatformNotSupportedException) { }
+    }
+
+    static void RememberKeyLeaf(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+        string leaf = Path.GetFileName(name);
+        if (string.IsNullOrEmpty(leaf)) return;
+        lock (TrackedKeyLock)
+            TrackedKeyLeaves.Add(leaf);
+    }
+
+    static void ForgetTrackedWindowsKeys()
+    {
+        string[] leaves;
+        lock (TrackedKeyLock)
+        {
+            leaves = new string[TrackedKeyLeaves.Count];
+            TrackedKeyLeaves.CopyTo(leaves);
+            TrackedKeyLeaves.Clear();
+        }
+        foreach (string leaf in leaves)
+        {
+            TryDeleteCng(leaf, true);
+            TryDeleteCng(leaf, false);
+            TryDeleteKeyFile(leaf);
+        }
     }
 
     static void DeleteImportedKey(X509Certificate2 cert)
@@ -153,8 +214,14 @@ static class VireTls
                     {
                         try { cngName = cng.Key.KeyName; } catch (CryptographicException) { }
                     }
+                    RememberKeyLeaf(cngName);
                     try { machine = cng.Key.IsMachineKey; } catch (CryptographicException) { }
                     try { cng.Key.Delete(); } catch (CryptographicException) { }
+                    if (cngName != null)
+                    {
+                        TryDeleteCng(cngName, true);
+                        TryDeleteCng(cngName, false);
+                    }
                 }
                 RSACryptoServiceProvider csp = rsa as RSACryptoServiceProvider;
                 if (csp != null)
@@ -173,7 +240,13 @@ static class VireTls
                 ECDsaCng ec = ecdsa as ECDsaCng;
                 if (ec != null && ec.Key != null)
                 {
+                    try
+                    {
+                        if (cngName == null) cngName = ec.Key.UniqueName;
+                    }
+                    catch (CryptographicException) { }
                     try { if (cngName == null) cngName = ec.Key.KeyName; } catch (CryptographicException) { }
+                    RememberKeyLeaf(cngName);
                     try { ec.Key.Delete(); } catch (CryptographicException) { }
                 }
             }

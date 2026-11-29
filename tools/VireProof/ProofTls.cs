@@ -172,6 +172,12 @@ static class ProofTls
                     {
                         try
                         {
+                            using (CngKey opened = CngKey.Open(leaf, CngProvider.MicrosoftSoftwareKeyStorageProvider))
+                                opened.Delete();
+                        }
+                        catch (CryptographicException) { }
+                        try
+                        {
                             string keys = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Crypto", "Keys", Path.GetFileName(leaf));
                             if (File.Exists(keys)) File.Delete(keys);
                         }

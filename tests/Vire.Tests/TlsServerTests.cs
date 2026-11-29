@@ -79,6 +79,11 @@ public class TlsServerTests : IDisposable
         Assert.Contains("TryDeleteKeyFile", hostTls);
         Assert.Contains("SslStreamCertificateContext", hostTls);
         Assert.Contains("DeleteImportedKey", hostTls);
+        Assert.Contains("cng.Key.UniqueName", hostTls);
+        Assert.Contains("CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider", hostTls);
+        Assert.Contains("TrackedKeyLeaves", hostTls);
+        if (OperatingSystem.IsWindows())
+            AssertWindowsKeyDeleteRemovesFile();
         Assert.DoesNotContain("UserKeySet", hostTls);
         Assert.DoesNotContain("PersistKeySet", hostTls);
         Assert.DoesNotContain("MachineKeySet", hostTls);
@@ -118,6 +123,46 @@ public class TlsServerTests : IDisposable
         HttpClient client = new HttpClient(handler);
         client.Timeout = TimeSpan.FromSeconds(15);
         return client;
+    }
+
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    static void AssertWindowsKeyDeleteRemovesFile()
+    {
+        string keysDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Crypto", "Keys");
+        Directory.CreateDirectory(keysDir);
+        HashSet<string> before = UserPrivateKeyFiles();
+        string unique;
+        using (RSA rsa = RSA.Create(2048))
+        {
+            CertificateRequest req = new CertificateRequest("CN=vire-key-delete", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+            {
+                VireTls.TrackCertificateKeys(cert);
+                using (RSA priv = cert.GetRSAPrivateKey())
+                {
+                    RSACng cng = priv as RSACng;
+                    Assert.NotNull(cng);
+                    unique = cng.Key.UniqueName;
+                    Assert.False(string.IsNullOrEmpty(unique));
+                    string path = Path.Combine(keysDir, Path.GetFileName(unique));
+                    Assert.True(File.Exists(path), "CreateSelfSigned did not persist a CNG key file");
+                    cng.Key.Delete();
+                    Assert.False(File.Exists(path), "RSACng.Key.Delete left the UniqueName file");
+                    try
+                    {
+                        using (CngKey opened = CngKey.Open(unique, CngProvider.MicrosoftSoftwareKeyStorageProvider))
+                            opened.Delete();
+                    }
+                    catch (CryptographicException) { }
+                    if (File.Exists(path)) File.Delete(path);
+                }
+                VireTls.ReleaseListenCertificate(cert);
+            }
+        }
+        HashSet<string> after = UserPrivateKeyFiles();
+        after.ExceptWith(before);
+        Assert.Empty(after);
     }
 
     static HashSet<string> UserPrivateKeyFiles()
@@ -336,6 +381,7 @@ public class TlsServerTests : IDisposable
             {
                 File.WriteAllText(certPath, cert.ExportCertificatePem());
                 File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem());
+                VireTls.TrackCertificateKeys(cert);
                 VireTls.ReleaseListenCertificate(cert);
             }
         }

@@ -7,13 +7,14 @@ iat_sd
 tls_sd_raw
 iat_cs
 tls_cs_raw
-iat_ep
-tls_ep_raw
 tls_save_raw
 stub_ac_sch
 stub_rv_sch
 stub_sd_sch
 stub_cs_sch
+tls_ep_raw
+tls_ep_have
+iat_ep
 stub_ep_tls
 trf_fail
 iat_cf
@@ -67,6 +68,8 @@ tls_outdesc
 tls_outdesc4
 tls_outdesc8
 tls_first
+tls_hs_n
+ths_fail
 tls_setup_out
 ths_next
 ths_cli0
@@ -91,7 +94,6 @@ tls_status
 ths_nosend
 tls_fd
 rt_net_sendall
-ths_fail
 ths_ok
 ths_append
 ths_again

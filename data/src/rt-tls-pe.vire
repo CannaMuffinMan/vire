@@ -4,13 +4,17 @@
 ~ Linux ELF is unchanged. Any error fail-closes.
 
 define emitMovImm32At with image, fixes, name, n
-  ~ C7 05 disp32 imm32 is 10 bytes. emitRel sets RIP = pos+4 (end of disp),
-  ~ so that form stores 4 bytes past the pin (cdb: dwVersion landed at +4).
-  ~ mov eax,imm32 / mov [name],eax is 6 bytes after the imm (matches emitRel).
-  emitList with image, [184]
+  emitList with image, [199, 5]
+  emitRelTail with image, fixes, name, 4
   emitU32 with image, n
-  emitList with image, [137, 5]
-  emitRel with image, fixes, name
+  return image
+end
+
+define emitMovQwordImm32At with image, fixes, name, n
+  ~ 48 C7 05 disp32 imm32. tail=4 so RIP is after the immediate.
+  emitList with image, [72, 199, 5]
+  emitRelTail with image, fixes, name, 4
+  emitU32 with image, n
   return image
 end
 
@@ -28,7 +32,7 @@ define emitTlsSaveRaw with image, fixes, labels
   emitList with image, [72, 139, 5]
   emitRel with image, fixes, "tls_raw_saved"
   emitList with image, [72, 133, 192, 117]
-  emitU8 with image, 82
+  emitU8 with image, 68
   emitList with image, [72, 139, 5]
   emitRel with image, fixes, "iat_ac"
   emitList with image, [72, 137, 5]
@@ -45,13 +49,7 @@ define emitTlsSaveRaw with image, fixes, labels
   emitRel with image, fixes, "iat_cs"
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_cs_raw"
-  emitList with image, [72, 139, 5]
-  emitRel with image, fixes, "iat_ep"
-  emitList with image, [72, 137, 5]
-  emitRel with image, fixes, "tls_ep_raw"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_raw_saved"
-  emitList with image, [1, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_raw_saved", 1
   emitList with image, [195]
   return image
 end
@@ -75,6 +73,15 @@ define emitTlsHook with image, fixes, labels
   emitRel with image, fixes, "stub_cs_sch"
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "iat_cs"
+  emitList with image, [72, 139, 5]
+  emitRel with image, fixes, "tls_ep_raw"
+  emitList with image, [72, 133, 192, 15, 133]
+  emitRel with image, fixes, "tls_ep_have"
+  emitList with image, [72, 139, 5]
+  emitRel with image, fixes, "iat_ep"
+  emitList with image, [72, 137, 5]
+  emitRel with image, fixes, "tls_ep_raw"
+  pin with labels, "tls_ep_have", image
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "stub_ep_tls"
   emitList with image, [72, 137, 5]
@@ -148,9 +155,7 @@ define emitTlsLoadCa with image, fixes, labels
   emitCallTo with image, fixes, "tls_readfile"
   emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "tlc_fail"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_dersz"
-  emitList with image, [0, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_dersz", 0
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_fileptr"
   ~ CRYPT_STRING_BASE64_ANY (6): PEM headers or raw base64. Flag 1 is
@@ -377,10 +382,17 @@ end
 define emitTlsHs with image, fixes, labels
   pin with labels, "tls_hs", image
   emitPro with image
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_first"
-  emitList with image, [1, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_first", 1
+  emitMovQwordImm32At with image, fixes, "tls_hs_n", 0
   pin with labels, "ths_again", image
+  emitList with image, [131, 5]
+  emitRelTail with image, fixes, "tls_hs_n", 1
+  emitU8 with image, 1
+  emitList with image, [131, 61]
+  emitRelTail with image, fixes, "tls_hs_n", 1
+  emitU8 with image, 64
+  emitList with image, [15, 135]
+  emitRel with image, fixes, "ths_fail"
   emitCallTo with image, fixes, "tls_setup_out"
   emitList with image, [72, 139, 5]
   emitRel with image, fixes, "tls_first"
@@ -512,9 +524,7 @@ define emitTlsHs with image, fixes, labels
   pin with labels, "ths_after", image
   emitList with image, [137, 5]
   emitRel with image, fixes, "tls_status"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_first"
-  emitList with image, [0, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_first", 0
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_outbuf"
   emitList with image, [133, 192, 15, 132]
@@ -564,7 +574,7 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [65, 137, 200, 69, 49, 201]
   emitList with image, [255, 21]
   emitRel with image, fixes, "tls_rv_raw"
-  emitList with image, [133, 192, 15, 142]
+  emitList with image, [133, 192, 15, 134]
   emitRel with image, fixes, "ths_fail"
   emitList with image, [1, 5]
   emitRel with image, fixes, "tls_hs_len"
@@ -579,12 +589,8 @@ define emitTlsHs with image, fixes, labels
   let image be emitIat with image, fixes, "iat_qca"
   emitList with image, [133, 192, 15, 133]
   emitRel with image, fixes, "ths_fail"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_ready"
-  emitList with image, [1, 0, 0, 0]
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_ssl"
-  emitList with image, [1, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_ready", 1
+  emitMovQwordImm32At with image, fixes, "tls_ssl", 1
   emitList with image, [49, 192]
   emitEpi with image
   pin with labels, "ths_fail", image
@@ -630,9 +636,7 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_bufs40"
   emitMovImm32At with image, fixes, "tls_bufs48", 0
   emitMovImm32At with image, fixes, "tls_bufs52", 0
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_bufs56"
-  emitList with image, [0, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_bufs56", 0
   emitMovImm32At with image, fixes, "tls_desc", 0
   emitMovImm32At with image, fixes, "tls_desc4", 4
   emitList with image, [72, 141, 5]
@@ -762,12 +766,8 @@ define emitTlsPeStubs with image, fixes, labels
   emitRel with image, fixes, "sac_fail"
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_fd"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_hs_len"
-  emitList with image, [0, 0, 0, 0]
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_first"
-  emitList with image, [1, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_hs_len", 0
+  emitMovQwordImm32At with image, fixes, "tls_first", 1
   emitCallTo with image, fixes, "tls_hs"
   emitList with image, [133, 192, 15, 133]
   emitRel with image, fixes, "sac_bad"
@@ -817,12 +817,8 @@ define emitTlsPeStubs with image, fixes, labels
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "tls_ctxt"
   let image be emitIat with image, fixes, "iat_dsc"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_ready"
-  emitList with image, [0, 0, 0, 0]
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_ssl"
-  emitList with image, [0, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_ready", 0
+  emitMovQwordImm32At with image, fixes, "tls_ssl", 0
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_fd"
   emitList with image, [255, 21]
@@ -942,9 +938,7 @@ define emitTlsPeGuest with image, fixes, labels
   emitRel with image, fixes, "tls_fd"
   pin with labels, "tls_pe_after_tcp", image
   emitCallTo with image, fixes, "tls_save_raw"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_server"
-  emitList with image, [0, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_server", 0
   emitList with image, [72, 139, 21]
   emitRel with image, fixes, "tls_captr"
   emitList with image, [72, 139, 2, 72, 133, 192, 15, 132]
@@ -1041,9 +1035,7 @@ define emitTlsPeGuest with image, fixes, labels
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "tls_cred"
   let image be emitIat with image, fixes, "iat_fch"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_ready"
-  emitList with image, [0, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_ready", 0
   emitList with image, [72, 139, 85, 240]
   emitPushTag with image, 1
   emitCallTo with image, fixes, "rt_close"
@@ -1065,9 +1057,7 @@ define emitTlsPeGuest with image, fixes, labels
   emitU32 with image, 2
   emitList with image, [72, 139, 77, 208]
   emitCallTo with image, fixes, "rt_check_path"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_server"
-  emitList with image, [1, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_server", 1
   emitList with image, [72, 139, 77, 208]
   emitCallTo with image, fixes, "tls_hook_io"
   emitCallTo with image, fixes, "tls_loadpfx"
@@ -1093,9 +1083,7 @@ define emitTlsPeGuest with image, fixes, labels
   emitRel with image, fixes, "tls_ready"
   emitList with image, [72, 133, 192, 15, 132]
   emitRel with image, fixes, "tls_peer_bad"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_peerctx"
-  emitList with image, [0, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_peerctx", 0
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "tls_ctxt"
   emitList with image, [186]
@@ -1126,9 +1114,7 @@ define emitTlsPeGuest with image, fixes, labels
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_peerctx"
   let image be emitIat with image, fixes, "iat_fct"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_peerctx"
-  emitList with image, [0, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_peerctx", 0
   emitList with image, [72, 139, 85, 224]
   emitPushTag with image, 2
   emitEpi with image
@@ -1138,9 +1124,7 @@ define emitTlsPeGuest with image, fixes, labels
   emitList with image, [72, 133, 201, 116]
   emitU8 with image, 6
   let image be emitIat with image, fixes, "iat_fct"
-  emitList with image, [72, 199, 5]
-  emitRel with image, fixes, "tls_peerctx"
-  emitList with image, [0, 0, 0, 0]
+  emitMovQwordImm32At with image, fixes, "tls_peerctx", 0
   pin with labels, "tls_peer_bad", image
   emitFail with image, fixes, "msg_tls_peer"
 

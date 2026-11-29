@@ -26,8 +26,8 @@ class Asm:
     def emit_u32(self, n):
         self.image.extend(u32(n))
 
-    def emit_rel(self, name):
-        self.fixes.append((len(self.image), name))
+    def emit_rel(self, name, extra=0):
+        self.fixes.append((len(self.image), name, int(extra) & 0xFFFF))
         self.image.extend(b"\x00\x00\x00\x00")
 
     def pin(self, name):
@@ -153,6 +153,11 @@ def run():
         if stmt.startswith("emitU8 with image, "):
             a.emit_u8(int(stmt.split(",")[-1].strip()))
             return
+        if stmt.startswith("emitRelTail with image, fixes, "):
+            rest = stmt.split(",", 2)[2].strip()
+            name_s, extra_s = rest.rsplit(",", 1)
+            a.emit_rel(name_s.strip().strip('"'), int(extra_s.strip()))
+            return
         if stmt.startswith("emitRel with image, fixes, "):
             name = stmt.split(",", 2)[2].strip().strip('"')
             a.emit_rel(name)
@@ -160,10 +165,16 @@ def run():
         if stmt.startswith("emitMovImm32At with image, fixes, "):
             rest = stmt.split(",", 2)[2].strip()
             name, n = rest.split(",", 1)
-            a.emit_bytes(bytes([184]))
+            a.emit_bytes(bytes([199, 5]))
+            a.emit_rel(name.strip().strip('"'), 4)
             a.emit_u32(int(n.strip()))
-            a.emit_bytes(bytes([137, 5]))
-            a.emit_rel(name.strip().strip('"'))
+            return
+        if stmt.startswith("emitMovQwordImm32At with image, fixes, "):
+            rest = stmt.split(",", 2)[2].strip()
+            name, n = rest.split(",", 1)
+            a.emit_bytes(bytes([72, 199, 5]))
+            a.emit_rel(name.strip().strip('"'), 4)
+            a.emit_u32(int(n.strip()))
             return
         if stmt.startswith("pin with labels, "):
             # pin with labels, "name", image
@@ -232,21 +243,21 @@ def run():
     exec_fn("emitTlsPeGuest")
     blob = bytes(a.image).hex()
     names = []
-    for _, n in a.fixes:
+    for _, n, _ in a.fixes:
         if n not in names:
             names.append(n)
     for n in a.labels:
         if n not in names:
             names.append(n)
     idx = {n: i for i, n in enumerate(names)}
-    # Hex records are 12 chars: u32 off + u16 name id (see applyPackedPins).
+    # Pins stay 6-byte (u32 off + u16 id). Fixes are 8-byte (u32 off, u16 id, u16 extra).
     pin_raw = b"".join(
         u32(off) + bytes((idx[n] & 255, (idx[n] >> 8) & 255))
         for n, off in a.labels.items()
     )
     fix_raw = b"".join(
-        u32(at) + bytes((idx[n] & 255, (idx[n] >> 8) & 255))
-        for at, n in a.fixes
+        u32(at) + bytes((idx[n] & 255, (idx[n] >> 8) & 255, extra & 255, (extra >> 8) & 255))
+        for at, n, extra in a.fixes
     )
     for dest in (ROOT / "src", ROOT / "data" / "src"):
         dest.mkdir(parents=True, exist_ok=True)

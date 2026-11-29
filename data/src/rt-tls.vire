@@ -304,7 +304,7 @@ define emitTlsPeGuest with image, fixes, labels
   let names be tlsPeNames
   let image be emitHex with image, (read with "data/src/rt-tls-pe-blob.txt")
   applyPackedPins with labels, base, (read with "data/src/rt-tls-pe-pins.txt"), names
-  applyPackedFixes with fixes, base, (read with "data/src/rt-tls-pe-fixes.txt"), names
+  applyPackedFixesTail with fixes, base, (read with "data/src/rt-tls-pe-fixes.txt"), names
   return image
 end
 
@@ -419,6 +419,8 @@ define parkTls with image, labels
   pin with labels, "tls_first", image
   let image be emitU64 with image, 0
   pin with labels, "tls_hs_len", image
+  let image be emitU64 with image, 0
+  pin with labels, "tls_hs_n", image
   let image be emitU64 with image, 0
   pin with labels, "tls_ready", image
   let image be emitU64 with image, 0
