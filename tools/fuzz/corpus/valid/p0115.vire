@@ -1,0 +1,6 @@
+define main
+  say 0
+  say (text with 9)
+  say "t4"
+  say "a" + "b"
+end

@@ -465,3 +465,42 @@ static class VireTls
         return SHA256.Create();
     }
 }
+
+/// <summary>
+/// Fail-closed TLS 1.2/1.3 record and handshake headers. SslStream still
+/// owns the cryptographic handshake. This is the host-side framing gate.
+/// </summary>
+static class TlsWire
+{
+    public const int MaxRecord = 18432;
+
+    public static int ParseRecord(byte[] buf, int len, out int type, out int version, out int recLen)
+    {
+        type = 0;
+        version = 0;
+        recLen = 0;
+        if (buf == null || len < 5 || len > buf.Length) return -1;
+        type = buf[0];
+        if (type < 20 || type > 24) return -1;
+        version = (buf[1] << 8) | buf[2];
+        if (version < 0x0301 || version > 0x0304) return -1;
+        recLen = (buf[3] << 8) | buf[4];
+        if (recLen < 0 || recLen > MaxRecord) return -1;
+        if (5 + recLen > len) return -1;
+        return 5;
+    }
+
+    public static int ParseHandshake(byte[] buf, int recOff, int recLen, out int hsType, out int hsLen)
+    {
+        hsType = 0;
+        hsLen = 0;
+        if (buf == null || recOff < 0 || recLen < 4) return -1;
+        if (recOff + 4 > buf.Length) return -1;
+        hsType = buf[recOff];
+        if (hsType > 24) return -1;
+        hsLen = (buf[recOff + 1] << 16) | (buf[recOff + 2] << 8) | buf[recOff + 3];
+        if (hsLen < 0 || 4 + hsLen > recLen) return -1;
+        if (recOff + 4 + hsLen > buf.Length) return -1;
+        return 4;
+    }
+}

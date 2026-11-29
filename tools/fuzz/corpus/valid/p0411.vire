@@ -1,0 +1,5 @@
+define main
+  say (3 + 4)
+  say "t3"
+  say (text with 0)
+end

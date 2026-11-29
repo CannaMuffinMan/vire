@@ -1,0 +1,5 @@
+define main
+  say "t3"
+  say (1 * 2)
+  say "a" + "b"
+end
