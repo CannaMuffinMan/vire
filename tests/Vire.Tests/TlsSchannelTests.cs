@@ -45,6 +45,7 @@ public class TlsSchannelTests
             Assert.Contains("InitializeSecurityContextA", names);
             Assert.Contains("AcceptSecurityContext", names);
             Assert.Contains("EncryptMessage", names);
+            Assert.Contains("WSAGetLastError", names);
             Assert.Contains("DecryptMessage", names);
             Assert.Contains("QueryContextAttributesA", names);
             Assert.Contains("CertFreeCertificateContext", names);
@@ -808,26 +809,22 @@ public class TlsSchannelTests
         string afterChunk = encOnly.Substring(chunkStore);
         Assert.DoesNotContain("fixes, \"tls_sizes4\"", afterChunk.Substring(0, afterChunk.IndexOf("tls_copy", StringComparison.Ordinal)));
         Assert.Contains("tenc_send", encOnly);
-        Assert.Contains("15, 142", encOnly);
+        Assert.Contains("rt_net_sendall", encOnly);
+        Assert.Contains("15, 136", encOnly);
+        Assert.Contains("tls_plain", encOnly);
+        Assert.Equal(0x69, 0xd + 0x4c + 0x10);
     }
 
     [Fact]
     public void PackedTlsPeBlobMatchesRtTlsPeSource()
     {
         string root = DualMode.FindRoot();
-        ProcessStartInfo info = new ProcessStartInfo();
-        info.FileName = "python3";
-        info.Arguments = "tools/pack-tls-pe.py --check";
-        info.WorkingDirectory = root;
-        info.RedirectStandardOutput = true;
-        info.RedirectStandardError = true;
-        info.UseShellExecute = false;
-        Process p = Process.Start(info);
-        string stdout = p.StandardOutput.ReadToEnd();
-        string stderr = p.StandardError.ReadToEnd();
-        Assert.True(p.WaitForExit(60000), "pack --check timed out");
-        Assert.True(p.ExitCode == 0, DualMode.Norm(stdout + " " + stderr));
-        Assert.Contains("blob==pack(source) ok", stdout);
+        DualMode.Proc p = DualMode.RunCPython(root, "tools/pack-tls-pe.py --check");
+        Assert.True(p.Code == 0, DualMode.Norm(p.Out + " " + p.Err));
+        Assert.Contains("blob==pack(source) ok", p.Out);
+        byte[] src = File.ReadAllBytes(Path.Combine(root, "src", "rt-tls-pe-blob.txt"));
+        byte[] staged = File.ReadAllBytes(Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt"));
+        Assert.Equal(src, staged);
     }
 
     [Fact]
@@ -842,18 +839,36 @@ public class TlsSchannelTests
                 "define main\n  tls_connect with \"127.0.0.1\", 443, \"localhost\", \"\"\nend\n");
             string srcRel = Rel(work, "guest.vire");
             string hexRel = Rel(work, "guest.hex");
-            DualMode.Proc compiled = DualMode.RunVire(
-                root,
-                new string[] { "compile-native.vire", srcRel, hexRel, "pe" },
-                root);
-            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
-            byte[] pe = HexToBytes(root, hexRel);
-            Assert.True(IndexOf(pe, new byte[] { 0x8B, 0x45, 0xB0, 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0 }) >= 0,
-                "compiled PE missing tls_enc ptr+=chunk remaining-=chunk");
-            string ascii = Encoding.ASCII.GetString(pe);
-            Assert.Contains("tls_bld=", ascii);
-            Assert.Contains("plain_off=", ascii);
-            Assert.Contains("plain_len=", ascii);
+            string sha = DualMode.GitShortSha(root);
+            string dataBlob = Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt");
+            string srcBlob = Path.Combine(root, "src", "rt-tls-pe-blob.txt");
+            string saveData = File.ReadAllText(dataBlob);
+            string saveSrc = File.ReadAllText(srcBlob);
+            try
+            {
+                DualMode.StampTlsPeBlob(dataBlob, sha);
+                DualMode.StampTlsPeBlob(srcBlob, sha);
+                DualMode.Proc compiled = DualMode.RunVire(
+                    root,
+                    new string[] { "compile-native.vire", srcRel, hexRel, "pe" },
+                    root);
+                Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+                byte[] pe = HexToBytes(root, hexRel);
+                Assert.True(IndexOf(pe, new byte[] { 0x8B, 0x45, 0xB0, 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0 }) >= 0,
+                    "compiled PE missing tls_enc ptr+=chunk remaining-=chunk");
+                string ascii = Encoding.ASCII.GetString(pe);
+                Assert.Contains("tls_bld=" + sha, ascii);
+                Assert.Contains("plain_off=", ascii);
+                Assert.Contains("plain_len=", ascii);
+                Assert.Contains("snd ret=", ascii);
+                Assert.Contains("sb ", ascii);
+                Assert.Contains("rt_net_sendall", File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")));
+            }
+            finally
+            {
+                File.WriteAllText(dataBlob, saveData);
+                File.WriteAllText(srcBlob, saveSrc);
+            }
         }
         finally
         {

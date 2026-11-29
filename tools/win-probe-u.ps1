@@ -67,16 +67,74 @@ function Find-Bytes([byte[]]$Hay, [byte[]]$Needle) {
     return -1
 }
 
-P "pack_tls_pe regenerate from src/rt-tls-pe.vire"
-$packOut = & python3 (Join-Path $Root "tools/pack-tls-pe.py") 2>&1 | Out-String
-P $packOut.Trim()
-$checkOut = & python3 (Join-Path $Root "tools/pack-tls-pe.py") --check 2>&1 | Out-String
-P $checkOut.Trim()
-if ($LASTEXITCODE -ne 0 -or $checkOut -notmatch "blob==pack\(source\) ok") {
-    Fail "blob!=pack(source)"
-} else {
-    P "PASS blob_eq_pack_source"
+function Resolve-CPython {
+    $tried = @()
+    $candidates = @(
+        @{ File = "py"; Args = @("-3") },
+        @{ File = "python"; Args = @() },
+        @{ File = "python3"; Args = @() }
+    )
+    foreach ($c in $candidates) {
+        $label = $c.File + " " + ($c.Args -join " ")
+        try {
+            $vout = & $c.File @($c.Args + "--version") 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            $tried += ($label.Trim() + " => " + ($vout -replace '\s+', ' ').Trim() + " exit=" + $code)
+            if ($code -ne 0) { continue }
+            if ($vout -match "WindowsApps") { continue }
+            if ($vout -match "Python was not found") { continue }
+            $cmd = Get-Command $c.File -ErrorAction SilentlyContinue
+            if ($cmd -and $cmd.Source -match "WindowsApps") {
+                $tried += ("reject " + $cmd.Source)
+                continue
+            }
+            if ($vout -notmatch "Python 3\.") { continue }
+            return @{ File = $c.File; Args = $c.Args; Log = $tried }
+        } catch {
+            $tried += ($label.Trim() + " => " + $_.Exception.GetType().Name)
+        }
+    }
+    Fail ("no CPython 3.x (tried py -3, python, python3; reject WindowsApps): " + ($tried -join " | "))
+    return $null
 }
+
+function Stamp-TlsBld([string]$Sha) {
+    $needle = [Text.Encoding]::ASCII.GetBytes("tls_bld=")
+    $shaB = [Text.Encoding]::ASCII.GetBytes($Sha.Substring(0, [Math]::Min(7, $Sha.Length)).PadRight(7, "0"))
+    foreach ($rel in @("src/rt-tls-pe-blob.txt", "data/src/rt-tls-pe-blob.txt")) {
+        $p = Join-Path $Root $rel
+        $hex = [IO.File]::ReadAllText($p).Trim()
+        $b = New-Object byte[] ($hex.Length / 2)
+        for ($i = 0; $i -lt $b.Length; $i++) {
+            $b[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16)
+        }
+        $at = Find-Bytes $b $needle
+        if ($at -lt 0) { Fail ("stamp tls_bld= missing in " + $rel); return }
+        for ($j = 0; $j -lt 7; $j++) { $b[$at + 8 + $j] = $shaB[$j] }
+        $b[$at + 15] = 10
+        $out = New-Object System.Text.StringBuilder ($b.Length * 2)
+        for ($i = 0; $i -lt $b.Length; $i++) { [void]$out.Append($b[$i].ToString("x2")) }
+        [IO.File]::WriteAllText($p, $out.ToString())
+    }
+}
+
+P "pack_tls_pe regenerate from src/rt-tls-pe.vire"
+$py = Resolve-CPython
+if ($null -ne $py) {
+    P ("cpython " + $py.File + " " + ($py.Args -join " "))
+    $packOut = & $py.File @($py.Args + (Join-Path $Root "tools/pack-tls-pe.py")) 2>&1 | Out-String
+    P $packOut.Trim()
+    $checkOut = & $py.File @($py.Args + (Join-Path $Root "tools/pack-tls-pe.py") + "--check") 2>&1 | Out-String
+    P $checkOut.Trim()
+    if ($LASTEXITCODE -ne 0 -or $checkOut -notmatch "blob==pack\(source\) ok") {
+        Fail "blob!=pack(source)"
+    } else {
+        P "PASS blob_eq_pack_source"
+    }
+}
+$shortStamp = (git rev-parse --short=7 HEAD).Trim()
+Stamp-TlsBld $shortStamp
+P ("stamped tls_bld=" + $shortStamp)
 
 $dllProbe = Join-Path $Root "bin/Release/net10.0/vire.dll"
 if (Test-Path $dllProbe) {
