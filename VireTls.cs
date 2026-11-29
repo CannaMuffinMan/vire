@@ -8,6 +8,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Threading;
 
 static class VireTls
 {
@@ -15,6 +16,8 @@ static class VireTls
     const SslProtocols Tls12Plus = SslProtocols.Tls12 | SslProtocols.Tls13;
     static readonly object TrackedKeyLock = new object();
     static readonly HashSet<string> TrackedKeyLeaves = new HashSet<string>();
+    static readonly List<X509Certificate2> HeldCerts = new List<X509Certificate2>();
+    internal static string LastKeyDeleteNote = "";
 
     internal static X509Certificate2 LoadPemPair(string certPath, string keyPath, int line, int column)
     {
@@ -111,20 +114,33 @@ static class VireTls
     internal static void ReleaseListenCertificate(X509Certificate2 cert)
     {
         if (cert == null) return;
-        TrackCertificateKeys(cert);
-        string cngName = null;
-        string cspName = null;
-        bool machine = false;
-        DeleteImportedKey(cert, out cngName, out cspName, out machine);
-        try { cert.Dispose(); } catch (Exception) { }
-        if (cngName != null)
+        LastKeyDeleteNote = "";
+        X509Certificate2[] extra;
+        lock (TrackedKeyLock)
         {
-            TryDeleteCng(cngName, true);
-            TryDeleteCng(cngName, false);
+            extra = HeldCerts.ToArray();
+            HeldCerts.Clear();
         }
-        if (cspName != null)
-            TryDeleteCsp(cspName, machine);
+        for (int i = 0; i < extra.Length; i++)
+        {
+            X509Certificate2 held = extra[i];
+            if (held == null) continue;
+            TrackCertificateKeys(held);
+            try { held.Dispose(); } catch (Exception) { }
+        }
+        TrackCertificateKeys(cert);
+        try { cert.Dispose(); } catch (Exception) { }
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
         ForgetTrackedWindowsKeys();
+    }
+
+    static void HoldCert(X509Certificate2 cert)
+    {
+        if (cert == null) return;
+        TrackCertificateKeys(cert);
+        lock (TrackedKeyLock)
+            HeldCerts.Add(cert);
     }
 
     internal static void TrackCertificateKeys(X509Certificate2 cert)
@@ -200,6 +216,7 @@ static class VireTls
                 if (!File.Exists(path)) break;
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
+                Thread.Sleep(50);
             }
         }
     }
@@ -287,7 +304,10 @@ static class VireTls
             using (CngKey key = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider, opt))
                 key.Delete();
         }
-        catch (CryptographicException) { }
+        catch (CryptographicException ex)
+        {
+            LastKeyDeleteNote = "CngKey.Delete " + name + ": " + ex.GetType().Name + " " + ex.Message;
+        }
         ForgetPersistedKeyFile(name);
     }
 
@@ -331,6 +351,7 @@ static class VireTls
                     catch (Exception ex)
                     {
                         last = ex;
+                        LastKeyDeleteNote = path + ": " + ex.GetType().Name + " " + ex.Message;
                         if (failLoud)
                             throw new InvalidOperationException("could not delete CNG key file " + path + ": " + ex.Message, ex);
                     }
@@ -375,7 +396,13 @@ static class VireTls
         {
             SslStreamCertificateContext ctx = SslStreamCertificateContext.Create(cert, additionalCertificates: null, offline: true);
             TrackCertificateKeys(cert);
-            TrackCertificateKeys(ctx.TargetCertificate);
+            if (ctx.TargetCertificate != null && !object.ReferenceEquals(ctx.TargetCertificate, cert))
+                HoldCert(ctx.TargetCertificate);
+            if (ctx.IntermediateCertificates != null)
+            {
+                for (int i = 0; i < ctx.IntermediateCertificates.Count; i++)
+                    HoldCert(ctx.IntermediateCertificates[i]);
+            }
             SslServerAuthenticationOptions opts = new SslServerAuthenticationOptions
             {
                 ServerCertificateContext = ctx,
@@ -405,7 +432,6 @@ static class VireTls
             }
             ssl.AuthenticateAsServer(opts);
             TrackCertificateKeys(cert);
-            TrackCertificateKeys(ctx.TargetCertificate);
             return ssl;
         }
         catch (Exception)

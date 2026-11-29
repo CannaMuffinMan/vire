@@ -212,6 +212,8 @@ static class VireListen
     static void AnswerApi(TcpClient client, int line, string token, string writeSecret, bool publish, CancellationToken stop, string root, RouteCall route, Func<object, string> show, X509Certificate2 tlsCert)
     {
         Stream stream = client.GetStream();
+        try
+        {
         if (tlsCert != null)
         {
             try { stream = VireTls.WrapServer(stream, tlsCert, line); }
@@ -371,6 +373,14 @@ static class VireListen
         }
         if (fcgbc) extra = extra + FcgbcCors(head);
         SendApi(stream, code, text, extra);
+        }
+        finally
+        {
+            if (stream != null && !(stream is NetworkStream))
+            {
+                try { stream.Dispose(); } catch (Exception) { }
+            }
+        }
     }
 
     static bool FcgbcHttp()

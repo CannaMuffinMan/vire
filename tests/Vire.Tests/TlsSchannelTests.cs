@@ -46,6 +46,7 @@ public class TlsSchannelTests
             Assert.Contains("CertCreateCertificateChainEngine", names);
             Assert.Contains("CertGetCertificateChain", names);
             Assert.Contains("CertVerifyCertificateChainPolicy", names);
+            Assert.Contains("CertFindCertificateInStore", names);
             Assert.Contains("PFXImportCertStore", names);
             Assert.Contains("CryptAcquireCertificatePrivateKey", names);
             Assert.Contains("NCryptDeleteKey", names);
@@ -255,6 +256,10 @@ public class TlsSchannelTests
         Assert.Contains("ths_asc_rdx", peTls);
         Assert.Contains("199, 68, 36, 32", peTls);
         Assert.Contains("asc st=", peTls);
+        Assert.Contains("ths_fresh", peTls);
+        Assert.Contains("76, 139, 74, 32", peTls);
+        Assert.Contains("851968", peTls);
+        Assert.Contains("emitMovQwordImm32At with image, fixes, \"tls_hs_len\", 0", peTls);
         string names = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-names.txt"));
         Assert.Contains("tls_pol", names);
         Assert.Contains("tls_sslx", names);

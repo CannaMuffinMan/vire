@@ -78,7 +78,7 @@ public class TlsTests
         Assert.DoesNotContain("85d27409c6000048ffc1ffc975f7c3", peTlsSrc);
         Assert.Contains("SEC_E_UNKNOWN_CREDENTIALS", peTlsSrc);
         Assert.DoesNotContain("emitU32 with image, 32769", peTlsSrc);
-        Assert.DoesNotContain("emitU32 with image, 65537", peTlsSrc);
+        Assert.Contains("emitU32 with image, 65537", peTlsSrc);
         Assert.Contains("tls_sch56", peTlsSrc);
         Assert.Contains("tls_sch72", peTlsSrc);
         Assert.Contains("CRYPT_STRING_BASE64_ANY", peTlsSrc);
