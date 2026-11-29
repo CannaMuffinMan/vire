@@ -517,11 +517,16 @@ define emitTlsHs with image, fixes, labels
   let image be emitIat with image, fixes, "iat_isc"
   emitJmpTo with image, fixes, "ths_after"
   pin with labels, "ths_asc1", image
-  ~ ASC both rounds: rcx=cred, rdx=phContext=&tls_ctxt, r8=pInput, r9=same ASC_REQ.
-  ~ phNewContext=&tls_ctxt. Input [TOKEN, EMPTY]. Output [TOKEN ALLOCATE, ALERT].
+  ~ Round 1: phContext=NULL, phNewContext=&tls_ctxt. Round >=2: both &tls_ctxt.
+  ~ rcx=ACH cred. Input [TOKEN, EMPTY]. Output [TOKEN ALLOCATE, ALERT]. Same fReq.
   ~ Stack: +32 TargetDataRep=16, +40 phNewContext, +48 pOutput, +56 pfAttr, +64 pts.
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "tls_cred"
+  emitList with image, [49, 210]
+  emitList with image, [72, 139, 5]
+  emitRel with image, fixes, "tls_first"
+  emitList with image, [72, 133, 192, 15, 133]
+  emitRel with image, fixes, "ths_asc_rdx"
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_ctxt"
   pin with labels, "ths_asc_rdx", image
@@ -1244,9 +1249,9 @@ define emitTlsAscTrace with image, fixes, labels
   emitCallTo with image, fixes, "tls_hex8"
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "tls_tdbg"
-  emitList with image, [198, 64, 47, 32, 198, 64, 48, 111, 198, 64, 49, 116, 198, 64, 50, 61]
+  emitList with image, [198, 64, 47, 32, 198, 64, 48, 99, 198, 64, 49, 114, 198, 64, 50, 61]
   emitList with image, [139, 5]
-  emitRel with image, fixes, "tls_bufs4"
+  emitRel with image, fixes, "tls_cred"
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "tls_tdbg"
   emitList with image, [72, 131, 193, 51]
@@ -1598,12 +1603,16 @@ define emitTlsVerify with image, fixes, labels
   ~ hExclusiveTrustedPeople@72, dwExclusiveFlags@80. Win8+ cbSize=88.
   ~ Chain para starts at 96 so it cannot overlap the engine config.
   emitMovImm32At with image, fixes, "tls_vfy", 88
+  ~ hExclusiveRoot@64 = tls_store; dwExclusiveFlags@80 = CERT_CHAIN_EXCLUSIVE_ENABLE_CA_FLAG.
   emitList with image, [72, 139, 5]
   emitRel with image, fixes, "tls_store"
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "tls_vfy"
   emitList with image, [72, 131, 193, 64]
   emitList with image, [72, 137, 1]
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_vfy"
+  emitList with image, [72, 199, 64, 72, 0, 0, 0, 0]
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "tls_vfy"
   emitList with image, [199, 64, 80]

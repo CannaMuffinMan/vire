@@ -97,6 +97,7 @@ tls_indesc
 tls_indesc4
 tls_indesc8
 ths_asc1
+ths_asc_rdx
 tls_status
 tls_asc_trace
 tls_plain_off
@@ -251,7 +252,6 @@ tls_ep_alg512
 tls_ep_hash
 iat_chc
 tpx_w
-ths_asc_rdx
 ths_x3
 ths_x4
 tv_w

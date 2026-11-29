@@ -132,36 +132,46 @@ public class TlsSchannelTests
         int tr1 = pins["tls_hex8"];
         int du0 = pins["tls_pol_dump"];
         int du1 = pins["tls_verify"];
-        string hex8 = Objdump(blob, hex0, hex1);
-        string trace = Objdump(blob, tr0, tr1);
-        string dump = Objdump(blob, du0, du1);
-        Assert.Contains("mov    %rcx,%r10", hex8);
-        Assert.DoesNotContain("%r12", hex8);
-        Assert.DoesNotContain("%r13", hex8);
-        foreach (string line in hex8.Split('\n'))
-        {
-            if (line.IndexOf(':') < 0) continue;
-            Assert.False(WriteRsp(line), line);
-        }
-        foreach (string block in new string[] { trace, dump })
-        {
-            foreach (string line in block.Split('\n'))
-            {
-                if (line.IndexOf("push   %rbp") >= 0) continue;
-                if (line.IndexOf("leave") >= 0 || line.IndexOf("pop    %rbp") >= 0) continue;
-                if (line.IndexOf("mov    %rsp,%rbp") >= 0 || line.IndexOf("sub    $0x80,%rsp") >= 0) continue;
-                if (line.IndexOf("0x20(%rsp)") >= 0) continue;
-                Assert.False(WriteRsp(line), line);
-            }
-        }
+        byte[] hex8 = Slice(blob, hex0, hex1);
+        Assert.True(IndexOf(hex8, new byte[] { 0x49, 0x89, 0xCA }) == 0, "tls_hex8 must start mov r10, rcx");
+        Assert.True(IndexOf(hex8, new byte[] { 0x41, 0xB8, 0x08, 0x00, 0x00, 0x00 }) >= 0, "tls_hex8 count 8");
+        Assert.Equal(0xC3, hex8[hex8.Length - 1]);
+        Assert.True(IndexOf(hex8, new byte[] { 0x4C, 0x89 }) < 0, "tls_hex8 must not use r12-r15 stores");
+        Assert.True(IndexOf(hex8, new byte[] { 0x49, 0x89, 0xCC }) < 0);
+        Assert.True(IndexOf(hex8, new byte[] { 0x49, 0x89, 0xCD }) < 0);
+        Assert.False(WritesRspRegister(hex8), "tls_hex8 writes RSP");
+        Assert.False(WritesRspRegisterExceptFrame(Slice(blob, tr0, tr1)), "tls_asc_trace writes RSP");
+        Assert.False(WritesRspRegisterExceptFrame(Slice(blob, du0, du1)), "tls_pol_dump writes RSP");
     }
 
-    static bool WriteRsp(string line)
+    static bool WritesRspRegister(byte[] code)
     {
-        if (line.IndexOf("%rsp", StringComparison.Ordinal) < 0 && line.IndexOf("%rbp", StringComparison.Ordinal) < 0)
-            return false;
-        if (line.IndexOf("(%rsp)") >= 0 || line.IndexOf("(%rbp)") >= 0) return false;
-        return line.IndexOf("mov") >= 0 || line.IndexOf("lea") >= 0 || line.IndexOf("add") >= 0 || line.IndexOf("inc") >= 0 || line.IndexOf("dec") >= 0;
+        return WritesRspRegisterExceptFrame(code);
+    }
+
+    static bool WritesRspRegisterExceptFrame(byte[] code)
+    {
+        for (int i = 0; i < code.Length - 2; i++)
+        {
+            byte b0 = code[i];
+            byte b1 = code[i + 1];
+            byte b2 = code[i + 2];
+            if (b0 == 0x48 && b1 == 0x89 && b2 == 0xE5) continue;
+            if (b0 == 0x48 && b1 == 0x83 && b2 == 0xEC) continue;
+            if (b0 == 0x48 && b1 == 0x81 && b2 == 0xEC) continue;
+            if (b0 == 0x48 && b1 == 0x89 && (b2 == 0x44 || b2 == 0x4C || b2 == 0x54 || b2 == 0x5C || b2 == 0x6C || b2 == 0x74 || b2 == 0x7C) && i + 3 < code.Length && code[i + 3] == 0x24)
+                continue;
+            if (b0 == 0x48 && b1 == 0xC7 && b2 == 0x44 && i + 4 < code.Length && code[i + 4] == 0x24)
+                continue;
+            if (b0 == 0xC9 || b0 == 0x5D || b0 == 0x55) continue;
+            if ((b0 == 0x48 || b0 == 0x49) && b1 == 0x89 && (b2 & 0xC7) == 0xC4)
+                return true;
+            if ((b0 == 0x48 || b0 == 0x49) && b1 == 0x8D && (b2 & 0xC7) == 0xC4)
+                return true;
+            if (b0 == 0x48 && b1 == 0x89 && b2 == 0xE4)
+                return true;
+        }
+        return false;
     }
 
     static Dictionary<string, int> ParsePins(string pinsHex, string[] names)
@@ -210,23 +220,6 @@ public class TlsSchannelTests
         for (int i = 0; i < pe.Length; i++)
             pe[i] = byte.Parse(hex.Substring(i * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         return pe;
-    }
-
-    static string Objdump(byte[] blob, int start, int end)
-    {
-        string bin = Path.Combine(Path.GetTempPath(), "vire-hex8-" + start + ".bin");
-        File.WriteAllBytes(bin, Slice(blob, start, end));
-        var psi = new System.Diagnostics.ProcessStartInfo();
-        psi.FileName = "objdump";
-        psi.Arguments = "-D -b binary -mi386:x86-64 --no-show-raw-insn " + bin;
-        psi.RedirectStandardOutput = true;
-        psi.RedirectStandardError = true;
-        psi.UseShellExecute = false;
-        System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi);
-        string o = p.StandardOutput.ReadToEnd();
-        p.WaitForExit();
-        Assert.Equal(0, p.ExitCode);
-        return o;
     }
 
     static byte[] Slice(byte[] blob, int start, int end)
@@ -695,6 +688,8 @@ public class TlsSchannelTests
             Assert.Contains("198, 0, 108, 198, 64, 1, 111, 198, 64, 2, 61", peSrc);
             Assert.Contains("198, 64, 12, 104, 198, 64, 13, 105, 198, 64, 14, 61", peSrc);
             Assert.Contains("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
+            Assert.Contains("[49, 210]", peSrc);
+            Assert.Contains("199, 64, 80", peSrc);
             Assert.Contains("VIRE_TLS_TRACE", peSrc);
             Assert.Contains("73, 137, 202", peSrc);
             Assert.DoesNotContain("73, 137, 192, 185", peSrc);

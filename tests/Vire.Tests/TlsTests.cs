@@ -112,6 +112,8 @@ public class TlsTests
         Assert.Contains("tls_verify", peTls);
         Assert.Contains("CERT_CHAIN_POLICY_SSL", peTls);
         Assert.Contains("hExclusiveRoot", peTls);
+        Assert.Contains("199, 64, 80", peTls);
+        Assert.Contains("emitU32 with image, 1", peTls);
         Assert.Contains("emitMovImm32At with image, fixes, \"tls_vfy\", 88", peTls);
         Assert.Contains("pwszServerName", peTls);
         Assert.Contains("CERT_CHAIN_POLICY_PARA", peTls);

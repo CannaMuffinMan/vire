@@ -29,7 +29,7 @@ if ($pe -match "CRYPT_STRING_BASE64_ANY" -and $pe -match "emitU32 with image, 6"
 } else {
     Fail "src_crypt_string_base64_any"
 }
-if ($pe -match 'tls_outbuf8", 0' -and $pe -match "iat_fcb") {
+if ($pe -match 'tls_bufs8", 0' -and $pe -match 'tls_bufs20", 17' -and $pe -match "iat_fcb" -and $pe -match "rt_net_sendall") {
     P "PASS src_hs_out_alloc_token"
 } else {
     Fail "src_hs_out_alloc_token"

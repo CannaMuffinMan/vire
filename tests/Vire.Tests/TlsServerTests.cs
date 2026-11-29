@@ -74,7 +74,8 @@ public class TlsServerTests : IDisposable
         string root = DualMode.FindRoot();
         string hostTls = File.ReadAllText(Path.Combine(root, "VireTls.cs"));
         Assert.Contains("EphemeralKeySet", hostTls);
-        Assert.Contains("X509KeyStorageFlags.Exportable", hostTls);
+        Assert.Contains("X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet", hostTls);
+        Assert.Contains("DeleteAppearedKeys", hostTls);
         Assert.Contains("return ImportPemThenPfx(certPem, keyPem);", hostTls);
         Assert.Contains("TryDeleteKeyFile", hostTls);
         Assert.Contains("SslStreamCertificateContext", hostTls);

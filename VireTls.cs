@@ -101,11 +101,9 @@ static class VireTls
 
     internal static X509Certificate2 LoadPkcs12ForListen(byte[] pfx, string password)
     {
-        // Windows Schannel cannot use EphemeralKeySet (SEC_E_UNKNOWN_CREDENTIALS /
-        // handshake EOF). Persist Exportable, then DeleteImportedKey + file delete.
-        X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable;
-        if (!OperatingSystem.IsWindows())
-            flags |= X509KeyStorageFlags.EphemeralKeySet;
+        // Host SslStream: EphemeralKeySet so Crypto\Keys is not written.
+        // Native PE SChannel PFXImportCertStore is a separate persist path.
+        X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet;
         HashSet<string> before = SnapshotUserKeyFiles();
         X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(pfx, password, flags);
         TrackCertificateKeys(loaded);
@@ -117,6 +115,7 @@ static class VireTls
     {
         if (cert == null) return;
         LastKeyDeleteNote = "";
+        HashSet<string> beforeKeys = SnapshotUserKeyFiles();
         X509Certificate2[] extra;
         lock (TrackedKeyLock)
         {
@@ -135,6 +134,9 @@ static class VireTls
         GC.Collect();
         GC.WaitForPendingFinalizers();
         ForgetTrackedWindowsKeys();
+        DeleteAppearedKeys(beforeKeys);
+        if (LastKeyDeleteNote.Length == 0)
+            NoteDelete("ok");
     }
 
     static void HoldCert(X509Certificate2 cert)
@@ -206,8 +208,6 @@ static class VireTls
             TrackedKeyLeaves.CopyTo(leaves);
             TrackedKeyLeaves.Clear();
         }
-        if (leaves.Length == 0)
-            NoteDelete("notfound");
         foreach (string leaf in leaves)
         {
             for (int n = 0; n < 4; n++)
@@ -265,6 +265,25 @@ static class VireTls
         {
             if (!before.Contains(path))
                 RememberKeyLeaf(path);
+        }
+    }
+
+    static void DeleteAppearedKeys(HashSet<string> before)
+    {
+        HashSet<string> now = SnapshotUserKeyFiles();
+        foreach (string path in now)
+        {
+            if (before.Contains(path)) continue;
+            RememberKeyLeaf(path);
+            try
+            {
+                File.Delete(path);
+                NoteDelete("ok:" + Path.GetFileName(path));
+            }
+            catch (Exception ex)
+            {
+                NoteDelete(ex.GetType().Name + ":" + Path.GetFileName(path));
+            }
         }
     }
 
