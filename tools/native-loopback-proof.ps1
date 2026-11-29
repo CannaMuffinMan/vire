@@ -169,8 +169,16 @@ function Compile-VireNative {
     $compErr = Read-OwnedLog $errLog
     if ($compOut) { Write-Host $compOut }
     if ($compErr) { Write-Host $compErr }
+    if ($script:ProofLog) {
+        Add-Content -LiteralPath $script:ProofLog -Value "COMPILE_CMD dotnet $argLine"
+        Add-Content -LiteralPath $script:ProofLog -Value "COMPILE_STDOUT"
+        Add-Content -LiteralPath $script:ProofLog -Value $compOut
+        Add-Content -LiteralPath $script:ProofLog -Value "COMPILE_STDERR"
+        Add-Content -LiteralPath $script:ProofLog -Value $compErr
+        Add-Content -LiteralPath $script:ProofLog -Value "COMPILE_EXIT $code"
+    }
     if ($code -ne 0) {
-        throw "compile exit $code $srcText"
+        throw "compile exit $code $srcText cmd dotnet $argLine"
     }
     Convert-VireHexToFile $hexFull $outText
     $fs = [IO.File]::OpenRead($outText)

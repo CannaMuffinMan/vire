@@ -25,6 +25,36 @@ public class NativeJsonPeTests
     }
 
     [Fact]
+    public void NativePeJsonMapAndParseArrayCompileNativeEmitsMzHex()
+    {
+        string root = DualMode.FindRoot();
+        string work = Path.Combine(root, "data", "native-json-pe-compile", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            File.Copy(
+                Path.Combine(root, "tests", "fuzz", "findings", "native-pe-json-map.vire"),
+                Path.Combine(work, "json-map.vire"));
+            File.Copy(
+                Path.Combine(root, "tests", "fuzz", "findings", "native-pe-parse-array.vire"),
+                Path.Combine(work, "parse-array.vire"));
+            string dir = Rel(work, root);
+            CompilePe(root, dir + "/json-map.vire", dir + "/json-map.hex");
+            CompilePe(root, dir + "/parse-array.vire", dir + "/parse-array.hex");
+            string mapHex = File.ReadAllText(Path.Combine(work, "json-map.hex")).Trim();
+            string arrHex = File.ReadAllText(Path.Combine(work, "parse-array.hex")).Trim();
+            Assert.StartsWith("4d5a", mapHex, StringComparison.OrdinalIgnoreCase);
+            Assert.StartsWith("4d5a", arrHex, StringComparison.OrdinalIgnoreCase);
+            Assert.True(mapHex.Length > 1000);
+            Assert.True(arrHex.Length > 1000);
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
     public void NativePeJsonMapEncodesAndParseArrayExitsClean()
     {
         if (!OperatingSystem.IsLinux())

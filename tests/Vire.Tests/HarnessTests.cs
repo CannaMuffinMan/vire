@@ -213,6 +213,14 @@ public class HarnessTests
         Assert.Contains("WaitForExit", all);
         Assert.Contains("wall timeout", all);
         Assert.Contains("g1.exe", all);
+        Assert.Contains("FAILING_COMMAND", all);
+        Assert.Contains("Get-ProofTail", all);
+        Assert.Contains("native-loopback-proof.ps1", all);
+        Assert.Contains("Compile-VireNative", all);
+        Assert.DoesNotContain("$bytes[$i] =", all);
+        Assert.Contains("Convert-VireHexToFile", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains("SetValue", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains(".Replace('\"', '\"\"')", hostInfo);
         Assert.DoesNotContain("python3", File.ReadAllText(Path.Combine(root, "tools", "rebuild-chain-limits-windows.ps1")));
     }
 
