@@ -141,25 +141,19 @@ public class TlsServerTests : IDisposable
             using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
             {
                 VireTls.TrackCertificateKeys(cert);
+                string path;
                 using (RSA priv = cert.GetRSAPrivateKey())
                 {
                     RSACng cng = priv as RSACng;
                     Assert.NotNull(cng);
                     unique = cng.Key.UniqueName;
                     Assert.False(string.IsNullOrEmpty(unique));
-                    string path = Path.Combine(keysDir, Path.GetFileName(unique));
+                    path = Path.Combine(keysDir, Path.GetFileName(unique));
                     Assert.True(File.Exists(path), "CreateSelfSigned did not persist a CNG key file");
                     cng.Key.Delete();
-                    VireTls.ForgetPersistedKeyFile(unique);
-                    Assert.False(File.Exists(path), "RSACng.Key.Delete left the UniqueName file");
-                    try
-                    {
-                        using (CngKey opened = CngKey.Open(unique, CngProvider.MicrosoftSoftwareKeyStorageProvider))
-                            opened.Delete();
-                    }
-                    catch (CryptographicException) { }
-                    if (File.Exists(path)) File.Delete(path);
                 }
+                VireTls.ForgetPersistedKeyFile(unique);
+                Assert.False(File.Exists(path), "RSACng.Key.Delete left the UniqueName file");
                 VireTls.ReleaseListenCertificate(cert);
             }
         }

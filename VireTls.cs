@@ -217,12 +217,6 @@ static class VireTls
                     RememberKeyLeaf(cngName);
                     try { machine = cng.Key.IsMachineKey; } catch (CryptographicException) { }
                     try { cng.Key.Delete(); } catch (CryptographicException) { }
-                    ForgetPersistedKeyFile(cngName);
-                    if (cngName != null)
-                    {
-                        TryDeleteCng(cngName, true);
-                        TryDeleteCng(cngName, false);
-                    }
                 }
                 RSACryptoServiceProvider csp = rsa as RSACryptoServiceProvider;
                 if (csp != null)
@@ -249,11 +243,16 @@ static class VireTls
                     try { if (cngName == null) cngName = ec.Key.KeyName; } catch (CryptographicException) { }
                     RememberKeyLeaf(cngName);
                     try { ec.Key.Delete(); } catch (CryptographicException) { }
-                    ForgetPersistedKeyFile(cngName);
                 }
             }
         }
         catch (CryptographicException) { }
+        if (cngName != null)
+        {
+            TryDeleteCng(cngName, true);
+            TryDeleteCng(cngName, false);
+            ForgetPersistedKeyFile(cngName);
+        }
     }
 
     static void TryDeleteCng(string name, bool machine)
@@ -271,10 +270,15 @@ static class VireTls
 
     internal static void ForgetPersistedKeyFile(string name)
     {
-        TryDeleteKeyFile(name);
+        TryDeleteKeyFile(name, true);
     }
 
     static void TryDeleteKeyFile(string name)
+    {
+        TryDeleteKeyFile(name, false);
+    }
+
+    static void TryDeleteKeyFile(string name, bool failLoud)
     {
         if (string.IsNullOrEmpty(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return;
         string leaf = Path.GetFileName(name);
@@ -290,15 +294,28 @@ static class VireTls
             Path.Combine(common, "Microsoft", "Crypto", "RSA", "MachineKeys"),
             Path.Combine(app, "Microsoft", "Crypto", "RSA")
         };
+        Exception last = null;
+        string lastPath = null;
         foreach (string root in roots)
         {
+            string path = Path.Combine(root, leaf);
+            lastPath = path;
             try
             {
-                string path = Path.Combine(root, leaf);
                 if (File.Exists(path)) File.Delete(path);
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (Exception ex)
+            {
+                last = ex;
+                if (failLoud)
+                    throw new InvalidOperationException("could not delete CNG key file " + path + ": " + ex.Message, ex);
+            }
+        }
+        if (failLoud && lastPath != null)
+        {
+            string userKeys = Path.Combine(app, "Microsoft", "Crypto", "Keys", leaf);
+            if (File.Exists(userKeys))
+                throw new InvalidOperationException("CNG key file still present after Delete: " + userKeys + (last == null ? "" : (" (" + last.GetType().Name + ")")));
         }
     }
 

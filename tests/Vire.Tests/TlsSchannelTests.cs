@@ -387,7 +387,8 @@ public class TlsSchannelTests
         }
         Assert.True(extra4 >= 10, "expected RIP+imm32 stores in packed TLS PE");
         Assert.Contains("tls_hs_n", namesRaw);
-        Assert.Contains("15, 134", peSrc);
+        Assert.Contains("15, 142", peSrc);
+        Assert.Contains("15, 136", peSrc);
         Assert.Contains("tls_ep_have", peSrc);
     }
 
@@ -474,6 +475,22 @@ public class TlsSchannelTests
             int save = at - 7;
             Assert.Equal(save, tgt);
             Assert.True(IndexOf(pe, HexBytes("4883f80175")) >= 0, "tls_fd_sock cmp handle 1 missing");
+            Assert.True(IndexOf(pe, HexBytes("488d15")) >= 0);
+            string hs = peSrc.Substring(peSrc.IndexOf("define emitTlsHs", StringComparison.Ordinal));
+            int rec = hs.IndexOf("pin with labels, \"ths_append\"", StringComparison.Ordinal);
+            string append = hs.Substring(rec, 900);
+            Assert.Contains("72, 141, 21", append);
+            Assert.Contains("fixes, \"tls_iobuf\"", append);
+            Assert.Contains("72, 139, 13", append);
+            Assert.Contains("fixes, \"tls_fd\"", append);
+            int buf = append.IndexOf("fixes, \"tls_iobuf\"", StringComparison.Ordinal);
+            int fd = append.IndexOf("fixes, \"tls_fd\"", StringComparison.Ordinal);
+            Assert.True(buf >= 0 && fd > buf, "recv must load SOCKET into rcx after buf/len");
+            Assert.Contains("15, 142", append);
+            int sendall = hs.IndexOf("rt_net_sendall", StringComparison.Ordinal);
+            string afterSend = hs.Substring(sendall, 120);
+            Assert.Contains("15, 136", afterSend);
+            Assert.DoesNotContain("15, 134", afterSend);
         }
         finally
         {

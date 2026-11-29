@@ -551,7 +551,7 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [68, 139, 5]
   emitRel with image, fixes, "tls_outbuf"
   emitCallTo with image, fixes, "rt_net_sendall"
-  emitList with image, [133, 192, 15, 134]
+  emitList with image, [133, 192, 15, 136]
   emitRel with image, fixes, "ths_fail"
   pin with labels, "ths_nosend", image
   emitList with image, [139, 5]
@@ -576,25 +576,31 @@ define emitTlsHs with image, fixes, labels
   emitU32 with image, 18000
   emitList with image, [15, 131]
   emitRel with image, fixes, "ths_fail"
-  emitList with image, [72, 139, 13]
-  emitRel with image, fixes, "tls_fd"
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_iobuf"
-  emitList with image, [3, 21]
+  emitList with image, [72, 3, 21]
   emitRel with image, fixes, "tls_hs_len"
-  emitList with image, [185]
+  emitList with image, [65, 184]
   emitU32 with image, 18432
-  emitList with image, [43, 13]
+  emitList with image, [68, 43, 5]
   emitRel with image, fixes, "tls_hs_len"
-  emitList with image, [65, 137, 200, 69, 49, 201]
+  emitList with image, [69, 49, 201]
+  emitList with image, [72, 139, 13]
+  emitRel with image, fixes, "tls_fd"
+  emitList with image, [72, 133, 201, 15, 132]
+  emitRel with image, fixes, "ths_fail"
   emitList with image, [255, 21]
   emitRel with image, fixes, "tls_rv_raw"
-  emitList with image, [133, 192, 15, 134]
+  emitList with image, [133, 192, 15, 142]
   emitRel with image, fixes, "ths_fail"
   emitList with image, [1, 5]
   emitRel with image, fixes, "tls_hs_len"
   emitJmpTo with image, fixes, "ths_again"
   pin with labels, "ths_ok", image
+  emitList with image, [72, 139, 13]
+  emitRel with image, fixes, "tls_ctxt"
+  emitList with image, [72, 133, 201, 15, 132]
+  emitRel with image, fixes, "ths_fail"
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "tls_ctxt"
   emitList with image, [186]
@@ -678,7 +684,7 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_iobuf"
   emitList with image, [68, 139, 69, 216]
   emitCallTo with image, fixes, "rt_net_sendall"
-  emitList with image, [133, 192, 15, 134]
+  emitList with image, [133, 192, 15, 136]
   emitRel with image, fixes, "tenc_fail"
   emitList with image, [139, 69, 232]
   emitEpi with image
@@ -701,7 +707,7 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [139, 69, 232]
   emitList with image, [137, 69, 224, 72, 139, 77, 240, 72, 141, 21]
   emitRel with image, fixes, "tls_plain"
-  emitList with image, [3, 21]
+  emitList with image, [72, 3, 21]
   emitRel with image, fixes, "tls_plain_off"
   emitList with image, [68, 139, 69, 224]
   emitCallTo with image, fixes, "tls_copy"

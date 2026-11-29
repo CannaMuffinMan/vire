@@ -144,6 +144,7 @@ static class ProofTls
     static void ForgetWindowsKey(X509Certificate2 cert)
     {
         if (cert == null || !OperatingSystem.IsWindows()) return;
+        string leaf = null;
         try
         {
             IntPtr hKey;
@@ -165,25 +166,8 @@ static class ProofTls
                 RSACng cng = rsa as RSACng;
                 if (cng != null && cng.Key != null)
                 {
-                    string leaf = null;
                     try { leaf = cng.Key.UniqueName; } catch (CryptographicException) { }
                     try { cng.Key.Delete(); } catch (CryptographicException) { }
-                    if (!string.IsNullOrEmpty(leaf))
-                    {
-                        try
-                        {
-                            using (CngKey opened = CngKey.Open(leaf, CngProvider.MicrosoftSoftwareKeyStorageProvider))
-                                opened.Delete();
-                        }
-                        catch (CryptographicException) { }
-                        try
-                        {
-                            string keys = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Crypto", "Keys", Path.GetFileName(leaf));
-                            if (File.Exists(keys)) File.Delete(keys);
-                        }
-                        catch (IOException) { }
-                        catch (UnauthorizedAccessException) { }
-                    }
                 }
                 RSACryptoServiceProvider csp = rsa as RSACryptoServiceProvider;
                 if (csp != null)
@@ -194,15 +178,44 @@ static class ProofTls
         }
         catch (CryptographicException) { }
         catch (PlatformNotSupportedException) { }
+        try { cert.Dispose(); } catch (Exception) { }
+        DeleteUserKeyFileOrThrow(leaf);
+    }
+
+    static void DeleteUserKeyFileOrThrow(string unique)
+    {
+        if (string.IsNullOrEmpty(unique) || !OperatingSystem.IsWindows()) return;
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Crypto", "Keys", Path.GetFileName(unique));
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("could not delete CNG key file " + path + ": " + ex.Message, ex);
+        }
+        if (File.Exists(path))
+            throw new InvalidOperationException("CNG key file still present after Delete: " + path);
     }
 
     public static X509Certificate2 LoadStubPfx(string pfxPath, string password)
     {
         X509Certificate2 cert = X509CertificateLoader.LoadPkcs12FromFile(pfxPath, password, X509KeyStorageFlags.Exportable);
+        string leaf = null;
+        try
+        {
+            using (RSA rsa = cert.GetRSAPrivateKey())
+            {
+                RSACng cng = rsa as RSACng;
+                if (cng != null && cng.Key != null)
+                    leaf = cng.Key.UniqueName;
+            }
+        }
+        catch (CryptographicException) { }
         AppDomain.CurrentDomain.ProcessExit += delegate
         {
             try { ForgetWindowsKey(cert); } catch (Exception) { }
-            try { cert.Dispose(); } catch (Exception) { }
+            try { DeleteUserKeyFileOrThrow(leaf); } catch (Exception) { }
         };
         return cert;
     }
