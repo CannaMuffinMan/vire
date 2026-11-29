@@ -87,6 +87,8 @@ public class TlsServerTests : IDisposable
         Assert.Contains("TryDeleteKeyFile", hostTls);
         Assert.Contains("SslStreamCertificateContext", hostTls);
         Assert.Contains("DeleteImportedKey", hostTls);
+        Assert.Contains("DeleteCngKeyMaterial", hostTls);
+        Assert.Contains("cng.Key.Delete()", hostTls);
         Assert.Contains("cng.Key.UniqueName", hostTls);
         Assert.Contains("CngKey.Open(n, CngProvider.MicrosoftSoftwareKeyStorageProvider", hostTls);
         Assert.Contains("EnumerateMatchingKeyFiles", hostTls);

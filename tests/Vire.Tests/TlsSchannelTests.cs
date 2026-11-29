@@ -708,11 +708,11 @@ public class TlsSchannelTests
             int dataPv = enc.IndexOf("fixes, \"tls_bufs24\"", StringComparison.Ordinal);
             Assert.True(dataPv > 0);
             string beforePv = enc.Substring(Math.Max(0, dataPv - 180), 180);
-            Assert.Contains("139, 77, 224, 72, 1, 200, 72, 137, 5", beforePv);
+            Assert.Contains("76, 1, 240, 72, 137, 5", beforePv);
             Assert.DoesNotContain("3, 69, 224, 72, 137, 5", enc.Substring(0, dataPv + 20));
             int trailPv = enc.IndexOf("fixes, \"tls_bufs40\"", StringComparison.Ordinal);
             string beforeTrail = enc.Substring(Math.Max(0, trailPv - 220), 220);
-            Assert.Contains("72, 1, 200, 139, 77, 208, 72, 1, 200, 72, 137, 5", beforeTrail);
+            Assert.Contains("76, 1, 240, 76, 1, 232, 72, 137, 5", beforeTrail);
             int decAt = enc.IndexOf("pin with labels, \"tls_dec\"", StringComparison.Ordinal);
             string dec = enc.Substring(decAt);
             Assert.Contains("emitMovImm32At with image, fixes, \"tls_desc4\", 4", dec);
@@ -740,11 +740,12 @@ public class TlsSchannelTests
             Assert.Contains("tenc_havemax", enc);
             Assert.Contains("tenc_chunk", enc);
             Assert.Contains("tls_sizes8", enc);
+            Assert.Contains("83, 86, 87, 65, 84, 65, 85, 65, 86", enc);
             int maxLoad = enc.IndexOf("emitRel with image, fixes, \"tls_sizes8\"", StringComparison.Ordinal);
             Assert.True(maxLoad > 0);
-            Assert.Contains("139, 13", enc.Substring(Math.Max(0, maxLoad - 80), 80));
+            Assert.Contains("68, 139, 37", enc.Substring(Math.Max(0, maxLoad - 80), 80));
             Assert.DoesNotContain("emitRelTail with image, fixes, \"tls_sizes8\"", enc);
-            Assert.Contains("41, 69, 232", enc);
+            Assert.Contains("76, 1, 238, 68, 41, 235", enc);
             Assert.Contains("emitJmpTo with image, fixes, \"tenc_more\"", enc);
             string park = File.ReadAllText(Path.Combine(root, "src", "rt-tls.vire"));
             int sizes = park.IndexOf("pin with labels, \"tls_sizes\"", StringComparison.Ordinal);
@@ -788,8 +789,231 @@ public class TlsSchannelTests
         int more = pins["tenc_more"];
         int chunk = pins["tenc_chunk"];
         byte[] loop = Slice(blob, more, chunk);
-        Assert.True(IndexOf(loop, new byte[] { 0x8B, 0x0D }) >= 0, "mov ecx, [tls_sizes8] (cbMaximumMessage at +8)");
-        Assert.True(IndexOf(loop, new byte[] { 0xB9, 0x00, 0x40, 0x00, 0x00 }) >= 0, "default 16384 in ecx");
+            Assert.True(IndexOf(loop, new byte[] { 0x44, 0x8B, 0x25 }) >= 0, "mov r12d, [tls_sizes8] (cbMaximumMessage at +8)");
+            Assert.True(IndexOf(loop, new byte[] { 0x41, 0xBC, 0x00, 0x40, 0x00, 0x00 }) >= 0, "default 16384 in r12d");
+    }
+
+    [Fact]
+    public void TlsEncDecNoVolatileLiveAcrossCalls()
+    {
+        string root = DualMode.FindRoot();
+        byte[] blob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-blob.txt")));
+        string[] names = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Dictionary<string, int> pins = ParsePins(File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-pins.txt")), names);
+        string encErr = VolatileLiveAcrossCalls(Slice(blob, pins["tls_enc"], pins["tls_dec"]), "tls_enc");
+        Assert.True(encErr == null, encErr);
+        string decErr = VolatileLiveAcrossCalls(Slice(blob, pins["tls_dec"], pins["stub_ac_sch"]), "tls_dec");
+        Assert.True(decErr == null, decErr);
+    }
+
+    static readonly int[] VolatileRegs = new int[] { 0, 1, 2, 8, 9, 10, 11 };
+
+    static string VolatileLiveAcrossCalls(byte[] code, string name)
+    {
+        bool[] ok = new bool[16];
+        for (int r = 0; r < 16; r++) ok[r] = true;
+        int i = 0;
+        while (i < code.Length)
+        {
+            int start = i;
+            if (code[i] == 0xC3 || code[i] == 0xC9)
+            {
+                i++;
+                continue;
+            }
+            if (code[i] == 0xE8 && i + 5 <= code.Length)
+            {
+                KillVolatilesKeepRax(ok);
+                i += 5;
+                continue;
+            }
+            if (code[i] == 0xE9 && i + 5 <= code.Length)
+            {
+                i += 5;
+                continue;
+            }
+            if (code[i] == 0xFF && i + 1 < code.Length && code[i + 1] == 0x15 && i + 6 <= code.Length)
+            {
+                KillVolatilesKeepRax(ok);
+                i += 6;
+                continue;
+            }
+            int rex = 0;
+            if (code[i] >= 0x40 && code[i] <= 0x4F)
+            {
+                rex = code[i];
+                i++;
+                if (i >= code.Length) return name + " truncated rex @" + start;
+            }
+            byte op = code[i];
+            if (op == 0x0F && i + 1 < code.Length)
+            {
+                byte op2 = code[i + 1];
+                if (op2 >= 0x80 && op2 <= 0x8F && i + 6 <= code.Length)
+                {
+                    i += 6;
+                    continue;
+                }
+                return name + " unknown 0F " + op2.ToString("X2") + " @" + start;
+            }
+            if (op >= 0x50 && op <= 0x5F)
+            {
+                i++;
+                continue;
+            }
+            if (op >= 0x70 && op <= 0x7F && i + 2 <= code.Length)
+            {
+                i += 2;
+                continue;
+            }
+            if (op == 0x81 && i + 1 < code.Length)
+            {
+                i = SkipModrm(code, i + 1, rex);
+                if (i < 0 || i + 4 > code.Length) return name + " bad 81 @" + start;
+                i += 4;
+                continue;
+            }
+            if (op == 0x3D && i + 5 <= code.Length)
+            {
+                if (IsVolatile(0) && !ok[0])
+                    return name + " live rax after call @" + start;
+                i += 5;
+                continue;
+            }
+            if (op == 0x63 && i + 1 < code.Length)
+            {
+                string err = CheckModrm(code, i + 1, rex, 0x8B, ok, name, start);
+                if (err != null) return err;
+                i = SkipModrm(code, i + 1, rex);
+                if (i < 0) return name + " bad movsxd @" + start;
+                continue;
+            }
+            if (op >= 0xB8 && op <= 0xBF && i + 5 <= code.Length)
+            {
+                int dest = (op - 0xB8) + ((rex & 1) != 0 ? 8 : 0);
+                ok[dest] = true;
+                i += 5;
+                continue;
+            }
+            if ((op == 0x85 || op == 0x39 || op == 0x3B || op == 0x01 || op == 0x03 || op == 0x29 || op == 0x2B
+                || op == 0x89 || op == 0x8B || op == 0x8D) && i + 1 < code.Length)
+            {
+                string err = CheckModrm(code, i + 1, rex, op, ok, name, start);
+                if (err != null) return err;
+                i = SkipModrm(code, i + 1, rex);
+                if (i < 0) return name + " bad modrm @" + start;
+                continue;
+            }
+            if (op == 0xC7 && i + 1 < code.Length)
+            {
+                i = SkipModrm(code, i + 1, rex);
+                if (i < 0 || i + 4 > code.Length) return name + " bad C7 @" + start;
+                i += 4;
+                continue;
+            }
+            if (op == 0x83 && i + 1 < code.Length)
+            {
+                i = SkipModrm(code, i + 1, rex);
+                if (i < 0 || i >= code.Length) return name + " bad 83 @" + start;
+                i++;
+                continue;
+            }
+            if (op == 0x31 && i + 1 < code.Length)
+            {
+                int rm;
+                int reg;
+                DecodeModrm(code[i + 1], rex, out rm, out reg);
+                ok[rm] = true;
+                ok[reg] = true;
+                i += 2;
+                continue;
+            }
+            return name + " unknown op " + op.ToString("X2") + " rex=" + rex.ToString("X2") + " @" + start;
+        }
+        return null;
+    }
+
+    static void KillVolatilesKeepRax(bool[] ok)
+    {
+        for (int k = 0; k < VolatileRegs.Length; k++)
+        {
+            int r = VolatileRegs[k];
+            ok[r] = r == 0;
+        }
+    }
+
+    static void DecodeModrm(byte modrm, int rex, out int rm, out int reg)
+    {
+        rm = (modrm & 7) + ((rex & 1) != 0 ? 8 : 0);
+        reg = ((modrm >> 3) & 7) + ((rex & 4) != 0 ? 8 : 0);
+    }
+
+    static string CheckModrm(byte[] code, int at, int rex, byte op, bool[] ok, string name, int start)
+    {
+        if (at >= code.Length) return name + " truncated @" + start;
+        byte modrm = code[at];
+        int mod = modrm >> 6;
+        int rm;
+        int reg;
+        DecodeModrm(modrm, rex, out rm, out reg);
+        bool readsReg = op == 0x85 || op == 0x39 || op == 0x3B || op == 0x01 || op == 0x03 || op == 0x29 || op == 0x2B
+            || op == 0x89 || op == 0x31;
+        bool readsRm = op == 0x85 || op == 0x39 || op == 0x3B || op == 0x01 || op == 0x03 || op == 0x29 || op == 0x2B
+            || op == 0x8B;
+        if (op == 0x8D) readsRm = false;
+        if (readsReg && IsVolatile(reg) && !ok[reg])
+            return name + " live " + RegName(reg) + " after call @" + start;
+        if (mod == 3 && readsRm && IsVolatile(rm) && !ok[rm])
+            return name + " live " + RegName(rm) + " after call @" + start;
+        if (op == 0x89 && mod == 3)
+            ok[rm] = true;
+        if (op == 0x8B)
+            ok[reg] = true;
+        if (op == 0x8D)
+            ok[reg] = true;
+        if (op == 0x01 || op == 0x29)
+        {
+            if (mod == 3) ok[rm] = ok[rm];
+        }
+        if (op == 0x03 || op == 0x2B)
+            ok[reg] = true;
+        return null;
+    }
+
+    static bool IsVolatile(int r)
+    {
+        return r == 0 || r == 1 || r == 2 || r == 8 || r == 9 || r == 10 || r == 11;
+    }
+
+    static string RegName(int r)
+    {
+        string[] n = new string[] { "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15" };
+        return n[r];
+    }
+
+    static int SkipModrm(byte[] code, int at, int rex)
+    {
+        if (at >= code.Length) return -1;
+        byte modrm = code[at];
+        int mod = modrm >> 6;
+        int rm = modrm & 7;
+        at++;
+        if (mod == 3) return at;
+        bool hasSib = rm == 4;
+        if (mod == 0 && rm == 5)
+            return at + 4;
+        if (hasSib)
+        {
+            if (at >= code.Length) return -1;
+            byte sibB = code[at];
+            at++;
+            int baseReg = sibB & 7;
+            if (mod == 0 && baseReg == 5)
+                at += 4;
+        }
+        if (mod == 1) at++;
+        if (mod == 2) at += 4;
+        return at;
     }
 
     static int[] EncChunks(int len, int maxmsg)

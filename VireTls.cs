@@ -106,7 +106,9 @@ static class VireTls
 
     internal static X509Certificate2 LoadPkcs12ForListen(byte[] pfx, string password)
     {
-        X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet;
+        X509KeyStorageFlags flags = X509KeyStorageFlags.Exportable;
+        if (!OperatingSystem.IsWindows())
+            flags |= X509KeyStorageFlags.EphemeralKeySet;
         if (ListenKeysBefore == null)
             ListenKeysBefore = SnapshotUserKeyFiles();
         X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(pfx, password, flags);
@@ -131,9 +133,11 @@ static class VireTls
             X509Certificate2 held = extra[i];
             if (held == null) continue;
             TrackCertificateKeys(held);
+            DeleteCngKeyMaterial(held);
             try { held.Dispose(); } catch (Exception) { }
         }
         TrackCertificateKeys(cert);
+        DeleteCngKeyMaterial(cert);
         try { cert.Dispose(); } catch (Exception) { }
         GC.Collect();
         GC.WaitForPendingFinalizers();
@@ -429,6 +433,50 @@ static class VireTls
             if (File.Exists(path)) return true;
         }
         return false;
+    }
+
+    static void DeleteCngKeyMaterial(X509Certificate2 cert)
+    {
+        if (cert == null || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            using (RSA rsa = cert.GetRSAPrivateKey())
+            {
+                RSACng cng = rsa as RSACng;
+                if (cng != null && cng.Key != null)
+                {
+                    RememberCngIdentity(cng.Key);
+                    try
+                    {
+                        cng.Key.Delete();
+                        NoteDelete("ok");
+                    }
+                    catch (CryptographicException ex)
+                    {
+                        NoteDelete(KeysetDoesNotExist(ex) ? "notfound" : ex.GetType().Name);
+                    }
+                }
+            }
+            using (ECDsa ecdsa = cert.GetECDsaPrivateKey())
+            {
+                ECDsaCng ec = ecdsa as ECDsaCng;
+                if (ec != null && ec.Key != null)
+                {
+                    RememberCngIdentity(ec.Key);
+                    try
+                    {
+                        ec.Key.Delete();
+                        NoteDelete("ok");
+                    }
+                    catch (CryptographicException ex)
+                    {
+                        NoteDelete(KeysetDoesNotExist(ex) ? "notfound" : ex.GetType().Name);
+                    }
+                }
+            }
+        }
+        catch (CryptographicException) { }
+        catch (PlatformNotSupportedException) { }
     }
 
     static void DeleteImportedKey(X509Certificate2 cert)
