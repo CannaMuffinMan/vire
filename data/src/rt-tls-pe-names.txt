@@ -172,10 +172,10 @@ iat_fct
 iat_fcc
 iat_fce
 tv_feng
+tenc_fail
 tenc_ok
 tls_sizes8
 tenc_havemax
-tenc_fail
 tenc_chunk
 tls_sizes4
 tls_bufs40
@@ -186,6 +186,7 @@ tls_desc8
 tls_secbuf_trace
 iat_enc
 tls_plain
+tenc_sloop
 iat_wge
 tls_snd_trace
 tls_crypt_trace

@@ -813,7 +813,9 @@ public class TlsSchannelTests
         string afterChunk = encOnly.Substring(chunkStore);
         Assert.DoesNotContain("fixes, \"tls_sizes4\"", afterChunk.Substring(0, afterChunk.IndexOf("tls_copy", StringComparison.Ordinal)));
         Assert.Contains("tenc_send", encOnly);
-        Assert.Contains("rt_net_sendall", encOnly);
+        Assert.Contains("tenc_sloop", encOnly);
+        Assert.Contains("tls_sd_raw", encOnly);
+        Assert.DoesNotContain("fixes, \"rt_net_sendall\"", encOnly);
         Assert.Contains("15, 136", encOnly);
         Assert.Contains("tls_plain", encOnly);
         Assert.Equal(0x69, 0xd + 0x4c + 0x10);
@@ -868,7 +870,7 @@ public class TlsSchannelTests
         }
         string joined = string.Join(" ", seq);
         Assert.Contains("call:tls_secbuf_trace iat:iat_enc call:tls_secbuf_trace", joined);
-        Assert.Contains("call:tls_copy call:tls_copy call:tls_copy call:rt_net_sendall iat:iat_wge call:tls_snd_trace call:tls_crypt_trace", joined);
+        Assert.Contains("call:tls_copy call:tls_copy call:tls_copy iat:tls_sd_raw iat:iat_wge call:tls_snd_trace call:tls_crypt_trace", joined);
         int sb0 = seq.IndexOf("call:tls_secbuf_trace");
         int iat = seq.IndexOf("iat:iat_enc");
         int sb1 = seq.LastIndexOf("call:tls_secbuf_trace");
@@ -877,7 +879,7 @@ public class TlsSchannelTests
         {
             if (seq[i] == "call:tls_copy") { packCopy = i; break; }
         }
-        int send = seq.IndexOf("call:rt_net_sendall");
+        int send = seq.IndexOf("iat:tls_sd_raw");
         int snd = seq.IndexOf("call:tls_snd_trace");
         int crypt = seq.IndexOf("call:tls_crypt_trace");
         Assert.True(sb0 >= 0 && sb0 < iat && iat < sb1 && sb1 < packCopy && packCopy < send && send < snd && snd < crypt, joined);
@@ -919,6 +921,55 @@ public class TlsSchannelTests
         Assert.Equal(1, shrink.Sends);
         Assert.Equal(0, shrink.Remaining);
         Assert.Equal(0x4c, shrink.LastTot);
+    }
+
+    [Fact]
+    public void PackedTlsEncStubNoHookRecurseGrowLength()
+    {
+        EncHookRun oldSmall = RunEncHookRecurse(0xc3, 8);
+        Assert.True(oldSmall.Depth > 1, "b641683 sendall->stub_sd_sch must re-enter tls_enc");
+        Assert.True(oldSmall.Lens[0] == 0xc3 && oldSmall.Lens[1] == 0xc3 + 0x1d, "length grew by hdr+trl");
+        EncHookRun oldBig = RunEncHookRecurse(0x4010, 8);
+        Assert.True(oldBig.Depth > 1);
+        EncHookRun oldExact = RunEncHookRecurse(0x4000, 8);
+        Assert.True(oldExact.Depth > 1);
+
+        EncStubRun small = RunEncStub(0xc3, 0x4000, true);
+        Assert.Equal(0, small.Status);
+        Assert.Equal(1, small.Sends);
+        Assert.Equal(1, small.Iters);
+        Assert.Equal(0, small.Remaining);
+        EncStubRun big = RunEncStub(0x4010, 0x4000, true);
+        Assert.Equal(0, big.Status);
+        Assert.Equal(2, big.Sends);
+        Assert.Equal(2, big.Iters);
+        Assert.Equal(0, big.Remaining);
+        EncStubRun exact = RunEncStub(0x4000, 0x4000, true);
+        Assert.Equal(0, exact.Status);
+        Assert.Equal(1, exact.Sends);
+        Assert.Equal(1, exact.Iters);
+        Assert.Equal(0, exact.Remaining);
+
+        string root = DualMode.FindRoot();
+        byte[] blob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt")));
+        string[] names = File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Dictionary<string, int> pins = ParsePins(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-pins.txt")), names);
+        byte[] enc = Slice(blob, pins["tls_enc"], pins["tls_dec"]);
+        int e8TlsEnc = 0;
+        for (int i = 0; i + 5 <= enc.Length; i++)
+        {
+            if (enc[i] != 0xE8) continue;
+            int rel = BitConverter.ToInt32(enc, i + 1);
+            if (pins["tls_enc"] + i + 5 + rel == pins["tls_enc"]) e8TlsEnc++;
+        }
+        Assert.Equal(0, e8TlsEnc);
+        Assert.True(IndexOf(enc, new byte[] { 0xFF, 0x15 }) >= 0);
+        string encSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        int crypt = encSrc.IndexOf("define emitTlsCrypt", StringComparison.Ordinal);
+        string encOnly = encSrc.Substring(crypt, encSrc.IndexOf("pin with labels, \"tls_dec\"", crypt, StringComparison.Ordinal) - crypt);
+        Assert.Contains("tls_sd_raw", encOnly);
+        Assert.DoesNotContain("fixes, \"rt_net_sendall\"", encOnly);
+        Assert.Contains("131, 69, 160, 1, 131, 125, 160, 64", encOnly);
     }
 
     [Fact]
@@ -1445,6 +1496,29 @@ public class TlsSchannelTests
         fail.DecryptStatus = -1;
         fail.Plain = new byte[0];
         return fail;
+    }
+
+    struct EncHookRun
+    {
+        public int Depth;
+        public int[] Lens;
+    }
+
+    static EncHookRun RunEncHookRecurse(int len, int maxDepth)
+    {
+        List<int> lens = new List<int>();
+        int n = len;
+        int depth = 0;
+        while (depth < maxDepth)
+        {
+            lens.Add(n);
+            depth++;
+            n = 0xd + n + 0x10;
+        }
+        EncHookRun r = new EncHookRun();
+        r.Depth = depth;
+        r.Lens = lens.ToArray();
+        return r;
     }
 
     struct EncStubRun

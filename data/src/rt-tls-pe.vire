@@ -723,8 +723,10 @@ define emitTlsCrypt with image, fixes, labels
   ~ stack slots: [rbp-16]=ptr [rbp-64]=remaining [rbp-32]=hdr [rbp-40]=send [rbp-80]=chunk [rbp-8]=orig
   ~ remaining is only written as remaining -= chunk (29 45 C0) from chunk slot only after send.
   emitPro with image
-  emitList with image, [72, 137, 85, 240, 68, 137, 69, 192, 68, 137, 69, 248]
+  emitList with image, [72, 137, 85, 240, 68, 137, 69, 192, 68, 137, 69, 248, 199, 69, 160, 0, 0, 0, 0]
   pin with labels, "tenc_more", image
+  emitList with image, [131, 69, 160, 1, 131, 125, 160, 64, 15, 135]
+  emitRel with image, fixes, "tenc_fail"
   emitList with image, [139, 69, 192, 133, 192, 15, 132]
   emitRel with image, fixes, "tenc_ok"
   emitList with image, [139, 13]
@@ -843,12 +845,27 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [68, 139, 5]
   emitRel with image, fixes, "tls_bufs32"
   emitCallTo with image, fixes, "tls_copy"
+  ~ send packed record via tls_sd_raw. Hooked iat_sd is stub_sd_sch which
+  ~ calls tls_enc: b641683 recursed, length += 0x1d, RSP -0x150.
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_plain"
+  emitList with image, [72, 137, 69, 208, 139, 69, 216, 133, 192, 15, 142]
+  emitRel with image, fixes, "tenc_fail"
+  emitList with image, [137, 69, 200]
+  pin with labels, "tenc_sloop", image
+  emitList with image, [139, 69, 200, 133, 192, 15, 142]
+  emitRel with image, fixes, "tenc_fail"
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_fd"
-  emitList with image, [72, 141, 21]
-  emitRel with image, fixes, "tls_plain"
-  emitList with image, [68, 139, 69, 216, 69, 49, 201]
-  emitCallTo with image, fixes, "rt_net_sendall"
+  emitList with image, [72, 133, 201, 15, 132]
+  emitRel with image, fixes, "tenc_fail"
+  emitList with image, [72, 139, 85, 208, 68, 139, 69, 200, 69, 49, 201]
+  emitList with image, [255, 21]
+  emitRel with image, fixes, "tls_sd_raw"
+  emitList with image, [133, 192, 15, 142]
+  emitRel with image, fixes, "tenc_fail"
+  emitList with image, [72, 1, 69, 208, 41, 69, 200, 139, 69, 200, 133, 192, 15, 133]
+  emitRel with image, fixes, "tenc_sloop"
   emitList with image, [137, 5]
   emitRel with image, fixes, "tls_bufs48"
   let image be emitIat with image, fixes, "iat_wge"
