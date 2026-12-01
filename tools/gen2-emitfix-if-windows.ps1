@@ -11,7 +11,7 @@ $FixDir = Join-Path $Root "tests/native/fixtures/gc-tagged-walk"
 Write-Output "fail_before_sha $FailSha"
 Write-Output "pass_after_sha $((git rev-parse HEAD).Trim())"
 Write-Output "fixture_rt_ws_sha256 2a0d152692b18feb9458f6220900081827b3344b748639f603011997e322f2e3"
-Write-Output "fixture_compile_native_sha256 d86df081935e3bce9cbfba3ce1fec79c5aa229336be53ade0569a72d960b07bd"
+Write-Output "fixture_compile_native_sha256 498b2b1d1fc07c9c6b22c9f402119eb1f4a4550a3f924ef2a4b90fc71d0e6a83"
 
 function Get-NormSha256([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { throw "missing fixture $Path" }
@@ -31,7 +31,7 @@ function Assert-Fixture {
     Write-Output "fixture_rt_ws_got $ws"
     Write-Output "fixture_compile_native_got $cn"
     if ($ws -ne "2a0d152692b18feb9458f6220900081827b3344b748639f603011997e322f2e3") { throw "fixture rt-ws.vire sha $ws" }
-    if ($cn -ne "d86df081935e3bce9cbfba3ce1fec79c5aa229336be53ade0569a72d960b07bd") { throw "fixture compile-native.vire sha $cn" }
+    if ($cn -ne "498b2b1d1fc07c9c6b22c9f402119eb1f4a4550a3f924ef2a4b90fc71d0e6a83") { throw "fixture compile-native.vire sha $cn" }
 }
 
 function Patch-HandoffWs([string]$Tree) {

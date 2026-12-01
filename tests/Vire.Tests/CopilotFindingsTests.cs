@@ -72,6 +72,7 @@ public class CopilotFindingsTests
         string slice = rt.Substring(crash, next - crash);
         Assert.Contains("crash_abs", slice);
         Assert.Contains("crash_ready", slice);
+        Assert.Contains("1546666332", slice);
         Assert.DoesNotContain("crash_log_path", slice);
         Assert.Contains("iat_cf", slice);
         Assert.DoesNotContain("rt_bind_path", slice);
@@ -235,5 +236,16 @@ public class CopilotFindingsTests
         {
             try { Directory.Delete(plantedRoot, true); } catch (IOException) { }
         }
+    }
+
+    [Fact]
+    public void EmitFixIfFixtureIndexesFuncs()
+    {
+        string root = DualMode.FindRoot();
+        string cn = File.ReadAllText(Path.Combine(root, "tests", "native", "fixtures", "gc-tagged-walk", "compile-native.vire"));
+        Assert.Contains("define indexFuncs with funcs", cn);
+        Assert.Contains("define findFunc with gen, nm", cn);
+        Assert.DoesNotContain("define findFunc with funcs, nm", cn);
+        Assert.Contains("\"byName\": byName", cn);
     }
 }
