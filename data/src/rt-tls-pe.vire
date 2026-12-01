@@ -748,26 +748,24 @@ define emitTlsCrypt with image, fixes, labels
   ~ remaining must subtract this copy, never post-encrypt DATA cb (0x2f) or
   ~ a leftover pv byte (0xc3). 0x4c-0x2f=0x1d is hdr+trl and the spin stride.
   emitList with image, [137, 69, 176, 137, 69, 184]
-  emitList with image, [139, 69, 192, 137, 5]
-  emitRel with image, fixes, "tls_dec_have"
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_sizes"
   emitList with image, [137, 69, 224, 72, 141, 13]
-  emitRel with image, fixes, "tls_iobuf"
+  emitRel with image, fixes, "tls_plain"
   emitList with image, [72, 1, 193, 72, 139, 85, 240, 68, 139, 69, 176]
   emitCallTo with image, fixes, "tls_copy"
   emitList with image, [139, 69, 224, 137, 5]
   emitRel with image, fixes, "tls_bufs"
   emitMovImm32At with image, fixes, "tls_bufs4", 7
   emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_iobuf"
+  emitRel with image, fixes, "tls_plain"
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_bufs8"
   emitList with image, [139, 69, 176, 137, 5]
   emitRel with image, fixes, "tls_bufs16"
   emitMovImm32At with image, fixes, "tls_bufs20", 1
   emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_iobuf"
+  emitRel with image, fixes, "tls_plain"
   emitList with image, [139, 77, 224, 72, 1, 200, 72, 137, 5]
   emitRel with image, fixes, "tls_bufs24"
   emitList with image, [139, 5]
@@ -776,7 +774,7 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_bufs32"
   emitMovImm32At with image, fixes, "tls_bufs36", 6
   emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_iobuf"
+  emitRel with image, fixes, "tls_plain"
   emitList with image, [139, 77, 224, 72, 1, 200, 139, 77, 176, 72, 1, 200, 72, 137, 5]
   emitRel with image, fixes, "tls_bufs40"
   emitMovImm32At with image, fixes, "tls_bufs48", 0

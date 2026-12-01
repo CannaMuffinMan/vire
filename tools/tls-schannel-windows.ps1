@@ -131,26 +131,18 @@ Write-Output "pe_health_contract_ok"
 if ($LASTEXITCODE -ne 0) { throw "tls10-fail failed" }
 Write-Output "pe_tls10_fail_closed"
 
-$cli = @"
-define main
-  let h be tls_connect with "127.0.0.1", $port, "localhost", "data/tls-health-cert.pem"
-  tls_send with h, "GET /health HTTP/1.1``r``nHost: localhost``r``nConnection: close``r``n``r``n"
-  let got be tls_recv with h, 400
-  tls_close with h
-  say got
-end
-"@
-Set-Content -Path (Join-Path $Data "tls-pe-client.vire") -Value $cli.Replace('`r','\r').Replace('`n','\n')
-# Guest source uses real CR? Use explicit escapes in vire string:
+# Vire string literals need the two-char escapes \r\n. A here-string `r`n is a raw CR/LF and the compiler reports broken string.
 Set-Content -Path (Join-Path $Data "tls-pe-client.vire") -Value @"
 define main
   let h be tls_connect with "127.0.0.1", $port, "localhost", "data/tls-health-cert.pem"
-  tls_send with h, "GET /health HTTP/1.1`r`nHost: localhost`r`nConnection: close`r`n`r`n"
+  tls_send with h, "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
   let got be tls_recv with h, 400
   tls_close with h
   say got
 end
 "@
+$cliSrc = Get-Content -Raw (Join-Path $Data "tls-pe-client.vire")
+if ($cliSrc -notmatch 'tls_send with h, "GET /health HTTP/1.1\\r\\nHost') { throw "tls-pe-client.vire missing Vire \\r\\n escapes" }
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
 $code = Invoke-Vire "compile-native.vire" "data/tls-pe-client.vire" "data/tls-pe-client.hex" "pe"
 if ($code -ne 0) { throw "PE tls_connect compile failed" }

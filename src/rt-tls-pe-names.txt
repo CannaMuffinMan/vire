@@ -177,6 +177,7 @@ tenc_ok
 tls_sizes8
 tenc_havemax
 tenc_chunk
+tls_plain
 tls_sizes4
 tls_bufs40
 tls_bufs56
@@ -185,7 +186,6 @@ tls_desc4
 tls_desc8
 tls_secbuf_trace
 iat_enc
-tls_plain
 tenc_sloop
 iat_wge
 tls_snd_trace

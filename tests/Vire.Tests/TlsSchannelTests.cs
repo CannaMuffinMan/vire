@@ -973,6 +973,78 @@ public class TlsSchannelTests
     }
 
     [Fact]
+    public void PackedTlsEncSendThenRecvDoesNotPoisonDecryptHave()
+    {
+        int sendLen = 0x3c;
+        int serverRec = 0xe0;
+        int oldHave = sendLen;
+        Assert.Equal(0x11c, oldHave + serverRec);
+        Assert.Equal(unchecked((int)0x80090330), MixDecryptStatus(oldHave, serverRec));
+        Assert.Equal(0, MixDecryptStatus(0, serverRec));
+
+        string root = DualMode.FindRoot();
+        string encSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        int crypt = encSrc.IndexOf("define emitTlsCrypt", StringComparison.Ordinal);
+        string encOnly = encSrc.Substring(crypt, encSrc.IndexOf("pin with labels, \"tls_dec\"", crypt, StringComparison.Ordinal) - crypt);
+        Assert.DoesNotContain("tls_dec_have", encOnly);
+        Assert.DoesNotContain("tls_iobuf", encOnly);
+        Assert.Contains("fixes, \"tls_plain\"", encOnly);
+
+        byte[] blob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt")));
+        string[] names = File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Dictionary<string, int> pins = ParsePins(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-pins.txt")), names);
+        string fixesHex = File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-fixes.txt")).Trim();
+        int enc = pins["tls_enc"];
+        int dec = pins["tls_dec"];
+        int poison = 0;
+        for (int i = 0; i + 16 <= fixesHex.Length; i += 16)
+        {
+            int at = int.Parse(fixesHex.Substring(i, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 2, 2), NumberStyles.HexNumber) << 8)
+                + (int.Parse(fixesHex.Substring(i + 4, 2), NumberStyles.HexNumber) << 16)
+                + (int.Parse(fixesHex.Substring(i + 6, 2), NumberStyles.HexNumber) << 24);
+            int id = int.Parse(fixesHex.Substring(i + 8, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 10, 2), NumberStyles.HexNumber) << 8);
+            if (at < enc || at >= dec || id < 0 || id >= names.Length) continue;
+            if (names[id] == "tls_dec_have" || names[id] == "tls_iobuf") poison++;
+        }
+        Assert.Equal(0, poison);
+    }
+
+    [Fact]
+    public void TlsSchannelWindowsPeClientSourceUsesVireEscapesAndCompiles()
+    {
+        string root = DualMode.FindRoot();
+        string ps1 = File.ReadAllText(Path.Combine(root, "tools", "tls-schannel-windows.ps1"));
+        Assert.Contains("tls_send with h, \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\"", ps1);
+        Assert.DoesNotContain("HTTP/1.1`r`nHost: localhost", ps1);
+        string work = Path.Combine(root, "data", "tls-pe-client-src", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            string good = "define main\n  let h be tls_connect with \"127.0.0.1\", 443, \"localhost\", \"data/tls-health-cert.pem\"\n  tls_send with h, \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\"\n  let got be tls_recv with h, 400\n  tls_close with h\n  say got\nend\n";
+            File.WriteAllText(Path.Combine(work, "good.vire"), good);
+            DualMode.Proc compiled = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", Rel(work, "good.vire"), Rel(work, "good.hex"), "pe" },
+                root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            string broken = "define main\n  tls_send with h, \"GET /health HTTP/1.1\r\nHost: x\"\nend\n";
+            File.WriteAllText(Path.Combine(work, "broken.vire"), broken);
+            DualMode.Proc bad = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", Rel(work, "broken.vire"), Rel(work, "broken.hex"), "pe" },
+                root);
+            Assert.True(bad.Code != 0, "raw CR/LF in a Vire string must fail to compile");
+            Assert.Contains("broken string", DualMode.Norm(bad.Out + " " + bad.Err));
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
     public void PackedTlsDecStubSplitFlightFailsOn2ff2814ThenPasses()
     {
         string root = DualMode.FindRoot();
@@ -1496,6 +1568,13 @@ public class TlsSchannelTests
         fail.DecryptStatus = -1;
         fail.Plain = new byte[0];
         return fail;
+    }
+
+    static int MixDecryptStatus(int leftover, int server)
+    {
+        if (leftover != 0) return unchecked((int)0x80090330);
+        if (server < 5) return unchecked((int)0x80090330);
+        return 0;
     }
 
     struct EncHookRun
