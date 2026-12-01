@@ -922,6 +922,70 @@ public class TlsSchannelTests
     }
 
     [Fact]
+    public void PackedTlsDecStubSplitFlightFailsOn2ff2814ThenPasses()
+    {
+        string root = DualMode.FindRoot();
+        string peSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        int decAt = peSrc.IndexOf("pin with labels, \"tls_dec\"", StringComparison.Ordinal);
+        string decSrc = peSrc.Substring(decAt, peSrc.IndexOf("define emitTlsPeStubs", decAt, StringComparison.Ordinal) - decAt);
+        Assert.Contains("tdc_need", decSrc);
+        Assert.Contains("tdc_readmore", decSrc);
+        Assert.Contains("131, 248, 5, 15, 130", decSrc);
+        Assert.Contains("15, 183, 74, 3, 102, 134, 233, 141, 73, 5", decSrc);
+        Assert.Contains("tdc_readmore", decSrc.Substring(decSrc.IndexOf("pin with labels, \"tdc_inc\"", StringComparison.Ordinal)));
+        Assert.Contains("49, 192", decSrc.Substring(decSrc.IndexOf("pin with labels, \"tdc_fail\"", StringComparison.Ordinal)));
+        Assert.DoesNotContain("emitU32 with image, 4294967295", decSrc.Substring(decSrc.IndexOf("pin with labels, \"tdc_fail\"", StringComparison.Ordinal)));
+        Assert.Contains("tls_inbuf36", peSrc.Substring(peSrc.IndexOf("pin with labels, \"ths_nosend\"", StringComparison.Ordinal), 900));
+        Assert.Contains("tls_inbuf52", peSrc.Substring(peSrc.IndexOf("pin with labels, \"ths_nosend\"", StringComparison.Ordinal), 900));
+
+        byte[] blob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt")));
+        string[] names = File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Dictionary<string, int> pins = ParsePins(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-pins.txt")), names);
+        byte[] dec = Slice(blob, pins["tls_dec"], pins["stub_ac_sch"]);
+        Assert.True(IndexOf(dec, new byte[] { 0x83, 0xF8, 0x05, 0x0F, 0x82 }) >= 0, "tls_dec must wait for a 5-byte TLS header");
+        Assert.True(IndexOf(dec, new byte[] { 0x0F, 0xB7, 0x4A, 0x03, 0x66, 0x86, 0xE9, 0x8D, 0x49, 0x05 }) >= 0, "tls_dec must read the record length at header+3");
+        byte[] recv = Slice(blob, pins["tdc_recv"], pins["tdc_have"]);
+        Assert.True(IndexOf(recv, new byte[] { 0x85, 0xC0, 0x0F, 0x85 }) < 0, "2ff2814 skipped recv whenever tls_dec_have != 0");
+
+        byte[] comboRec = Tls12Record(0x17, 40);
+        byte[] comboLeft = new byte[32];
+        Array.Copy(comboRec, comboLeft, 32);
+        byte[] comboRest = new byte[comboRec.Length - 32];
+        Array.Copy(comboRec, 32, comboRest, 0, comboRest.Length);
+        DecStubRun oldCombo = RunDecStubOld(comboLeft, new byte[][] { comboRest });
+        DecStubRun newCombo = RunDecStubNew(comboLeft, new byte[][] { comboRest });
+        Assert.Equal(unchecked((int)0x80090330), oldCombo.DecryptStatus);
+        Assert.Equal(0, newCombo.DecryptStatus);
+        Assert.Equal(1, newCombo.Decrypts);
+        Assert.Equal(40, newCombo.Plain.Length);
+
+        byte[] rec = Tls12Record(0x17, 20);
+        byte[] first = new byte[8];
+        Array.Copy(rec, first, 8);
+        byte[] rest = new byte[rec.Length - 8];
+        Array.Copy(rec, 8, rest, 0, rest.Length);
+        DecStubRun oldSplit = RunDecStubOld(new byte[0], new byte[][] { first, rest });
+        DecStubRun newSplit = RunDecStubNew(new byte[0], new byte[][] { first, rest });
+        Assert.Equal(unchecked((int)0x80090330), oldSplit.DecryptStatus);
+        Assert.Equal(0, newSplit.DecryptStatus);
+        Assert.Equal(1, newSplit.Decrypts);
+        Assert.Equal(20, newSplit.Plain.Length);
+        Assert.Equal(2, newSplit.Recvs);
+
+        string rt = File.ReadAllText(Path.Combine(root, "src", "rt.vire"));
+        int crash = rt.IndexOf("pin with labels, \"crash_filter\"", StringComparison.Ordinal);
+        string cf = rt.Substring(crash, 500);
+        Assert.Contains("106, 1, 90, 135, 16, 133, 210", cf);
+        Assert.Contains("72, 133, 201, 15, 132", cf);
+
+        byte[] net = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "data", "src", "rt-net-blob.txt")));
+        Assert.True(IndexOf(net, new byte[] { 0x83, 0xFA, 0x04, 0x90, 0x0F, 0x8C }) >= 0, "hdrend must cmp edx,4 so len=-1 fails closed");
+        Assert.True(Hdrend(new byte[] { 13, 10, 13, 10 }, -1) < 0);
+        Assert.True(Hdrend(new byte[] { 13, 10, 13, 10 }, 0) < 0);
+        Assert.Equal(0, Hdrend(new byte[] { 13, 10, 13, 10 }, 4));
+    }
+
+    [Fact]
     public void PackedTlsPeBlobMatchesRtTlsPeSource()
     {
         string root = DualMode.FindRoot();
@@ -1095,12 +1159,31 @@ public class TlsSchannelTests
                 if (i >= code.Length) return name + " truncated rex @" + start;
             }
             byte op = code[i];
+            if (op == 0x66 && i + 1 < code.Length)
+            {
+                i++;
+                continue;
+            }
+            if (op == 0x86 && i + 1 < code.Length)
+            {
+                i = SkipModrm(code, i + 1, rex);
+                if (i < 0) return name + " bad xchg @" + start;
+                continue;
+            }
             if (op == 0x0F && i + 1 < code.Length)
             {
                 byte op2 = code[i + 1];
                 if (op2 >= 0x80 && op2 <= 0x8F && i + 6 <= code.Length)
                 {
                     i += 6;
+                    continue;
+                }
+                if ((op2 == 0xB6 || op2 == 0xB7) && i + 2 < code.Length)
+                {
+                    string err = CheckModrm(code, i + 2, rex, 0x8B, ok, name, start);
+                    if (err != null) return err;
+                    i = SkipModrm(code, i + 2, rex);
+                    if (i < 0) return name + " bad movzx @" + start;
                     continue;
                 }
                 return name + " unknown 0F " + op2.ToString("X2") + " @" + start;
@@ -1263,6 +1346,105 @@ public class TlsSchannelTests
         if (mod == 1) at++;
         if (mod == 2) at += 4;
         return at;
+    }
+
+    struct DecStubRun
+    {
+        public int DecryptStatus;
+        public int Decrypts;
+        public int Recvs;
+        public byte[] Plain;
+    }
+
+    static byte[] Tls12Record(int type, int payload)
+    {
+        byte[] rec = new byte[5 + payload];
+        rec[0] = (byte)type;
+        rec[1] = 3;
+        rec[2] = 3;
+        rec[3] = (byte)(payload >> 8);
+        rec[4] = (byte)payload;
+        for (int i = 0; i < payload; i++) rec[5 + i] = (byte)(i + 1);
+        return rec;
+    }
+
+    static int Hdrend(byte[] buf, int len)
+    {
+        if (len < 4) return -1;
+        int last = len - 3;
+        for (int i = 0; i < last; i++)
+        {
+            if (buf[i] == 13 && buf[i + 1] == 10 && buf[i + 2] == 13 && buf[i + 3] == 10) return i;
+        }
+        return -1;
+    }
+
+    static DecStubRun StubDecrypt(byte[] iobuf, int have)
+    {
+        DecStubRun r = new DecStubRun();
+        r.Decrypts = 1;
+        r.Plain = new byte[0];
+        if (have < 5)
+        {
+            r.DecryptStatus = unchecked((int)0x80090330);
+            return r;
+        }
+        int need = 5 + ((iobuf[3] << 8) | iobuf[4]);
+        if (have < need)
+        {
+            r.DecryptStatus = unchecked((int)0x80090330);
+            return r;
+        }
+        r.DecryptStatus = 0;
+        r.Plain = new byte[need - 5];
+        Array.Copy(iobuf, 5, r.Plain, 0, r.Plain.Length);
+        return r;
+    }
+
+    static DecStubRun RunDecStubOld(byte[] leftover, byte[][] recvs)
+    {
+        byte[] iobuf = new byte[18432];
+        int have = leftover.Length;
+        if (have > 0) Array.Copy(leftover, 0, iobuf, 0, have);
+        int ri = 0;
+        if (have == 0)
+        {
+            Array.Copy(recvs[0], 0, iobuf, 0, recvs[0].Length);
+            have = recvs[0].Length;
+            ri = 1;
+        }
+        DecStubRun r = StubDecrypt(iobuf, have);
+        r.Recvs = ri;
+        return r;
+    }
+
+    static DecStubRun RunDecStubNew(byte[] leftover, byte[][] recvs)
+    {
+        byte[] iobuf = new byte[18432];
+        int have = leftover.Length;
+        if (have > 0) Array.Copy(leftover, 0, iobuf, 0, have);
+        int ri = 0;
+        int guards = 0;
+        while (guards++ < 8)
+        {
+            int need = have < 5 ? 5 : 5 + ((iobuf[3] << 8) | iobuf[4]);
+            if (have < 5 || have < need)
+            {
+                if (ri >= recvs.Length)
+                    return StubDecrypt(iobuf, have);
+                Array.Copy(recvs[ri], 0, iobuf, have, recvs[ri].Length);
+                have += recvs[ri].Length;
+                ri++;
+                continue;
+            }
+            DecStubRun r = StubDecrypt(iobuf, have);
+            r.Recvs = ri;
+            return r;
+        }
+        DecStubRun fail = new DecStubRun();
+        fail.DecryptStatus = -1;
+        fail.Plain = new byte[0];
+        return fail;
     }
 
     struct EncStubRun

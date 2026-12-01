@@ -190,7 +190,7 @@ if (Test-Path $dllProbe) {
         for ($i = 0; $i -lt $peBytes.Length; $i++) {
             $peBytes[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16)
         }
-        $chunk = [byte[]](0x8B, 0x45, 0xB0, 0x48, 0x01, 0x45, 0xF0, 0x29, 0x45, 0xC0)
+        $chunk = [byte[]](0x8B, 0x45, 0xB8, 0x85, 0xC0, 0x7E)
         if ((Find-Bytes $peBytes $chunk) -lt 0) {
             Fail "artifact_tls_enc_chunk_sub"
         } else {

@@ -107,6 +107,10 @@ rt_net_sendall
 iat_fcb
 ths_x2
 ths_x1
+tls_inbuf36
+ths_x3
+tls_inbuf52
+ths_x4
 ths_status
 ths_xgo
 tls_inbuf32
@@ -144,7 +148,6 @@ tsb_done
 tls_bufs36
 tls_bufs52
 tst_done
-tls_inbuf36
 th8
 tpd_done
 tls_pol
@@ -188,8 +191,10 @@ tls_snd_trace
 tls_crypt_trace
 tenc_more
 tdc_recv
+tdc_readmore
 tdc_have
 tdc_fail
+tdc_need
 iat_dec
 tdc_inc
 tdc_d0
@@ -270,8 +275,6 @@ tls_ep_alg512
 tls_ep_hash
 iat_chc
 tpx_w
-ths_x3
-ths_x4
 txt_plain_off
 txt_plain_len
 txt_snd_ret
