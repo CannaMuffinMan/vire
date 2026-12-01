@@ -5,6 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -701,10 +703,13 @@ public class TlsSchannelTests
                 File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire")).IndexOf("pin with labels, \"ths_xdone\"", StringComparison.Ordinal)));
             Assert.Contains("ths_xgo", peSrc);
             string sac = peSrc.Substring(peSrc.IndexOf("pin with labels, \"sac_bad\"", StringComparison.Ordinal));
-            Assert.Contains("iat_dsc", sac);
-            Assert.Contains("iat_fch", sac);
-            Assert.Contains("tls_ep_raw", sac);
-            Assert.DoesNotContain("stub_ep_tls", sac.Substring(0, sac.IndexOf("pin with labels, \"sac_fail\"", StringComparison.Ordinal)));
+            string sacOnly = sac.Substring(0, sac.IndexOf("pin with labels, \"sac_fail\"", StringComparison.Ordinal));
+            Assert.Contains("iat_dsc", sacOnly);
+            Assert.Contains("iat_fch", sacOnly);
+            Assert.Contains("sac_dropfd", sacOnly);
+            Assert.Contains("tls_server", sacOnly);
+            Assert.DoesNotContain("tls_ep_raw", sacOnly);
+            Assert.DoesNotContain("stub_ep_tls", sacOnly);
             string enc = peSrc.Substring(peSrc.IndexOf("define emitTlsCrypt", StringComparison.Ordinal));
             int dataPv = enc.IndexOf("fixes, \"tls_bufs24\"", StringComparison.Ordinal);
             Assert.True(dataPv > 0);
@@ -1727,6 +1732,225 @@ public class TlsSchannelTests
             DualMode.Proc ran = DualMode.RunVire(root, new string[] { "fail.vire" }, work);
             Assert.True(ran.Code != 0, DualMode.Norm(ran.Out + " " + ran.Err));
             Assert.Contains("FAIL oversize", DualMode.Norm(ran.Out + ran.Err));
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void PackedTlsPlainOffZeroExtendFailsOnE4649daThenPasses()
+    {
+        string root = DualMode.FindRoot();
+        string peSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        string park = File.ReadAllText(Path.Combine(root, "src", "rt-tls.vire"));
+        int take = peSrc.IndexOf("pin with labels, \"tdc_take\"", StringComparison.Ordinal);
+        string takeSrc = peSrc.Substring(take, peSrc.IndexOf("pin with labels, \"tdc_recv\"", take, StringComparison.Ordinal) - take);
+        Assert.Contains("139, 13", takeSrc);
+        Assert.Contains("72, 1, 202", takeSrc);
+        Assert.DoesNotContain("72, 3, 21", takeSrc);
+        int offPark = park.IndexOf("pin with labels, \"tls_plain_off\"", StringComparison.Ordinal);
+        string offCell = park.Substring(offPark, park.IndexOf("pin with labels, \"tls_dec_have\"", offPark, StringComparison.Ordinal) - offPark);
+        Assert.Contains("emitU32", offCell);
+        Assert.DoesNotContain("emitU64", offCell);
+
+        ulong imageBase = 0x140000000UL;
+        ulong plainVa = imageBase + 0x2ac98UL;
+        uint off = 0;
+        uint have = 0x24;
+        ulong qwordSrc = plainVa + (((ulong)have << 32) | off);
+        ulong dwordSrc = plainVa + off;
+        Assert.Equal(plainVa + ((ulong)have << 32), qwordSrc);
+        Assert.Equal(plainVa, dwordSrc);
+        Assert.NotEqual(qwordSrc, dwordSrc);
+        Assert.Equal(0x14002ac98UL, dwordSrc);
+
+        byte[] blob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt")));
+        string[] names = File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Dictionary<string, int> pins = ParsePins(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-pins.txt")), names);
+        string fixesHex = File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-fixes.txt")).Trim();
+        int zext = 0;
+        int qword = 0;
+        for (int i = 0; i + 16 <= fixesHex.Length; i += 16)
+        {
+            int at = int.Parse(fixesHex.Substring(i, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 2, 2), NumberStyles.HexNumber) << 8)
+                + (int.Parse(fixesHex.Substring(i + 4, 2), NumberStyles.HexNumber) << 16)
+                + (int.Parse(fixesHex.Substring(i + 6, 2), NumberStyles.HexNumber) << 24);
+            int id = int.Parse(fixesHex.Substring(i + 8, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 10, 2), NumberStyles.HexNumber) << 8);
+            if (id < 0 || id >= names.Length || names[id] != "tls_plain_off") continue;
+            if (at >= 2 && blob[at - 2] == 0x48 && blob[at - 1] == 0x03)
+                qword++;
+            if (at >= 1 && blob[at - 1] == 0x0D && blob[at - 2] == 0x8B)
+            {
+                zext++;
+                Assert.True(at + 7 <= blob.Length && blob[at + 4] == 0x48 && blob[at + 5] == 0x01 && blob[at + 6] == 0xCA,
+                    "mov ecx,[tls_plain_off] must be followed by add rdx,rcx");
+            }
+        }
+        Assert.Equal(0, qword);
+        Assert.True(zext >= 1, "tls_plain_off copy source must zero-extend");
+
+        string[] u32Cells = new string[]
+        {
+            "tls_sch", "tls_sch4", "tls_sch44", "tls_sch72",
+            "tls_kspec", "tls_kfree", "tls_blob",
+            "tls_plain_len", "tls_plain_off", "tls_dec_have",
+            "tls_inbuf", "tls_inbuf4", "tls_inbuf16", "tls_inbuf20",
+            "tls_inbuf32", "tls_inbuf36", "tls_inbuf48", "tls_inbuf52",
+            "tls_outbuf", "tls_outbuf4",
+            "tls_indesc", "tls_indesc4",
+            "tls_outdesc", "tls_outdesc4",
+            "tls_sizes", "tls_sizes4", "tls_sizes8",
+            "tls_desc", "tls_desc4",
+            "tls_bufs", "tls_bufs4", "tls_bufs16", "tls_bufs20",
+            "tls_bufs32", "tls_bufs36", "tls_bufs48", "tls_bufs52"
+        };
+        HashSet<string> u32 = new HashSet<string>(u32Cells, StringComparer.Ordinal);
+        List<string> bad = new List<string>();
+        for (int i = 0; i + 16 <= fixesHex.Length; i += 16)
+        {
+            int at = int.Parse(fixesHex.Substring(i, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 2, 2), NumberStyles.HexNumber) << 8)
+                + (int.Parse(fixesHex.Substring(i + 4, 2), NumberStyles.HexNumber) << 16)
+                + (int.Parse(fixesHex.Substring(i + 6, 2), NumberStyles.HexNumber) << 24);
+            int id = int.Parse(fixesHex.Substring(i + 8, 2), NumberStyles.HexNumber)
+                + (int.Parse(fixesHex.Substring(i + 10, 2), NumberStyles.HexNumber) << 8);
+            if (id < 0 || id >= names.Length || !u32.Contains(names[id])) continue;
+            if (at < 2) continue;
+            byte b0 = blob[at - 2];
+            byte b1 = blob[at - 1];
+            bool rexW = b0 == 0x48 || b0 == 0x49 || b0 == 0x4C || b0 == 0x4D;
+            if (!rexW) continue;
+            if (b1 == 0x8B || b1 == 0x89 || b1 == 0x03 || b1 == 0x01 || b1 == 0xC7 || b1 == 0x33 || b1 == 0x3B)
+                bad.Add(names[id] + "@" + at.ToString("x", CultureInfo.InvariantCulture) + " " + b0.ToString("x2") + b1.ToString("x2"));
+        }
+        Assert.True(bad.Count == 0, "qword mem op on u32: " + string.Join(", ", bad));
+    }
+
+    [Fact]
+    public void NativePeTlsListenSurvivesBadHelloThenHealth()
+    {
+        string root = DualMode.FindRoot();
+        string peSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        string sac = peSrc.Substring(peSrc.IndexOf("pin with labels, \"sac_bad\"", StringComparison.Ordinal));
+        string sacOnly = sac.Substring(0, sac.IndexOf("pin with labels, \"sac_fail\"", StringComparison.Ordinal));
+        Assert.Contains("sac_dropfd", sacOnly);
+        Assert.DoesNotContain("tls_ep_raw", sacOnly);
+        Assert.DoesNotContain("255, 37", sacOnly);
+        string ps1 = File.ReadAllText(Path.Combine(root, "tools", "tls-schannel-windows.ps1"));
+        int tls10 = ps1.IndexOf("tls10-fail", StringComparison.Ordinal);
+        int getHealth = ps1.IndexOf("tls_send with h, \"GET /health", StringComparison.Ordinal);
+        Assert.True(tls10 >= 0 && getHealth > tls10, "harness order must stay tls10-fail then GET");
+
+        string work = Path.Combine(root, "data", "tls-badhello", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        Directory.CreateDirectory(Path.Combine(root, "data"));
+        string pfx = Path.Combine(root, "data", "tls-health.pfx");
+        string cer = Path.Combine(work, "tls-health-cert.pem");
+        using (RSA rsa = RSA.Create(2048))
+        {
+            CertificateRequest req = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+            {
+                File.WriteAllBytes(pfx, cert.Export(X509ContentType.Pfx, "x"));
+                File.WriteAllText(cer, cert.ExportCertificatePem());
+            }
+        }
+        try
+        {
+            File.WriteAllText(Path.Combine(work, "guest.vire"),
+                "define route with method, path, body\n  if path == \"/health\"\n    return \"{\\\"ok\\\":true,\\\"service\\\":\\\"fcgcpa\\\",\\\"payments\\\":false}\"\n  end\n  return \"{\\\"error\\\":\\\"not found\\\"}\"\nend\n" +
+                "define main\n  tls_listen with 0, \"data/tls-health.pfx\", \"x\"\nend\n");
+            DualMode.Proc compiled = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", Rel(work, "guest.vire"), Rel(work, "guest.hex"), "pe" },
+                root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            byte[] pe = HexToBytes(root, Rel(work, "guest.hex"));
+            byte[] packed = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt")));
+            string[] names = File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+            Dictionary<string, int> pins = ParsePins(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-pins.txt")), names);
+            byte[] sacBytes = Slice(packed, pins["sac_bad"], pins["sac_fail"]);
+            Assert.True(IndexOf(sacBytes, new byte[] { 0xFF, 0x25 }) < 0, "sac_bad must not jmp ExitProcess");
+            Assert.True(pins.ContainsKey("sac_dropfd"), "sac_dropfd pin");
+            Assert.True(pins["sac_dropfd"] > pins["sac_bad"] && pins["sac_dropfd"] < pins["sac_fail"]);
+            if (!OperatingSystem.IsWindows())
+                return;
+            string exe = Path.Combine(work, "guest.exe");
+            File.WriteAllBytes(exe, pe);
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = exe;
+            psi.WorkingDirectory = root;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.UseShellExecute = false;
+            Process proc = Process.Start(psi);
+            try
+            {
+                int port = 0;
+                DateTime until = DateTime.UtcNow.AddSeconds(20);
+                while (DateTime.UtcNow < until && port == 0)
+                {
+                    if (proc.HasExited)
+                        throw new InvalidOperationException("PE listen exited " + proc.ExitCode + " " + proc.StandardError.ReadToEnd());
+                    if (proc.StandardOutput.Peek() >= 0)
+                    {
+                        string line = proc.StandardOutput.ReadLine();
+                        if (line != null && line.IndexOf("listening on 127.0.0.1:", StringComparison.Ordinal) >= 0)
+                            port = int.Parse(line.Substring(line.LastIndexOf(':') + 1), CultureInfo.InvariantCulture);
+                    }
+                    else
+                        Thread.Sleep(50);
+                }
+                Assert.True(port > 0, "PE did not print listen port");
+                using (TcpClient bad = new TcpClient())
+                {
+                    bad.Connect("127.0.0.1", port);
+                    using (SslStream ssl = new SslStream(bad.GetStream(), false, delegate { return true; }))
+                    {
+                        bool failed = false;
+                        try
+                        {
+#pragma warning disable SYSLIB0039, CS0618
+                            ssl.AuthenticateAsClient(new SslClientAuthenticationOptions
+                            {
+                                TargetHost = "localhost",
+                                EnabledSslProtocols = SslProtocols.Tls | SslProtocols.Tls11,
+                                EncryptionPolicy = EncryptionPolicy.RequireEncryption
+                            });
+#pragma warning restore SYSLIB0039, CS0618
+                        }
+                        catch (AuthenticationException) { failed = true; }
+                        catch (IOException) { failed = true; }
+                        catch (PlatformNotSupportedException) { failed = true; }
+                        Assert.True(failed, "TLS 1.0/1.1 must fail the handshake");
+                    }
+                }
+                Assert.False(proc.HasExited, "one bad hello must not kill the listener");
+                X509Certificate2 expected = X509CertificateLoader.LoadCertificateFromFile(cer);
+                string want = expected.GetCertHashString();
+                HttpClientHandler handler = new HttpClientHandler();
+                handler.ServerCertificateCustomValidationCallback = delegate (HttpRequestMessage req, X509Certificate2 got, X509Chain chain, SslPolicyErrors errors)
+                {
+                    return got != null && string.Equals(got.GetCertHashString(), want, StringComparison.OrdinalIgnoreCase);
+                };
+                using (HttpClient client = new HttpClient(handler))
+                {
+                    client.Timeout = TimeSpan.FromSeconds(15);
+                    string body = client.GetStringAsync("https://127.0.0.1:" + port + "/health").GetAwaiter().GetResult();
+                    Assert.Contains("fcgcpa", body);
+                    Assert.Contains("\"ok\":true", body);
+                }
+                Assert.False(proc.HasExited, "listener must still be running after health GET");
+            }
+            finally
+            {
+                try { if (!proc.HasExited) proc.Kill(); } catch (Exception) { }
+                try { proc.WaitForExit(5000); } catch (Exception) { }
+            }
         }
         finally
         {

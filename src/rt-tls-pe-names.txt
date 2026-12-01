@@ -213,6 +213,7 @@ sac_fail
 tls_hs
 sac_bad
 iat_dsc
+sac_dropfd
 tls_cred8
 iat_fch
 srv_raw

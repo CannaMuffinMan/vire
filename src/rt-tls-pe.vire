@@ -902,8 +902,11 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [139, 69, 232]
   emitList with image, [137, 69, 224, 72, 139, 77, 240, 72, 141, 21]
   emitRel with image, fixes, "tls_plain"
-  emitList with image, [72, 3, 21]
+  ~ tls_plain_off is u32; next dword is tls_dec_have. QWORD add rdx,[off]
+  ~ folds have<<32 into the memcpy source (AV when have!=0).
+  emitList with image, [139, 13]
   emitRel with image, fixes, "tls_plain_off"
+  emitList with image, [72, 1, 202]
   emitList with image, [68, 139, 69, 224]
   emitCallTo with image, fixes, "tls_copy"
   emitList with image, [139, 5]
@@ -1143,6 +1146,10 @@ define emitTlsPeStubs with image, fixes, labels
   emitRel with image, fixes, "tls_ctxt"
   let image be emitIat with image, fixes, "iat_dsc"
   emitList with image, [72, 139, 5]
+  emitRel with image, fixes, "tls_server"
+  emitList with image, [72, 133, 192, 15, 133]
+  emitRel with image, fixes, "sac_dropfd"
+  emitList with image, [72, 139, 5]
   emitRel with image, fixes, "tls_cred"
   emitList with image, [72, 11, 5]
   emitRel with image, fixes, "tls_cred8"
@@ -1151,16 +1158,20 @@ define emitTlsPeStubs with image, fixes, labels
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "tls_cred"
   let image be emitIat with image, fixes, "iat_fch"
+  pin with labels, "sac_dropfd", image
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_fd"
   emitList with image, [72, 133, 201, 116]
   emitU8 with image, 6
   emitList with image, [255, 21]
   emitRel with image, fixes, "tls_cs_raw"
-  emitList with image, [185]
-  emitU32 with image, 1
-  emitList with image, [255, 37]
-  emitRel with image, fixes, "tls_ep_raw"
+  emitMovQwordImm32At with image, fixes, "tls_ready", 0
+  emitMovQwordImm32At with image, fixes, "tls_fd", 0
+  emitMovQwordImm32At with image, fixes, "tls_ctxt", 0
+  emitMovQwordImm32At with image, fixes, "tls_ctxt8", 0
+  emitList with image, [72, 199, 192]
+  emitU32 with image, 4294967295
+  emitEpi with image
   pin with labels, "sac_fail", image
   emitList with image, [72, 199, 192]
   emitU32 with image, 4294967295
