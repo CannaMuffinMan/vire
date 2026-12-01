@@ -904,9 +904,10 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_plain"
   ~ tls_plain_off is u32; next dword is tls_dec_have. QWORD add rdx,[off]
   ~ folds have<<32 into the memcpy source (AV when have!=0).
-  emitList with image, [139, 13]
+  ~ Load into r9d, not ecx: rcx already holds the tls_copy dest from [rbp-16].
+  emitList with image, [68, 139, 13]
   emitRel with image, fixes, "tls_plain_off"
-  emitList with image, [72, 1, 202]
+  emitList with image, [76, 1, 202]
   emitList with image, [68, 139, 69, 224]
   emitCallTo with image, fixes, "tls_copy"
   emitList with image, [139, 5]

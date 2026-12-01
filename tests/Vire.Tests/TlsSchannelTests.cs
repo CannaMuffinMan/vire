@@ -1747,9 +1747,10 @@ public class TlsSchannelTests
         string park = File.ReadAllText(Path.Combine(root, "src", "rt-tls.vire"));
         int take = peSrc.IndexOf("pin with labels, \"tdc_take\"", StringComparison.Ordinal);
         string takeSrc = peSrc.Substring(take, peSrc.IndexOf("pin with labels, \"tdc_recv\"", take, StringComparison.Ordinal) - take);
-        Assert.Contains("139, 13", takeSrc);
-        Assert.Contains("72, 1, 202", takeSrc);
+        Assert.Contains("68, 139, 13", takeSrc);
+        Assert.Contains("76, 1, 202", takeSrc);
         Assert.DoesNotContain("72, 3, 21", takeSrc);
+        Assert.DoesNotContain("72, 1, 202", takeSrc);
         int offPark = park.IndexOf("pin with labels, \"tls_plain_off\"", StringComparison.Ordinal);
         string offCell = park.Substring(offPark, park.IndexOf("pin with labels, \"tls_dec_have\"", offPark, StringComparison.Ordinal) - offPark);
         Assert.Contains("emitU32", offCell);
@@ -1783,11 +1784,11 @@ public class TlsSchannelTests
             if (id < 0 || id >= names.Length || names[id] != "tls_plain_off") continue;
             if (at >= 2 && blob[at - 2] == 0x48 && blob[at - 1] == 0x03)
                 qword++;
-            if (at >= 1 && blob[at - 1] == 0x0D && blob[at - 2] == 0x8B)
+            if (at >= 3 && blob[at - 3] == 0x44 && blob[at - 2] == 0x8B && blob[at - 1] == 0x0D)
             {
                 zext++;
-                Assert.True(at + 7 <= blob.Length && blob[at + 4] == 0x48 && blob[at + 5] == 0x01 && blob[at + 6] == 0xCA,
-                    "mov ecx,[tls_plain_off] must be followed by add rdx,rcx");
+                Assert.True(at + 7 <= blob.Length && blob[at + 4] == 0x4C && blob[at + 5] == 0x01 && blob[at + 6] == 0xCA,
+                    "mov r9d,[tls_plain_off] must be followed by add rdx,r9");
             }
         }
         Assert.Equal(0, qword);
@@ -1828,6 +1829,84 @@ public class TlsSchannelTests
                 bad.Add(names[id] + "@" + at.ToString("x", CultureInfo.InvariantCulture) + " " + b0.ToString("x2") + b1.ToString("x2"));
         }
         Assert.True(bad.Count == 0, "qword mem op on u32: " + string.Join(", ", bad));
+    }
+
+    [Fact]
+    public void PackedTlsTdcTakeDoesNotClobberDestRcxFailsOn24e9899ThenPasses()
+    {
+        string root = DualMode.FindRoot();
+        string peSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        int takeAt = peSrc.IndexOf("pin with labels, \"tdc_take\"", StringComparison.Ordinal);
+        string takeSrc = peSrc.Substring(takeAt, peSrc.IndexOf("pin with labels, \"tdc_recv\"", takeAt, StringComparison.Ordinal) - takeAt);
+        Assert.Contains("72, 139, 77, 240", takeSrc);
+        Assert.Contains("68, 139, 13", takeSrc);
+        Assert.Contains("76, 1, 202", takeSrc);
+        Assert.Contains("68, 139, 69, 224", takeSrc);
+        Assert.DoesNotContain("emitList with image, [139, 13]", takeSrc);
+        Assert.DoesNotContain("72, 1, 202", takeSrc);
+
+        byte[] blob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-blob.txt")));
+        string[] names = File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Dictionary<string, int> pins = ParsePins(File.ReadAllText(Path.Combine(root, "data", "src", "rt-tls-pe-pins.txt")), names);
+        byte[] take = Slice(blob, pins["tdc_take"], pins["tdc_recv"]);
+        int dest = IndexOf(take, new byte[] { 0x48, 0x8B, 0x4D, 0xF0 });
+        Assert.True(dest >= 0, "tdc_take must load dest into rcx from [rbp-16]");
+        int call = -1;
+        for (int i = dest + 4; i < take.Length; i++)
+        {
+            if (take[i] == 0xE8) { call = i; break; }
+        }
+        Assert.True(call > dest, "call tls_copy");
+        byte[] between = new byte[call - (dest + 4)];
+        Array.Copy(take, dest + 4, between, 0, between.Length);
+        bool ecxWrite = false;
+        for (int i = 0; i + 1 < between.Length; i++)
+        {
+            if (between[i] == 0x8B && between[i + 1] == 0x0D && (i == 0 || between[i - 1] != 0x44))
+                ecxWrite = true;
+        }
+        Assert.False(ecxWrite, "24e9899 wrote ecx between dest load and tls_copy");
+        Assert.True(IndexOf(between, new byte[] { 0x44, 0x8B, 0x0D }) >= 0, "mov r9d,[tls_plain_off]");
+        Assert.True(IndexOf(between, new byte[] { 0x4C, 0x01, 0xCA }) >= 0, "add rdx,r9");
+        Assert.True(IndexOf(between, new byte[] { 0x48, 0x01, 0xCA }) < 0, "add rdx,rcx would use the clobbered dest");
+
+        ulong destVa = 0x140017000UL;
+        ulong plainVa = 0x14002ac98UL;
+        TdcTakeRegs off0 = TdcTake(destVa, plainVa, 0, 16);
+        Assert.Equal(destVa, off0.Rcx);
+        Assert.Equal(plainVa, off0.Rdx);
+        Assert.Equal(16u, off0.R8d);
+        TdcTakeRegs offN = TdcTake(destVa, plainVa, 8, 4);
+        Assert.Equal(destVa, offN.Rcx);
+        Assert.Equal(plainVa + 8, offN.Rdx);
+        TdcTakeRegs bug = TdcTake24e9899(destVa, plainVa, 0, 16);
+        Assert.Equal(0UL, bug.Rcx);
+        Assert.Equal(plainVa, bug.Rdx);
+    }
+
+    struct TdcTakeRegs
+    {
+        public ulong Rcx;
+        public ulong Rdx;
+        public uint R8d;
+    }
+
+    static TdcTakeRegs TdcTake(ulong dest, ulong plain, uint off, uint n)
+    {
+        ulong rcx = dest;
+        ulong rdx = plain;
+        uint r9d = off;
+        rdx += r9d;
+        return new TdcTakeRegs { Rcx = rcx, Rdx = rdx, R8d = n };
+    }
+
+    static TdcTakeRegs TdcTake24e9899(ulong dest, ulong plain, uint off, uint n)
+    {
+        ulong rcx = dest;
+        ulong rdx = plain;
+        rcx = off;
+        rdx += rcx;
+        return new TdcTakeRegs { Rcx = rcx, Rdx = rdx, R8d = n };
     }
 
     [Fact]

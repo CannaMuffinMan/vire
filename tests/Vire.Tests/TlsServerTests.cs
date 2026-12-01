@@ -310,6 +310,19 @@ public class TlsServerTests : IDisposable
     }
 
     [Fact]
+    public void Tls10ThenHealthMatchesContract()
+    {
+        Tls10ClientFailsClosed();
+        using (HttpClient client = Https())
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+            string body = client.GetStringAsync("https://127.0.0.1:" + host.Port + "/health").GetAwaiter().GetResult();
+            Assert.Contains("fcgcpa", body);
+            Assert.Contains("\"ok\":true", body);
+        }
+    }
+
+    [Fact]
     public void Tls10ClientFailsClosed()
     {
         using (TcpClient client = new TcpClient())
