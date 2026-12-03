@@ -128,7 +128,7 @@ if ($LASTEXITCODE -ne 0) { throw "FAIL_BEFORE cannot read ${FailSha}:src/rt-more
 if ($oldMore -match "rt_gc_mark_pin") { throw "FAIL_BEFORE at $FailSha already has rt_gc_mark_pin" }
 if ($oldMore -match "rt_gc_fwd_one") { throw "FAIL_BEFORE at $FailSha already has rt_gc_fwd_one" }
 if ($oldMore -notmatch "emitU32 with image, 33554432") { throw "FAIL_BEFORE at $FailSha missing arena 33554432" }
-Write-Output "FAIL_BEFORE at $FailSha: rt-more untagged (no rt_gc_mark_pin/rt_gc_fwd_one); emits 33554432"
+Write-Output "FAIL_BEFORE at ${FailSha}: rt-more untagged (no rt_gc_mark_pin/rt_gc_fwd_one); emits 33554432"
 
 $PassDir = Join-Path $Root "data/pass-after-tagged-gc"
 if (Test-Path $PassDir) { git worktree remove --force $PassDir 2>$null; Remove-Item -Recurse -Force $PassDir -ErrorAction SilentlyContinue }

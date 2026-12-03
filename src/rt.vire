@@ -412,8 +412,9 @@ define emitRuntime with image, fixes, labels
   let image be emitU32 with image, 1547656284
   let image be emitList with image, [117, 4, 72, 131, 193, 4, 186]
   let image be emitU32 with image, 1073741824
+  ~ CREATE_NEW plus FILE_ATTRIBUTE_NORMAL. 2097280 is FILE_FLAG_OPEN_NO_RECALL|0x80 (read-open); CREATE_NEW rejects it.
   let image be emitList with image, [69, 49, 192, 69, 49, 201, 72, 199, 68, 36, 32, 1, 0, 0, 0, 199, 68, 36, 40]
-  let image be emitU32 with image, 2097280
+  let image be emitU32 with image, 128
   let image be emitList with image, [72, 199, 68, 36, 48, 0, 0, 0, 0, 255, 21]
   let image be emitRel with image, fixes, "iat_cf"
   let image be emitList with image, [72, 131, 248, 255, 15, 132]

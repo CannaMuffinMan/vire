@@ -269,6 +269,40 @@ public class CopilotFindingsTests
     }
 
     [Fact]
+    public void CrashLogCreateFileFlagsAreNormalFailsOnA1031adThenPasses()
+    {
+        string root = DualMode.FindRoot();
+        string rt = File.ReadAllText(Path.Combine(root, "src", "rt.vire"));
+        int crash = rt.IndexOf("pin with labels, \"crash_filter\"", StringComparison.Ordinal);
+        int next = rt.IndexOf("pin with labels, \"rt_push_int\"", crash);
+        string slice = rt.Substring(crash, next - crash);
+        int flags = slice.IndexOf("199, 68, 36, 40", StringComparison.Ordinal);
+        Assert.True(flags >= 0, "CreateFile dwFlagsAndAttributes");
+        string afterFlags = slice.Substring(flags);
+        Assert.Contains("emitU32 with image, 128", afterFlags);
+        Assert.DoesNotContain("emitU32 with image, 2097280", afterFlags);
+        var show = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "git",
+            Arguments = "show a1031ad80ed19d053a624915970339b79ce4e0bb:src/rt.vire",
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        using var proc = System.Diagnostics.Process.Start(show);
+        string old = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit(30000);
+        Assert.Equal(0, proc.ExitCode);
+        int oldCrash = old.IndexOf("pin with labels, \"crash_filter\"", StringComparison.Ordinal);
+        int oldNext = old.IndexOf("pin with labels, \"rt_push_int\"", oldCrash);
+        string oldSlice = old.Substring(oldCrash, oldNext - oldCrash);
+        Assert.Contains("emitU32 with image, 2097280", oldSlice);
+        int oldFlags = oldSlice.IndexOf("199, 68, 36, 40", StringComparison.Ordinal);
+        Assert.DoesNotContain("emitU32 with image, 128", oldSlice.Substring(oldFlags));
+    }
+
+    [Fact]
     public void EmitFixIfFailBeforePinIsUntaggedGc()
     {
         string root = DualMode.FindRoot();
