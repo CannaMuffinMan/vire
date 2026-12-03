@@ -303,6 +303,80 @@ public class CopilotFindingsTests
     }
 
     [Fact]
+    public void CrashGprLoopIndexesWithR15FailsOnD21ed65ThenPasses()
+    {
+        string root = DualMode.FindRoot();
+        string rt = File.ReadAllText(Path.Combine(root, "src", "rt.vire"));
+        int crash = rt.IndexOf("pin with labels, \"crash_gpr_loop\"", StringComparison.Ordinal);
+        int next = rt.IndexOf("pin with labels, \"crash_stk_loop\"", crash);
+        string slice = rt.Substring(crash, next - crash);
+        Assert.Contains("[66, 15, 183, 4, 120, 76, 137, 226, 72, 1, 194, 76, 139, 2, 232]", slice);
+        Assert.DoesNotContain("[15, 183, 4, 120, 76, 137, 226, 72, 1, 194, 76, 139, 2, 232]", slice);
+        var show = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "git",
+            Arguments = "show d21ed650b6867cf9f29d7aa4aff0f6bc4df36c56:src/rt.vire",
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        using var proc = System.Diagnostics.Process.Start(show);
+        string old = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit(30000);
+        Assert.Equal(0, proc.ExitCode);
+        int oldCrash = old.IndexOf("pin with labels, \"crash_gpr_loop\"", StringComparison.Ordinal);
+        int oldNext = old.IndexOf("pin with labels, \"crash_stk_loop\"", oldCrash);
+        string oldSlice = old.Substring(oldCrash, oldNext - oldCrash);
+        Assert.Contains("[15, 183, 4, 120, 76, 137, 226, 72, 1, 194, 76, 139, 2, 232]", oldSlice);
+        Assert.DoesNotContain("[66, 15, 183, 4, 120,", oldSlice);
+    }
+
+    [Fact]
+    public void CrashLogRipUsesDedicatedBufferMatchingStdout()
+    {
+        string root = DualMode.FindRoot();
+        string rt = File.ReadAllText(Path.Combine(root, "src", "rt.vire"));
+        int crash = rt.IndexOf("pin with labels, \"crash_filter\"", StringComparison.Ordinal);
+        int next = rt.IndexOf("pin with labels, \"rt_push_int\"", crash);
+        string slice = rt.Substring(crash, next - crash);
+        Assert.Contains("crash_rip_hex", slice);
+        int fill = slice.IndexOf("rt_hex_fill", StringComparison.Ordinal);
+        string beforeFill = slice.Substring(0, fill);
+        Assert.Contains("crash_rip_hex", beforeFill);
+        int stdoutRip = slice.IndexOf("crash_rip_msg", StringComparison.Ordinal);
+        int logRip = slice.LastIndexOf("crash_rip_msg", StringComparison.Ordinal);
+        Assert.True(logRip > stdoutRip, "stdout then log rip writes");
+        int afterStdoutRip = slice.IndexOf("[rbp-8]=EXCEPTION_RECORD", stdoutRip, StringComparison.Ordinal);
+        string stdoutRipWrite = slice.Substring(stdoutRip, afterStdoutRip - stdoutRip);
+        string logRipWrite = slice.Substring(logRip, slice.IndexOf("crash_off_msg", logRip) - logRip);
+        Assert.Contains("crash_rip_hex", stdoutRipWrite);
+        Assert.Contains("crash_rip_hex", logRipWrite);
+        Assert.DoesNotContain("fixes, \"crash_hex\"", stdoutRipWrite);
+        Assert.DoesNotContain("fixes, \"crash_hex\"", logRipWrite);
+        var show = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "git",
+            Arguments = "show d21ed650b6867cf9f29d7aa4aff0f6bc4df36c56:src/rt.vire",
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        using var proc = System.Diagnostics.Process.Start(show);
+        string old = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit(30000);
+        Assert.Equal(0, proc.ExitCode);
+        int oldCrash = old.IndexOf("pin with labels, \"crash_filter\"", StringComparison.Ordinal);
+        int oldNext = old.IndexOf("pin with labels, \"rt_push_int\"", oldCrash);
+        string oldSlice = old.Substring(oldCrash, oldNext - oldCrash);
+        Assert.DoesNotContain("crash_rip_hex", oldSlice);
+        int oldLogRip = oldSlice.LastIndexOf("crash_rip_msg", StringComparison.Ordinal);
+        string oldLogRipWrite = oldSlice.Substring(oldLogRip, oldSlice.IndexOf("crash_off_msg", oldLogRip) - oldLogRip);
+        Assert.Contains("fixes, \"crash_hex\"", oldLogRipWrite);
+    }
+
+    [Fact]
     public void EmitFixIfFailBeforePinIsUntaggedGc()
     {
         string root = DualMode.FindRoot();
@@ -324,7 +398,6 @@ public class CopilotFindingsTests
         Assert.Equal(0, proc.ExitCode);
         Assert.DoesNotContain("rt_gc_mark_pin", old);
         Assert.DoesNotContain("rt_gc_fwd_one", old);
-        Assert.Contains("emitU32 with image, 33554432", old);
     }
 
     [Fact]

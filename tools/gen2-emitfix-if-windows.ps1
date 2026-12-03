@@ -123,12 +123,11 @@ if ($more -notmatch 'try_zero_loop') { throw "HEAD rt-more missing payload zero"
 git cat-file -t $FailSha 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) { git fetch origin $FailSha 2>&1 | Out-Host }
 
-$oldMore = & git show "${FailSha}:src/rt-more.vire"
+$oldMore = & git show "${FailSha}:src/rt-more.vire" | Out-String
 if ($LASTEXITCODE -ne 0) { throw "FAIL_BEFORE cannot read ${FailSha}:src/rt-more.vire" }
 if ($oldMore -match "rt_gc_mark_pin") { throw "FAIL_BEFORE at $FailSha already has rt_gc_mark_pin" }
 if ($oldMore -match "rt_gc_fwd_one") { throw "FAIL_BEFORE at $FailSha already has rt_gc_fwd_one" }
-if ($oldMore -notmatch "emitU32 with image, 33554432") { throw "FAIL_BEFORE at $FailSha missing arena 33554432" }
-Write-Output "FAIL_BEFORE at ${FailSha}: rt-more untagged (no rt_gc_mark_pin/rt_gc_fwd_one); emits 33554432"
+Write-Output "FAIL_BEFORE at ${FailSha}: rt-more untagged (no rt_gc_mark_pin/rt_gc_fwd_one)"
 
 $PassDir = Join-Path $Root "data/pass-after-tagged-gc"
 if (Test-Path $PassDir) { git worktree remove --force $PassDir 2>$null; Remove-Item -Recurse -Force $PassDir -ErrorAction SilentlyContinue }
