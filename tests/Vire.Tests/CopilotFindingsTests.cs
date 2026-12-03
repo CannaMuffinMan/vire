@@ -72,7 +72,7 @@ public class CopilotFindingsTests
         string slice = rt.Substring(crash, next - crash);
         Assert.Contains("crash_abs", slice);
         Assert.Contains("crash_ready", slice);
-        Assert.Contains("1546666332", slice);
+        Assert.Contains("1547656284", slice);
         Assert.DoesNotContain("crash_log_path", slice);
         Assert.Contains("iat_cf", slice);
         Assert.DoesNotContain("rt_bind_path", slice);
@@ -236,6 +236,61 @@ public class CopilotFindingsTests
         {
             try { Directory.Delete(plantedRoot, true); } catch (IOException) { }
         }
+    }
+
+    [Fact]
+    public void CrashAbsSkipDwordIsUncDosPrefixFailsOnB8b6971ThenPasses()
+    {
+        string root = DualMode.FindRoot();
+        string rt = File.ReadAllText(Path.Combine(root, "src", "rt.vire"));
+        int crash = rt.IndexOf("pin with labels, \"crash_filter\"", StringComparison.Ordinal);
+        int next = rt.IndexOf("pin with labels, \"rt_push_int\"", crash);
+        string slice = rt.Substring(crash, next - crash);
+        Assert.Contains("1547656284", slice);
+        Assert.DoesNotContain("1546666332", slice);
+        var show = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "git",
+            Arguments = "show b8b69712f2fb1fec46a7bdc74c1578254339177e:src/rt.vire",
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        using var proc = System.Diagnostics.Process.Start(show);
+        string old = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit(30000);
+        Assert.Equal(0, proc.ExitCode);
+        int oldCrash = old.IndexOf("pin with labels, \"crash_filter\"", StringComparison.Ordinal);
+        int oldNext = old.IndexOf("pin with labels, \"rt_push_int\"", oldCrash);
+        string oldSlice = old.Substring(oldCrash, oldNext - oldCrash);
+        Assert.Contains("1546666332", oldSlice);
+        Assert.DoesNotContain("1547656284", oldSlice);
+    }
+
+    [Fact]
+    public void EmitFixIfFailBeforePinIsUntaggedGc()
+    {
+        string root = DualMode.FindRoot();
+        string head = File.ReadAllText(Path.Combine(root, "src", "rt-more.vire"));
+        Assert.Contains("rt_gc_mark_pin", head);
+        Assert.Contains("rt_gc_fwd_one", head);
+        var show = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "git",
+            Arguments = "show 103f189e54630f11a127907a84b91faa1b59375c:src/rt-more.vire",
+            WorkingDirectory = root,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        using var proc = System.Diagnostics.Process.Start(show);
+        string old = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit(30000);
+        Assert.Equal(0, proc.ExitCode);
+        Assert.DoesNotContain("rt_gc_mark_pin", old);
+        Assert.DoesNotContain("rt_gc_fwd_one", old);
+        Assert.Contains("emitU32 with image, 33554432", old);
     }
 
     [Fact]

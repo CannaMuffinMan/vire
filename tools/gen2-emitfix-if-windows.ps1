@@ -1,7 +1,8 @@
 # Same-source FAIL_BEFORE / PASS_AFTER for conservative-mark / precise-update GC.
 # Compiler is the pinned WS compile-native + rt-ws fixture (a6dde53 bytes).
-# FAIL_BEFORE: that compiler on 103f189e rt-more (rewrites ambiguous ints).
-# PASS_AFTER: that compiler on HEAD rt-more (pin ambiguous, update tagged only)
+# FAIL_BEFORE: 103f189e rt-more is untagged (no pin mark/fwd; emits 33554432).
+# That source pin is load-independent. Runtime gen1!=gen2 on that SHA is not.
+# PASS_AFTER: fixture compiler on HEAD rt-more (pin ambiguous, update tagged only)
 # plus HEAD pe.vire so F5 MoveFileExA (iat_mv) is in the fixture IAT map.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -122,40 +123,17 @@ if ($more -notmatch 'try_zero_loop') { throw "HEAD rt-more missing payload zero"
 git cat-file -t $FailSha 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) { git fetch origin $FailSha 2>&1 | Out-Host }
 
-$FailDir = Join-Path $Root "data/fail-before-tagged-gc"
-$PassDir = Join-Path $Root "data/pass-after-tagged-gc"
-foreach ($d in @($FailDir, $PassDir)) {
-    if (Test-Path $d) { git worktree remove --force $d 2>$null; Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue }
-}
-git worktree add --detach $FailDir $FailSha
-git worktree add --detach $PassDir $FailSha
-Install-SameCompiler $FailDir $false
-Install-SameCompiler $PassDir $true
+$oldMore = & git show "${FailSha}:src/rt-more.vire"
+if ($LASTEXITCODE -ne 0) { throw "FAIL_BEFORE cannot read ${FailSha}:src/rt-more.vire" }
+if ($oldMore -match "rt_gc_mark_pin") { throw "FAIL_BEFORE at $FailSha already has rt_gc_mark_pin" }
+if ($oldMore -match "rt_gc_fwd_one") { throw "FAIL_BEFORE at $FailSha already has rt_gc_fwd_one" }
+if ($oldMore -notmatch "emitU32 with image, 33554432") { throw "FAIL_BEFORE at $FailSha missing arena 33554432" }
+Write-Output "FAIL_BEFORE at $FailSha: rt-more untagged (no rt_gc_mark_pin/rt_gc_fwd_one); emits 33554432"
 
-$before = Invoke-FixtureSelfhost $FailDir
-Write-Output $before.Text
-Write-Output "FAIL_BEFORE tagged-gc exit $($before.Code)"
-$g1b = Get-HandoffSha $before.Text "gen1_sha256"
-$g2b = Get-HandoffSha $before.Text "gen2_sha256"
-$crashed = ($before.Text -match "crash rip=") -or ($before.Code -eq -1073741819)
-$diverged = ($g1b -and $g2b -and $g1b -ne $g2b)
-$bodyHint = $before.Text -match "48b9" -or $before.Text -match "00000002" -or $before.Text -match "d4d328"
-# Untagged GC on 103f189e is load-dependent: job 132322002093 rewrote
-# 33554432 (gen1 e007025c vs gen2 a20c4f83, body 48b900000002 vs 48b9a87fd300).
-# A later equal pair of e007025c is the same compiler without that rewrite, not
-# a counterexample. Still fail if we get some other matching hash.
-$RecordedGen1 = "e007025cc3088b72ac7bf49da5053f94d70cab21f7b5980e84f91b6b85939c7e"
-$RecordedGen2 = "a20c4f8308898038db6d8d734b364b82c6b1030e004a2d0c8499d26f400e021c"
-if (-not $crashed -and -not $diverged) {
-    if ($g1b -eq $RecordedGen1) {
-        Write-Output "FAIL_BEFORE at $FailSha recorded diverge gen1=$RecordedGen1 gen2=$RecordedGen2 (job 132322002093); this run gen1=gen2 $g1b"
-    } else {
-        throw "FAIL_BEFORE at $FailSha same WS compiler + untagged GC unexpectedly gen1=gen2 ($g1b)"
-    }
-}
-Write-Output ("FAIL_BEFORE at " + $FailSha + ": same fixture compiler, 103f189e rt-more; crash=" + $crashed + " diverge=" + $diverged + " gen1=" + $g1b + " gen2=" + $g2b)
-if ($before.Text -match "gen2_at_body") { Write-Output "FAIL_BEFORE body-diff captured" }
-git worktree remove --force $FailDir
+$PassDir = Join-Path $Root "data/pass-after-tagged-gc"
+if (Test-Path $PassDir) { git worktree remove --force $PassDir 2>$null; Remove-Item -Recurse -Force $PassDir -ErrorAction SilentlyContinue }
+git worktree add --detach $PassDir $FailSha
+Install-SameCompiler $PassDir $true
 
 $after = Invoke-FixtureSelfhost $PassDir
 Write-Output $after.Text

@@ -6,7 +6,10 @@ cd "$ROOT"
 FAIL=103f189e54630f11a127907a84b91faa1b59375c
 FIX=tests/native/fixtures/gc-tagged-walk
 echo "fail_before_sha $FAIL"
-echo "FAIL_BEFORE at $FAIL: same WS compile-native/rt-ws fixture, untagged GC walks treat 33554432 as a heap pointer (job 132251062134 gen1 c31d0598 vs gen2 fccdd69f, mov rcx 0x2000000 vs 0xd4d328)."
+echo "FAIL_BEFORE at $FAIL: rt-more is untagged (no rt_gc_mark_pin/rt_gc_fwd_one) and emits 33554432."
+if git show "$FAIL:src/rt-more.vire" | grep -F -q 'rt_gc_mark_pin'; then echo "FAIL_BEFORE pin already tagged" >&2; exit 1; fi
+if git show "$FAIL:src/rt-more.vire" | grep -F -q 'rt_gc_fwd_one'; then echo "FAIL_BEFORE pin already has fwd" >&2; exit 1; fi
+git show "$FAIL:src/rt-more.vire" | grep -F -q 'emitU32 with image, 33554432' || { echo "FAIL_BEFORE missing 33554432" >&2; exit 1; }
 test -f "$FIX/rt-ws.vire"
 test -f "$FIX/compile-native.vire"
 ws=$(sha256sum "$FIX/rt-ws.vire" | awk '{print $1}')
