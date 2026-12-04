@@ -20,20 +20,13 @@ HttpWire **39→47** from EH-region probes on `ParseHeaders`, then **47→53** i
 
 PG cost: each exec is `new Machine` + `pg_tab` + `pg_rows_parse` on the host interpreter (`ApplyStepLimit(50000)`). Round-4c ~6.5k execs/s used 2 tiny seeds. This run’s 17 fixture/grown buffers make the interpreter walk larger row encodings, so **28 execs/s**. The hot path is Vire bytecode `at`/list ops inside `rt-pg.vire`, not C# IL.
 
-## Native WS exit 1 — gen1 wall (not patched)
+## Native WS route fail — patched (append wrap, no netNames)
 
-Finding: `GET /ws/echo` Upgrade (`tests/fuzz/findings/native-ws-exit.bin`) against `tests/rebuild/guests/listen-ws.vire` (`number with (args at 0)` with empty args). Host: HTTP 500 `route failed`, process stays up. Native 3-param ELF: `rt_fail` with empty trap stack → `ExitProcess` 1.
+Finding: `GET /ws/echo` Upgrade against `tests/rebuild/guests/listen-ws.vire` (`number with (args at 0)` with empty args). Host: HTTP 500 `route failed`, process stays up. Unpatched native 3-param: `rt_fail` with empty trap stack → `ExitProcess` 1.
 
-A same-length packed overlay is not enough: the 3-param blob’s `fn_route` site at offset **2752** is a 5-byte `e8`, and a trap frame needs **68** extra x86 bytes (lea rcx / `rt_trap_push` / `fn_route` / `rt_trap_pop` / jmp restore / catch → `txt_err500` + `rt_net_sendhttp` + leave/ret).
+Patch: `emitLandingHttp` appends `pr_route_wrap` (`rt_trap_push` / `fn_route` / `rt_trap_pop` / jmp packed 2757; catch sends `txt_err500` via `rt_net_sendhttp` and `leave;ret`). Overlay `e9` at packed blob **2752** (last reloc at 2753 wins over `fn_route`). Uses existing compiler labels; **no** extra `netNames`. Paid for with consecutive `emitList` compaction in `rt-net.vire` / `rt-ws.vire` / `rt-more.vire` so gen1 stays ≤ **999424**. Dead `txt_adsense` park dropped.
 
-Tried and measured:
-
-- Appending those 68 bytes to `src/rt-net-blob.txt` (11519 → **11587**) plus packed pins/fixes.
-- Adding 6 names to `netNames` (`pr_route_wrap`, `pr_route_catch`, `pr_route_resume`, `rt_trap_push`, `rt_trap_pop`, `txt_err500`) so packed relocs can name runtime labels.
-
-`netNames`-only (+6 strings, no blob change) makes host `compile-native.vire` → `data/gen1.hex` throw `list is too large` at `compile-native.vire:274` (`parseClimb`). HEAD gen1 ELF is already **999424** (the cap). Compiler-mode image list cap is **1000000** (`Vire.cs` `itemCap`). Extra names/statements in `emitLandingHttp` (15 Vire ops) hit the same error. Removing 4 `say` lines from `compile-native.vire` did not free enough. Unpacked `rt-net-unpacked.vire` is **not** on the compile-native use graph (3-param guests use `rt-net-blob.txt`).
-
-No cap raise. No test removal. Native ELF still exits 1 on this payload until Lane A can free ≥ the packed 68 bytes **and** the `netNames` slots without growing the compiler image list past 1e6.
+The LF-only finding blob (`tests/fuzz/findings/native-ws-exit.bin`) does not finish `rt_net_hdrunsafe` (waits). CRLF of the same request line hits the route. Replay both: LF must not exit; CRLF must be 500 then still serve. Test: `NativeWsRouteFailTests`. PE: `tools/win-probe-w.ps1` item `native-pe-ws-route-500`.
 
 # Security fuzzing (round 4c)
 

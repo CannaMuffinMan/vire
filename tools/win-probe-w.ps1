@@ -118,6 +118,46 @@ Item "native-pe-query-only-400" {
     }
 }
 
+Item "native-pe-ws-route-500" {
+    $VireDll = Get-VireDll $Root
+    $src = "tests/rebuild/guests/listen-ws.vire"
+    $outPath = Join-Path $Root "data/win-probe-w-ws.exe"
+    Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel $src -HexRel "data/win-probe-w-ws.hex" -OutPath $outPath -Pe
+    $plog = Join-Path $Root "data/win-probe-w-ws.out"
+    $perr = $plog + ".err"
+    $p = Start-Process -FilePath $outPath -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $plog -RedirectStandardError $perr
+    $null = $p.Handle
+    $port = 0
+    $until = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $until) {
+        Start-Sleep -Milliseconds 100
+        if (Test-Path $plog) {
+            $txt = Get-Content -LiteralPath $plog -Raw -ErrorAction SilentlyContinue
+            if ($txt -match "listening on 127.0.0.1:(\d+)") { $port = [int]$Matches[1]; break }
+        }
+        if ($p.HasExited) { throw "ws PE exited early $(Get-Content -LiteralPath $perr -Raw)" }
+    }
+    if ($port -le 0) { try { Stop-Process -Id $p.Id -Force } catch {}; throw "ws PE did not bind" }
+    try {
+        1..3 | ForEach-Object {
+            $tcp = New-Object System.Net.Sockets.TcpClient
+            $tcp.Connect("127.0.0.1", $port)
+            $st = $tcp.GetStream()
+            $bytes = [Text.Encoding]::ASCII.GetBytes("GET /ws/echo HTTP/1.1`r`nHost: x`r`nUpgrade: websocket`r`nConnection: Upgrade`r`nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==`r`nSec-WebSocket-Version: 13`r`n`r`n")
+            $st.Write($bytes, 0, $bytes.Length)
+            $buf = New-Object byte[] 512
+            $n = $st.Read($buf, 0, $buf.Length)
+            $got = [Text.Encoding]::ASCII.GetString($buf, 0, [Math]::Max(0, $n))
+            $tcp.Close()
+            if ($got -notmatch "500") { throw "PE GET /ws/echo got $got" }
+            if ($got -notmatch "route failed") { throw "PE GET /ws/echo missing route failed: $got" }
+            if ($p.HasExited) { throw "ws PE exited after route fail" }
+        }
+    } finally {
+        try { Stop-Process -Id $p.Id -Force } catch { }
+    }
+}
+
 Item "fuzz-round4-xunit" {
     $tout = Join-Path $Root "data/win-probe-w-test.out"
     $terr = Join-Path $Root "data/win-probe-w-test.err"
