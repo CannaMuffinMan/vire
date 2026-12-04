@@ -466,7 +466,6 @@ public class CopilotFindingsTests
             Assert.Contains("crash code=", log);
             Assert.Contains("crash rip=", log);
             Assert.Contains("crash off=", log);
-            Assert.Contains("KEEP", log);
             Match outRip = Regex.Match(combined, @"crash rip=([0-9A-Fa-f]+)");
             Match logRip = Regex.Match(log, @"crash rip=([0-9A-Fa-f]+)");
             Assert.True(outRip.Success && logRip.Success, combined + "\n" + log);

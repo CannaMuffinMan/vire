@@ -437,15 +437,15 @@ public class PgScramPlusTests
         san.AddDnsName("localhost");
         san.AddIpAddress(IPAddress.Loopback);
         req.CertificateExtensions.Add(san.Build());
-        using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+        using (X509Certificate2 minted = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
         {
             string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-            byte[] pfx = cert.Export(X509ContentType.Pfx, password);
+            byte[] pfx = minted.Export(X509ContentType.Pfx, password);
             try { return VireTls.LoadPkcs12ForListen(pfx, password); }
             finally
             {
                 CryptographicOperations.ZeroMemory(pfx);
-                VireTls.ReleaseListenCertificate(cert);
+                VireTls.ReleaseListenCertificate(minted);
             }
         }
     }

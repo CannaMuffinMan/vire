@@ -100,6 +100,10 @@ public class TlsServerTests : IDisposable
         Assert.Contains("TrackedKeyLeaves", hostTls);
         Assert.Contains("ForgetPersistedKeyFile", hostTls);
         Assert.Contains("SystemKeys", hostTls);
+        Assert.DoesNotContain("HeldCerts.Clear();", hostTls);
+        string yml = File.ReadAllText(Path.Combine(root, ".github", "workflows", "check.yml"));
+        Assert.Contains("ReleaseOtherListenCertKeepsLoadedKeyFailBeforePassAfter", yml);
+        Assert.Contains("TlsListenDisposeLeavesNoPersistedPrivateKey", yml);
         if (OperatingSystem.IsWindows())
             AssertWindowsKeyDeleteRemovesFile();
         Assert.DoesNotContain("UserKeySet", hostTls);
@@ -136,6 +140,44 @@ public class TlsServerTests : IDisposable
         Assert.False(string.IsNullOrEmpty(VireTls.LastKeyDeleteNote), "delete= must print ok/notfound/exception");
         Assert.True(after.Count == 0, "leftover CNG files: " + string.Join(" ; ", after) + " tracked=" + string.Join(",", VireTls.CopyTrackedKeyLeaves()) + " delete=" + VireTls.LastKeyDeleteNote + " create=" + VireTls.LastKeyCreateNote);
         Assert.Equal(storeBefore, PrivateKeysInMyStore(thumb));
+    }
+
+    [Fact]
+    public void ReleaseOtherListenCertKeepsLoadedKeyFailBeforePassAfter()
+    {
+        using (RSA rsa = RSA.Create(2048))
+        {
+            CertificateRequest req = new CertificateRequest("CN=vire-keep-listen", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using (X509Certificate2 minted = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+            {
+                string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+                byte[] pfx = minted.Export(X509ContentType.Pfx, password);
+                X509Certificate2 listen;
+                try { listen = VireTls.LoadPkcs12ForListen(pfx, password); }
+                finally { CryptographicOperations.ZeroMemory(pfx); }
+                try
+                {
+                    using (RSA other = RSA.Create(2048))
+                    {
+                        CertificateRequest otherReq = new CertificateRequest("CN=vire-other", other, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                        using (X509Certificate2 otherCert = otherReq.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+                            VireTls.ReleaseListenCertificate(otherCert);
+                    }
+                    Assert.True(listen.HasPrivateKey);
+                    using (RSA loaded = listen.GetRSAPrivateKey())
+                    {
+                        Assert.NotNull(loaded);
+                        byte[] sig = loaded.SignData(new byte[] { 1, 2, 3, 4 }, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                        Assert.True(sig != null && sig.Length > 0);
+                    }
+                }
+                finally
+                {
+                    VireTls.ReleaseListenCertificate(listen);
+                    VireTls.ReleaseListenCertificate(minted);
+                }
+            }
+        }
     }
 
     static HttpClient HttpsClient(string pemPath)

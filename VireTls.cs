@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Authentication;
 using System.Security.Cryptography;
@@ -17,6 +18,8 @@ static class VireTls
     static readonly object TrackedKeyLock = new object();
     static readonly HashSet<string> TrackedKeyLeaves = new HashSet<string>();
     static readonly List<X509Certificate2> HeldCerts = new List<X509Certificate2>();
+    static readonly Dictionary<X509Certificate2, HashSet<string>> LiveCertPaths = new Dictionary<X509Certificate2, HashSet<string>>(CertIdentity.Instance);
+    static readonly Dictionary<string, int> KeyPathRefs = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
     internal static string LastKeyDeleteNote = "";
     internal static string LastKeyCreateNote = "";
     static HashSet<string> ListenKeysBefore;
@@ -115,6 +118,7 @@ static class VireTls
         X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(pfx, password, flags);
         TrackCertificateKeys(loaded);
         RememberAppearedKeys(ListenKeysBefore);
+        RegisterLiveCert(loaded);
         return loaded;
     }
 
@@ -122,31 +126,76 @@ static class VireTls
     {
         if (cert == null) return;
         LastKeyDeleteNote = "";
-        HashSet<string> beforeKeys = ListenKeysBefore != null ? ListenKeysBefore : SnapshotUserKeyFiles();
-        RememberAppearedKeys(beforeKeys);
-        X509Certificate2[] extra;
+        HashSet<string> mine = CollectCertKeyPaths(cert);
+        List<X509Certificate2> extras = new List<X509Certificate2>();
+        bool lastLive;
+        HashSet<string> dropFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         lock (TrackedKeyLock)
         {
-            extra = HeldCerts.ToArray();
-            HeldCerts.Clear();
+            HashSet<string> liveMine;
+            if (LiveCertPaths.TryGetValue(cert, out liveMine))
+            {
+                foreach (string path in liveMine)
+                    mine.Add(path);
+            }
+            for (int i = HeldCerts.Count - 1; i >= 0; i--)
+            {
+                X509Certificate2 held = HeldCerts[i];
+                if (held == null)
+                {
+                    HeldCerts.RemoveAt(i);
+                    continue;
+                }
+                if (object.ReferenceEquals(held, cert) || SharesLiveKeys(held, mine))
+                {
+                    extras.Add(held);
+                    HeldCerts.RemoveAt(i);
+                }
+            }
+            for (int i = 0; i < extras.Count; i++)
+            {
+                foreach (string path in UnregisterLiveLocked(extras[i]))
+                    dropFiles.Add(path);
+            }
+            foreach (string path in UnregisterLiveLocked(cert))
+                dropFiles.Add(path);
+            foreach (string path in mine)
+            {
+                int n;
+                if (!KeyPathRefs.TryGetValue(path, out n) || n <= 0)
+                    dropFiles.Add(path);
+            }
+            lastLive = LiveCertPaths.Count == 0;
         }
-        for (int i = 0; i < extra.Length; i++)
+        for (int i = 0; i < extras.Count; i++)
         {
-            X509Certificate2 held = extra[i];
-            if (held == null) continue;
+            X509Certificate2 held = extras[i];
+            if (held == null || object.ReferenceEquals(held, cert)) continue;
             TrackCertificateKeys(held);
-            DeleteCngKeyMaterial(held);
+            if (OwnsDroppedKey(held, dropFiles))
+                DeleteCngKeyMaterial(held);
             try { held.Dispose(); } catch (Exception) { }
         }
         TrackCertificateKeys(cert);
-        DeleteCngKeyMaterial(cert);
+        if (OwnsDroppedKey(cert, dropFiles))
+            DeleteCngKeyMaterial(cert);
         try { cert.Dispose(); } catch (Exception) { }
         GC.Collect();
         GC.WaitForPendingFinalizers();
-        ForgetTrackedWindowsKeys();
+        DeleteSpecificKeyPaths(dropFiles);
+        ForgetLeavesForPaths(dropFiles);
+        if (!lastLive)
+        {
+            if (LastKeyDeleteNote.Length == 0)
+                NoteDelete("ok");
+            return;
+        }
+        HashSet<string> beforeKeys = ListenKeysBefore != null ? ListenKeysBefore : SnapshotUserKeyFiles();
+        RememberAppearedKeys(beforeKeys);
         GC.Collect();
         GC.WaitForPendingFinalizers();
         Thread.Sleep(50);
+        ForgetTrackedWindowsKeys();
         DeleteListenAppearedPaths();
         DeleteAppearedKeys(beforeKeys);
         HashSet<string> leftover = SnapshotUserKeyFiles();
@@ -168,8 +217,22 @@ static class VireTls
     {
         if (ListenKeysBefore == null) return;
         RememberAppearedKeys(ListenKeysBefore);
-        DeleteListenAppearedPaths();
-        DeleteAppearedKeys(ListenKeysBefore);
+        HashSet<string> drop = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        lock (TrackedKeyLock)
+        {
+            foreach (string path in ListenAppearedPaths)
+            {
+                int n;
+                if (KeyPathRefs.TryGetValue(path, out n) && n > 0)
+                    continue;
+                drop.Add(path);
+            }
+            foreach (string path in drop)
+                ListenAppearedPaths.Remove(path);
+        }
+        DeleteSpecificKeyPaths(drop);
+        if (LiveCertCount() == 0)
+            DeleteAppearedKeys(ListenKeysBefore);
     }
 
     static void HoldCert(X509Certificate2 cert)
@@ -178,8 +241,196 @@ static class VireTls
         TrackCertificateKeys(cert);
         if (ListenKeysBefore != null)
             RememberAppearedKeys(ListenKeysBefore);
+        RegisterLiveCert(cert);
         lock (TrackedKeyLock)
             HeldCerts.Add(cert);
+    }
+
+    sealed class CertIdentity : IEqualityComparer<X509Certificate2>
+    {
+        internal static readonly CertIdentity Instance = new CertIdentity();
+        public bool Equals(X509Certificate2 a, X509Certificate2 b)
+        {
+            return object.ReferenceEquals(a, b);
+        }
+        public int GetHashCode(X509Certificate2 c)
+        {
+            return c == null ? 0 : RuntimeHelpers.GetHashCode(c);
+        }
+    }
+
+    static int LiveCertCount()
+    {
+        lock (TrackedKeyLock)
+            return LiveCertPaths.Count;
+    }
+
+    static void RegisterLiveCert(X509Certificate2 cert)
+    {
+        if (cert == null) return;
+        HashSet<string> paths = CollectCertKeyPaths(cert);
+        lock (TrackedKeyLock)
+        {
+            if (LiveCertPaths.ContainsKey(cert))
+                return;
+            LiveCertPaths[cert] = paths;
+            foreach (string path in paths)
+            {
+                int n;
+                KeyPathRefs.TryGetValue(path, out n);
+                KeyPathRefs[path] = n + 1;
+            }
+        }
+    }
+
+    static HashSet<string> UnregisterLiveLocked(X509Certificate2 cert)
+    {
+        HashSet<string> released = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> paths;
+        if (cert == null || !LiveCertPaths.TryGetValue(cert, out paths))
+            return released;
+        LiveCertPaths.Remove(cert);
+        foreach (string path in paths)
+        {
+            int n;
+            if (!KeyPathRefs.TryGetValue(path, out n))
+                continue;
+            n--;
+            if (n <= 0)
+            {
+                KeyPathRefs.Remove(path);
+                released.Add(path);
+            }
+            else
+                KeyPathRefs[path] = n;
+        }
+        return released;
+    }
+
+    static bool SharesLiveKeys(X509Certificate2 held, HashSet<string> mine)
+    {
+        if (held == null || mine == null || mine.Count == 0)
+            return false;
+        HashSet<string> theirs;
+        if (LiveCertPaths.TryGetValue(held, out theirs))
+        {
+            foreach (string path in theirs)
+            {
+                if (mine.Contains(path))
+                    return true;
+            }
+            return false;
+        }
+        return false;
+    }
+
+    static bool OwnsDroppedKey(X509Certificate2 cert, HashSet<string> dropFiles)
+    {
+        if (cert == null || dropFiles == null || dropFiles.Count == 0)
+            return true;
+        foreach (string path in CollectCertKeyPaths(cert))
+        {
+            if (dropFiles.Contains(path))
+                return true;
+        }
+        return dropFiles.Count == 0;
+    }
+
+    static HashSet<string> CollectCertKeyPaths(X509Certificate2 cert)
+    {
+        HashSet<string> paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (cert == null || !OperatingSystem.IsWindows())
+            return paths;
+        try
+        {
+            using (RSA rsa = cert.GetRSAPrivateKey())
+            {
+                RSACng cng = rsa as RSACng;
+                if (cng != null && cng.Key != null)
+                    AddCngKeyPaths(cng.Key, paths);
+            }
+            using (ECDsa ecdsa = cert.GetECDsaPrivateKey())
+            {
+                ECDsaCng ec = ecdsa as ECDsaCng;
+                if (ec != null && ec.Key != null)
+                    AddCngKeyPaths(ec.Key, paths);
+            }
+        }
+        catch (CryptographicException) { }
+        catch (PlatformNotSupportedException) { }
+        return paths;
+    }
+
+    static void AddCngKeyPaths(CngKey key, HashSet<string> paths)
+    {
+        if (key == null || paths == null)
+            return;
+        RememberCngIdentity(key);
+        try { AddMatchingKeyFiles(key.UniqueName, paths); } catch (CryptographicException) { }
+        try { AddMatchingKeyFiles(key.KeyName, paths); } catch (CryptographicException) { }
+        AddMatchingKeyFiles(NcryptProperty(key, "Unique Name"), paths);
+        AddMatchingKeyFiles(NcryptProperty(key, "Name"), paths);
+    }
+
+    static void AddMatchingKeyFiles(string name, HashSet<string> paths)
+    {
+        if (string.IsNullOrEmpty(name) || paths == null)
+            return;
+        foreach (string path in EnumerateMatchingKeyFiles(name))
+            paths.Add(path);
+    }
+
+    static void DeleteSpecificKeyPaths(HashSet<string> paths)
+    {
+        if (paths == null || paths.Count == 0)
+            return;
+        lock (TrackedKeyLock)
+        {
+            foreach (string path in paths)
+                ListenAppearedPaths.Remove(path);
+        }
+        foreach (string path in paths)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                continue;
+            for (int n = 0; n < 4; n++)
+            {
+                try
+                {
+                    File.Delete(path);
+                    if (!File.Exists(path))
+                    {
+                        NoteDelete("ok:" + Path.GetFileName(path));
+                        break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (n == 3)
+                        NoteDelete(ex.GetType().Name + ":" + Path.GetFileName(path));
+                }
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    static void ForgetLeavesForPaths(HashSet<string> paths)
+    {
+        if (paths == null)
+            return;
+        foreach (string path in paths)
+        {
+            string leaf = Path.GetFileName(path);
+            if (string.IsNullOrEmpty(leaf))
+                continue;
+            lock (TrackedKeyLock)
+                TrackedKeyLeaves.Remove(leaf);
+            TryDeleteCng(leaf, true);
+            TryDeleteCng(leaf, false);
+            TryDeleteKeyFile(leaf, false);
+        }
     }
 
     internal static void TrackCertificateKeys(X509Certificate2 cert)
