@@ -639,7 +639,20 @@ public class TlsSchannelTests
         Assert.Contains("tcp_socks", peSrc);
         string net = File.ReadAllText(Path.Combine(root, "src", "rt-net-blob.txt"));
         Assert.Contains("85c00f84", net);
-        Assert.DoesNotContain("4883f8ff0f84", net.Substring(0, Math.Min(net.Length, 800)));
+        int saveDef = peSrc.IndexOf("define emitTlsSaveRaw", StringComparison.Ordinal);
+        int hookDef = peSrc.IndexOf("define emitTlsHook", StringComparison.Ordinal);
+        Assert.True(saveDef >= 0 && hookDef > saveDef);
+        string saveSrc = peSrc.Substring(saveDef, hookDef - saveDef);
+        Assert.Contains("72, 133, 192, 117", saveSrc);
+        Assert.DoesNotContain("72, 131, 248, 255", saveSrc);
+        string[] tlsNames = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-names.txt")).Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+        Dictionary<string, int> tlsPins = ParsePins(File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-pins.txt")), tlsNames);
+        byte[] tlsBlob = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe-blob.txt")));
+        int saveAt = tlsPins["tls_save_raw"];
+        int saveEnd = tlsPins.ContainsKey("tls_hook_io") ? tlsPins["tls_hook_io"] : saveAt + 128;
+        byte[] saveSlice = Slice(tlsBlob, saveAt, saveEnd);
+        Assert.True(IndexOf(saveSlice, HexBytes("4883f8ff0f84")) < 0, "save_raw must not cmp rax,-1; je (IAT hook recurse)");
+        Assert.True(IndexOf(saveSlice, HexBytes("4885c075")) >= 0, "save_raw test rax,rax; jnz");
         string work = Path.Combine(root, "data", "tls-hook-call", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         try
