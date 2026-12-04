@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -20,6 +22,12 @@ public class NativeWsTests
         Assert.Contains("rt_loop_tick", ws);
         Assert.Contains("rt_note_wait", ws);
         Assert.Contains("ws_clcode", ws);
+        Assert.Contains("pin with labels, \"ws_rd0\", image", ws);
+        Assert.Contains("emitJmpTo with image, fixes, \"ws_frbad\"", ws);
+        Assert.Contains("pin with labels, \"ws_frcc\", image", ws);
+        Assert.Contains("emitCallTo with image, fixes, \"ws_clcode\"", ws);
+        Assert.Contains("emitEpi with image", ws);
+        Assert.DoesNotContain("emitList with image, [49, 192, 195]", ws);
         Assert.Contains("emitU32 with image, 65536", ws);
         Assert.DoesNotContain("VirtualProtect", ws);
         Assert.DoesNotContain("LoadLibraryA", ws);
@@ -107,6 +115,88 @@ public class NativeWsTests
             Assert.DoesNotContain("Switching Protocols", head);
             Assert.Contains("200", head);
         }
+    }
+
+    [Fact]
+    public void NativeListenGetHealthReturnsOkWithoutWaitingForBody()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        string root = DualMode.FindRoot();
+        string work = Path.Combine(root, "data", "native-ws-health", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            File.Copy(Path.Combine(root, "tests", "rebuild", "guests", "apigo-ws.vire"), Path.Combine(work, "apigo-ws.vire"));
+            string srcRel = ("data/native-ws-health/" + Path.GetFileName(work) + "/apigo-ws.vire").Replace('\\', '/');
+            string hexRel = ("data/native-ws-health/" + Path.GetFileName(work) + "/apigo-ws.hex").Replace('\\', '/');
+            DualMode.Proc compiled = DualMode.RunVire(root, new string[] { "compile-native.vire", srcRel, hexRel }, root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            string hex = File.ReadAllText(Path.Combine(root, hexRel.Replace('/', Path.DirectorySeparatorChar))).Trim();
+            byte[] image = new byte[hex.Length / 2];
+            for (int i = 0; i < image.Length; i++)
+                image[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+            string elfPath = Path.Combine(work, "apigo-ws.elf");
+            File.WriteAllBytes(elfPath, image);
+            Process chmod = Process.Start(new ProcessStartInfo("chmod", "+x \"" + elfPath + "\"") { UseShellExecute = false });
+            chmod.WaitForExit();
+            ProcessStartInfo psi = new ProcessStartInfo(elfPath)
+            {
+                WorkingDirectory = root,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            psi.Environment["VIRE_HEADLESS"] = "1";
+            psi.Environment.Remove("VIRE_BUDGET");
+            psi.Environment.Remove("FCG_API_TOKEN");
+            using (Process guest = Process.Start(psi))
+            {
+                int port = 0;
+                DateTime dead = DateTime.UtcNow.AddSeconds(15);
+                while (DateTime.UtcNow < dead)
+                {
+                    if (guest.HasExited) throw new InvalidOperationException("health guest exit");
+                    string line = guest.StandardOutput.ReadLine();
+                    if (line == null) continue;
+                    if (line.Contains("listening on 127.0.0.1:"))
+                    {
+                        port = int.Parse(line.Substring(line.LastIndexOf(':') + 1), CultureInfo.InvariantCulture);
+                        break;
+                    }
+                }
+                Assert.True(port > 0);
+                using (TcpClient client = new TcpClient())
+                {
+                    client.ReceiveTimeout = 4000;
+                    client.Connect("127.0.0.1", port);
+                    NetworkStream stream = client.GetStream();
+                    byte[] req = Encoding.ASCII.GetBytes("GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+                    stream.Write(req, 0, req.Length);
+                    MemoryStream ms = new MemoryStream();
+                    byte[] chunk = new byte[2048];
+                    try
+                    {
+                        int n;
+                        while ((n = stream.Read(chunk, 0, chunk.Length)) > 0) ms.Write(chunk, 0, n);
+                    }
+                    catch (IOException) { }
+                    string got = Encoding.UTF8.GetString(ms.ToArray());
+                    Assert.Contains("200", got);
+                    Assert.Contains("ok", got);
+                    Assert.DoesNotContain("unauthorized", got);
+                }
+                HandshakeEcho(port, "/ws/kick");
+                HandshakeEcho(port, "/ws/chat");
+                try { if (!guest.HasExited) guest.Kill(); } catch (InvalidOperationException) { }
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+        Assert.Contains("land_block_eax", File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-net.vire")));
+        Assert.Equal(5000000, Program.ProgramStepCap);
     }
 
     [Fact]

@@ -132,8 +132,9 @@ public class TlsEndPointTests
         san.AddDnsName("localhost");
         san.AddIpAddress(IPAddress.Loopback);
         req.CertificateExtensions.Add(san.Build());
-        using X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1));
-        return X509CertificateLoader.LoadCertificate(cert.RawData);
+        X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1));
+        try { return X509CertificateLoader.LoadCertificate(cert.RawData); }
+        finally { VireTls.ReleaseListenCertificate(cert); }
     }
 
     static string Rel(string root, string work, string name)

@@ -31,6 +31,31 @@ function Get-VireDll([string]$Root) {
     return $dll
 }
 
+function Ensure-VireGen1 {
+    param([string]$Root)
+    $exe = Join-Path $Root "data/gen1.exe"
+    if (Test-Path -LiteralPath $exe) { return $exe }
+    $hand = Join-Path $Root "tools/native-selfhost-handoff.ps1"
+    if (-not (Test-Path -LiteralPath $hand)) { throw "missing $hand" }
+    $outLog = Join-Path $Root "data/ensure-gen1.out"
+    $errLog = $outLog + ".err"
+    $shell = "powershell"
+    if (-not (Get-Command powershell -ErrorAction SilentlyContinue)) { $shell = "pwsh" }
+    $handArgs = New-Object System.Collections.Generic.List[string]
+    [void]$handArgs.Add("-NoProfile")
+    [void]$handArgs.Add("-File")
+    [void]$handArgs.Add($hand)
+    $p = Start-Process -FilePath $shell -ArgumentList $handArgs.ToArray() -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    $code = Get-OwnedExitCode $p -TimeoutMs 2400000
+    if ($code -ne 0 -or -not (Test-Path -LiteralPath $exe)) {
+        $t = ""
+        if (Test-Path $outLog) { $t = (Read-SharedText $outLog) }
+        if (Test-Path $errLog) { $t = $t + "`n" + (Read-SharedText $errLog) }
+        throw "native-selfhost-handoff failed exit $code $t"
+    }
+    return $exe
+}
+
 function Convert-VireHexToFile {
     param($HexPath, $DestPath)
     $hexPathText = [string]$HexPath
@@ -101,19 +126,25 @@ function Start-OwnedProcess {
         $OutLog,
         $ErrLog
     )
-    $argLine = ""
-    if ($ArgumentList -is [string]) { $argLine = [string]$ArgumentList }
-    elseif ($ArgumentList) { $argLine = ConvertTo-ProcessArguments @($ArgumentList) }
+    $list = New-Object System.Collections.Generic.List[string]
+    if ($ArgumentList -is [string]) {
+        if ([string]$ArgumentList) { [void]$list.Add([string]$ArgumentList) }
+    } elseif ($ArgumentList) {
+        foreach ($a in @($ArgumentList)) {
+            if ($null -ne $a) { [void]$list.Add([string]$a) }
+        }
+    }
+    $arr = $list.ToArray()
     $p = $null
     if ($OutLog) {
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutLog) | Out-Null
-        if ($argLine) {
-            $p = Start-Process -FilePath $FilePath -ArgumentList $argLine -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
+        if ($arr.Length -gt 0) {
+            $p = Start-Process -FilePath $FilePath -ArgumentList $arr -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
         } else {
             $p = Start-Process -FilePath $FilePath -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
         }
     } else {
-        $p = Start-VireProcess -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
+        $p = Start-VireProcess -FilePath $FilePath -ArgumentList $arr -WorkingDirectory $WorkingDirectory
     }
     Register-OwnedPid $p.Id
     return $p
@@ -158,19 +189,33 @@ function Compile-VireNative {
     $null = New-Item -ItemType Directory -Force -Path (Join-Path $rootText "data")
     $hexFull = Join-Path $rootText $hexRelText
     if (Test-Path $hexFull) { Remove-Item -Force $hexFull }
-    $argLine = ConvertTo-ProcessArguments @("exec", $dllText, "--compiler", "compile-native.vire", $srcText, $hexRelText)
-    if ($Pe) { $argLine = $argLine + " pe" }
+    $compArgs = New-Object System.Collections.Generic.List[string]
+    [void]$compArgs.Add("exec")
+    [void]$compArgs.Add($dllText)
+    [void]$compArgs.Add("--compiler")
+    [void]$compArgs.Add("compile-native.vire")
+    [void]$compArgs.Add($srcText)
+    [void]$compArgs.Add($hexRelText)
+    if ($Pe) { [void]$compArgs.Add("pe") }
     $stamp = [Guid]::NewGuid().ToString("N")
     $outLog = Join-Path $rootText ("data/compile-" + $stamp + ".out")
     $errLog = $outLog + ".err"
-    $p = Start-OwnedProcess -FilePath "dotnet" -ArgumentList $argLine -WorkingDirectory $rootText -OutLog $outLog -ErrLog $errLog
-    $code = Get-OwnedExitCode $p
+    $p = Start-OwnedProcess -FilePath "dotnet" -ArgumentList $compArgs.ToArray() -WorkingDirectory $rootText -OutLog $outLog -ErrLog $errLog
+    $code = Get-OwnedExitCode $p -TimeoutMs 600000
     $compOut = Read-OwnedLog $outLog
     $compErr = Read-OwnedLog $errLog
     if ($compOut) { Write-Host $compOut }
     if ($compErr) { Write-Host $compErr }
+    if ($script:ProofLog) {
+        Add-Content -LiteralPath $script:ProofLog -Value "COMPILE_CMD dotnet $argLine"
+        Add-Content -LiteralPath $script:ProofLog -Value "COMPILE_STDOUT"
+        Add-Content -LiteralPath $script:ProofLog -Value $compOut
+        Add-Content -LiteralPath $script:ProofLog -Value "COMPILE_STDERR"
+        Add-Content -LiteralPath $script:ProofLog -Value $compErr
+        Add-Content -LiteralPath $script:ProofLog -Value "COMPILE_EXIT $code"
+    }
     if ($code -ne 0) {
-        throw "compile exit $code $srcText"
+        throw "compile exit $code $srcText cmd dotnet $argLine"
     }
     Convert-VireHexToFile $hexFull $outText
     $fs = [IO.File]::OpenRead($outText)

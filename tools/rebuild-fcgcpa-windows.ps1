@@ -24,8 +24,12 @@ function Convert-HexToExe($HexPath, $ExePath) {
     [System.IO.File]::WriteAllBytes([string]$ExePath, $arr)
 }
 
-$gen1 = Join-Path $Data "gen1.exe"
-if (-not (Test-Path $gen1)) { throw "missing gen1.exe; run native-selfhost-handoff.ps1 first" }
+. (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
+$gen1 = Ensure-VireGen1 $Root
+
+Get-ChildItem -LiteralPath (Join-Path $Root "src") -Filter "*.vire" | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $Data $_.Name) -Force
+}
 
 function Compile-Guest($Src, $Stem) {
     $vire = Get-Content -Raw -LiteralPath $Src
@@ -40,9 +44,12 @@ function Compile-Guest($Src, $Stem) {
     Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
     $clog = Join-Path $Data "$Stem.gen1.log"
     $cerr = $clog + ".err"
-    $argLine = "data/$Stem.vire data/$Stem.hex"
+    $genArgs = New-Object System.Collections.Generic.List[string]
+    [void]$genArgs.Add("data/$Stem.vire")
+    [void]$genArgs.Add("data/$Stem.hex")
+    [void]$genArgs.Add("pe")
     try {
-        $p = Start-Process -FilePath $gen1 -ArgumentList $argLine -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $clog -RedirectStandardError $cerr
+        $p = Start-Process -FilePath $gen1 -ArgumentList $genArgs.ToArray() -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $clog -RedirectStandardError $cerr
         $code = Get-ChildExitCode $p
         $text = ""
         if (Test-Path $clog) { $text = [IO.File]::ReadAllText($clog) }
@@ -53,7 +60,51 @@ function Compile-Guest($Src, $Stem) {
         if ($savedBudget) { $env:VIRE_BUDGET = $savedBudget }
     }
     Convert-HexToExe $hex $exe
+    $mz = [IO.File]::OpenRead($exe)
+    try {
+        $b0 = $mz.ReadByte()
+        $b1 = $mz.ReadByte()
+    } finally { $mz.Dispose() }
+    if ($b0 -ne 0x4d -or $b1 -ne 0x5a) { throw "gen1 $Stem missing MZ (pass pe so this is not ELF named .exe)" }
     return [string]$exe
+}
+
+function Start-PeListen($ExePath, $OutLog, $ApiToken, $BlockToken) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = [string]$ExePath
+    $psi.WorkingDirectory = $Root
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $psi.EnvironmentVariables["VIRE_HEADLESS"] = "1"
+    foreach ($k in @("VIRE_BUDGET", "FCG_API_TOKEN", "FCG_BLOCK_TOKEN")) {
+        if ($psi.EnvironmentVariables.ContainsKey($k)) { $psi.EnvironmentVariables.Remove($k) }
+    }
+    if ($ApiToken) { $psi.EnvironmentVariables["FCG_API_TOKEN"] = [string]$ApiToken }
+    if ($BlockToken) { $psi.EnvironmentVariables["FCG_BLOCK_TOKEN"] = [string]$BlockToken }
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    $null = $proc.Handle
+    $port = 0
+    $buf = New-Object System.Text.StringBuilder
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $deadline) {
+        if ($proc.HasExited) {
+            $tail = ""
+            try { $tail = $proc.StandardOutput.ReadToEnd() } catch { }
+            throw "PE guest exited early code=$($proc.ExitCode) $buf $tail"
+        }
+        $task = $proc.StandardOutput.ReadLineAsync()
+        if (-not $task.Wait(200)) { continue }
+        $line = $task.Result
+        if ($null -eq $line) { continue }
+        [void]$buf.AppendLine($line)
+        if ($line -match "listening on 127.0.0.1:(\d+)") { $port = [int]$Matches[1]; break }
+    }
+    if ($port -lt 1) { throw "PE listen port missing $buf" }
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [IO.File]::WriteAllText($OutLog, $buf.ToString(), $utf8)
+    return @{ Proc = $proc; Port = $port }
 }
 
 $BlockTok = "test-block-token1"
@@ -79,11 +130,9 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Data "chain") | Out-Null
 Copy-Item (Join-Path $Root "data/rebuild/chain/head.json") (Join-Path $Data "chain/head.json") -Force
 Copy-Item (Join-Path $Root "data/rebuild/chain/000001.json") (Join-Path $Data "chain/000001.json") -Force
 
-$hp = Start-Process -FilePath $healthExe -WorkingDirectory $Root -NoNewWindow -RedirectStandardOutput (Join-Path $Data "rebuild-health-pe.out") -PassThru
-Start-Sleep -Milliseconds 400
-$hout = Get-Content -Raw (Join-Path $Data "rebuild-health-pe.out")
-if ($hout -notmatch "listening on 127.0.0.1:(\d+)") { Stop-Process -ErrorAction SilentlyContinue -Id $hp.Id -Force; throw "health PE did not listen" }
-$hport = [int]$Matches[1]
+$hg = Start-PeListen $healthExe (Join-Path $Data "rebuild-health-pe.out") $null $BlockTok
+$hp = $hg.Proc
+$hport = $hg.Port
 try {
     Assert-Case (Read-Http $hport "GET" "/payments" $null) 403 '{"ok":false,"status":403,"error":"payments are off"}' "get_payments"
     Assert-Case (Read-Http $hport "GET" "/mine" $null) 403 '{"ok":false,"status":403,"error":"mining stays inside the app"}' "get_mine"
@@ -91,11 +140,9 @@ try {
     Stop-Process -ErrorAction SilentlyContinue -Id $hp.Id -Force
 }
 
-$cp = Start-Process -FilePath $chainExe -WorkingDirectory $Root -NoNewWindow -RedirectStandardOutput (Join-Path $Data "rebuild-chain-pe.out") -PassThru
-Start-Sleep -Milliseconds 400
-$cout = Get-Content -Raw (Join-Path $Data "rebuild-chain-pe.out")
-if ($cout -notmatch "listening on 127.0.0.1:(\d+)") { Stop-Process -ErrorAction SilentlyContinue -Id $cp.Id -Force; throw "chain PE did not listen" }
-$cport = [int]$Matches[1]
+$cg = Start-PeListen $chainExe (Join-Path $Data "rebuild-chain-pe.out") $null $BlockTok
+$cp = $cg.Proc
+$cport = $cg.Port
 try {
     Assert-Case (Read-Http $cport "GET" "/chain" $null) 200 '[{"index":0,"previous":"0","proof":"a9df21e6e7672bdb9cea28047aa39ba0fa96d54ae0791a9bab30078f5a2d4fad","text":""}]' "get_chain_genesis"
     Assert-Case (Read-Http $cport "POST" "/block" "not-json") 401 '{"error":"unauthorized"}' "post_block_unauth"
@@ -124,11 +171,9 @@ Write-Host "CouchStation PE: unauth sidecar guests (rpc-portal-go, edge-go, dev-
 function Assert-GuestGet([string]$Src, [string]$Stem, [string]$Path, [int]$WantStatus, [string]$WantBody, [string]$Name) {
     $exe = Compile-Guest $Src $Stem
     $out = Join-Path $Data "$Stem.out"
-    $p = Start-Process -FilePath $exe -WorkingDirectory $Root -NoNewWindow -RedirectStandardOutput $out -PassThru
-    Start-Sleep -Milliseconds 400
-    $text = Get-Content -Raw $out
-    if ($text -notmatch "listening on 127.0.0.1:(\d+)") { Stop-Process -ErrorAction SilentlyContinue -Id $p.Id -Force; throw "$Stem PE did not listen" }
-    $port = [int]$Matches[1]
+    $g = Start-PeListen $exe $out $null $null
+    $p = $g.Proc
+    $port = $g.Port
     try {
         Assert-Case (Read-Http $port "GET" $Path $null) $WantStatus $WantBody $Name
     } finally {
@@ -144,11 +189,9 @@ $dashHealth = '{"ok":true,"service":"fcgbds-dashboard"}' + [char]10
 Assert-GuestGet (Join-Path $guestDir "fcgbds-dashboard-go.vire") "rebuild-dash-pe" "/api/health" 200 $dashHealth "dash_health"
 Write-Host "CouchStation PE: landing-go unauth fixtures (Linux ELF is tools/rebuild-landing-diff.sh; this is not Linux proof)"
 $landingExe = Compile-Guest (Join-Path $Root "tests/rebuild/guests/landing-go.vire") "rebuild-landing-pe"
-$lp = Start-Process -FilePath $landingExe -WorkingDirectory $Root -NoNewWindow -RedirectStandardOutput (Join-Path $Data "rebuild-landing-pe.out") -PassThru
-Start-Sleep -Milliseconds 400
-$lout = Get-Content -Raw (Join-Path $Data "rebuild-landing-pe.out")
-if ($lout -notmatch "listening on 127.0.0.1:(\d+)") { Stop-Process -ErrorAction SilentlyContinue -Id $lp.Id -Force; throw "landing PE did not listen" }
-$lport = [int]$Matches[1]
+$lg = Start-PeListen $landingExe (Join-Path $Data "rebuild-landing-pe.out") $null $null
+$lp = $lg.Proc
+$lport = $lg.Port
 try {
     Assert-Case (Read-Http $lport "GET" "/healthz" $null) 200 'ok' "get_healthz"
     Assert-Case (Read-Http $lport "GET" "/api/capabilities" $null) 200 '{"merch":false,"adsense":false,"adsenseClientId":null,"billing":false}' "get_capabilities"

@@ -35,7 +35,7 @@ public class RebuildProxyContractTests
         Assert.Contains("client-get", guest);
         Assert.Contains("path == \"/proxy\"", guest);
         Assert.Contains("proxy_reply", guest);
-        Assert.Contains("pr_body_ok", net);
+        Assert.Contains("land_block_eax", net);
         Assert.Contains("Unsigned sub of needle_len", net);
         Assert.Contains("proxy-ws", guest);
         Assert.DoesNotContain("define http with spec", fail);
@@ -53,7 +53,12 @@ public class RebuildProxyContractTests
         Assert.Contains("src/http-client.vire", docs);
         Assert.Contains("rebuild-proxy-diff.sh", docs);
         Assert.Contains("rebuild-proxy-ws-diff.sh", docs);
+        Assert.Contains("TimeoutMs 600000", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains("Ensure-VireGen1", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains("GuestArgsFromCommandLine", File.ReadAllText(Path.Combine(root, "Vire.cs")));
+        Assert.Contains("Console.Out.Write('\\n')", File.ReadAllText(Path.Combine(root, "Vire.cs")).Replace(" ", ""));
         Assert.Contains("65536", File.ReadAllText(Path.Combine(root, "src", "http-client.vire")));
+        Assert.Contains("waitBody", File.ReadAllText(Path.Combine(root, "src", "http-client.vire")));
         Assert.Equal(5000000, Program.ProgramStepCap);
     }
 }

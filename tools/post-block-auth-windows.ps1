@@ -5,6 +5,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-host-info.ps1")
+. (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
 Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
@@ -12,8 +13,7 @@ Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
 $After = (git rev-parse HEAD).Trim()
 Write-Host "pass_after_sha $After"
 $Data = Join-Path $Root "data"
-$gen1 = Join-Path $Data "gen1.exe"
-if (-not (Test-Path $gen1)) { throw "missing data/gen1.exe; run native-selfhost-handoff.ps1 on Windows first" }
+$gen1 = Ensure-VireGen1 $Root
 $vire = Get-Content -Raw -LiteralPath (Join-Path $Root "guest-chain.vire")
 $vire = $vire.Replace("listen with 18080", "listen with 0")
 $utf8nb = New-Object System.Text.UTF8Encoding $false
@@ -21,7 +21,11 @@ $utf8nb = New-Object System.Text.UTF8Encoding $false
 $hex = Join-Path $Data "block-auth.hex"
 $exe = Join-Path $Data "block-auth.exe"
 if (Test-Path $hex) { Remove-Item -Force $hex }
-$p = Start-Process -FilePath $gen1 -ArgumentList "data/block-auth.vire data/block-auth.hex" -WorkingDirectory $Root -NoNewWindow -PassThru
+$blockArgs = New-Object System.Collections.Generic.List[string]
+[void]$blockArgs.Add("data/block-auth.vire")
+[void]$blockArgs.Add("data/block-auth.hex")
+[void]$blockArgs.Add("pe")
+$p = Start-Process -FilePath $gen1 -ArgumentList $blockArgs.ToArray() -WorkingDirectory $Root -NoNewWindow -PassThru
 $code = Get-ChildExitCode $p
 if ($code -ne 0) { throw "gen1 compile exit $code" }
 $h = [IO.File]::ReadAllText($hex).Trim()
@@ -33,6 +37,12 @@ while ($i -lt $n) {
     $i = $i + 1
 }
 [IO.File]::WriteAllBytes($exe, $arr)
+$mz = [IO.File]::OpenRead($exe)
+try {
+    $b0 = $mz.ReadByte()
+    $b1 = $mz.ReadByte()
+} finally { $mz.Dispose() }
+if ($b0 -ne 0x4d -or $b1 -ne 0x5a) { throw "block-auth missing MZ; pass pe to gen1" }
 New-Item -ItemType Directory -Force -Path (Join-Path $Data "chain") | Out-Null
 Copy-Item (Join-Path $Root "data/rebuild/chain/head.json") (Join-Path $Data "chain/head.json") -Force
 Copy-Item (Join-Path $Root "data/rebuild/chain/000001.json") (Join-Path $Data "chain/000001.json") -Force
@@ -86,6 +96,9 @@ function Start-PeGuest($ExePath, $OutLog, $ApiToken, $BlockToken) {
 
 $env:FCG_API_TOKEN = "short-token"
 $outLog = Join-Path $Data "block-auth-pe.log"
+$proc = $null
+$proc2 = $null
+try {
 $g1 = Start-PeGuest $exe $outLog "short-token" $null
 $proc = $g1.Proc
 $port = $g1.Port
@@ -100,8 +113,11 @@ function Invoke-Raw($Port, $Req) {
     $s.ReadTimeout = 4000
     try {
         while (($n = $s.Read($tmp, 0, $tmp.Length)) -gt 0) { $ms.Write($tmp, 0, $n) }
-    } catch { }
+    } catch [System.IO.IOException] {
+        if ($ms.Length -lt 1) { $tcp.Close(); throw "Invoke-Raw timeout/error port=$Port $($_.Exception.Message)" }
+    }
     $tcp.Close()
+    if ($ms.Length -lt 1) { throw "Invoke-Raw empty response port=$Port" }
     return [Text.Encoding]::ASCII.GetString($ms.ToArray())
 }
 $before = Invoke-Raw $port "GET /chain HTTP/1.1`r`nHost: x`r`nConnection: close`r`n`r`n"
@@ -114,6 +130,7 @@ $bbody = if ($before.Contains("`r`n`r`n")) { $before.Substring($before.IndexOf("
 $abody = if ($after.Contains("`r`n`r`n")) { $after.Substring($after.IndexOf("`r`n`r`n") + 4) } else { $after }
 if ($bbody -ne $abody) { throw "PE chain changed after 401" }
 Stop-StartedPid $proc
+$proc = $null
 Write-Host "PASS_AFTER PE short configured secret 401 chain unchanged"
 
 Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
@@ -130,6 +147,11 @@ if ($none -notmatch "401") { throw "PE FCG_API_TOKEN write path expected 401 wit
 $wrong = Invoke-Raw $port2 "POST /block HTTP/1.1`r`nHost: x`r`nAuthorization: Bearer wrong-token-16x`r`nContent-Length: 16`r`nConnection: close`r`n`r`n{`"text`":`"wrong`"}"
 if ($wrong -notmatch "401") { throw "PE FCG_API_TOKEN wrong Bearer expected 401" }
 Stop-StartedPid $proc2
+$proc2 = $null
 $null = Read-SharedText $outLog2
 Write-Host "PASS_AFTER PE FCG_API_TOKEN deny-by-default 401 (CouchStation execute, not claimed from Linux)"
 Write-Host "post-block-auth windows ok"
+} finally {
+    Stop-StartedPid $proc
+    Stop-StartedPid $proc2
+}

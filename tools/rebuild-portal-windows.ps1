@@ -95,11 +95,24 @@ try {
 
     $SECRET = "fixture-jwt-secret"
     $RPC_PAY = '{"role":"dev","exp":2000}'
-    $hJwt = Invoke-OwnedCli -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "data/native-portal-win/rpc-portal-go.vire", "9", "jwt-sign", $SECRET, $NOW, "-", "-", "-", $RPC_PAY) -WorkingDirectory $Root -Stage $Stage
-    $nJwt = Invoke-OwnedCli -FilePath $rpc -ArgumentList @("9", "jwt-sign", $SECRET, $NOW, "-", "-", "-", $RPC_PAY) -WorkingDirectory $Root -Stage $Stage
-    if ($hJwt.Text -ne $nJwt.Text) { throw "HOST_NATIVE_MISMATCH jwt-sign" }
-    $tok = ($hJwt.Text -split "`n")[1].Trim()
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    New-Item -ItemType Directory -Force -Path (Join-Path $Stage "data") | Out-Null
+    [IO.File]::WriteAllText((Join-Path $Root "data/jwt-pay.json"), $RPC_PAY, $utf8)
+    [IO.File]::WriteAllText((Join-Path $Stage "data/jwt-pay.json"), $RPC_PAY, $utf8)
+    $payArg = "@data/jwt-pay.json"
+    $hJwt = Invoke-OwnedCli -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "data/native-portal-win/rpc-portal-go.vire", "9", "jwt-sign", $SECRET, $NOW, "-", "-", "-", $payArg) -WorkingDirectory $Root -Stage $Stage
+    $nJwt = Invoke-OwnedCli -FilePath $rpc -ArgumentList @("9", "jwt-sign", $SECRET, $NOW, "-", "-", "-", $payArg) -WorkingDirectory $Root -Stage $Stage
+    if ($hJwt.Text -cne $nJwt.Text) { throw "HOST_NATIVE_MISMATCH jwt-sign" }
+    $tok = ([string](($hJwt.Text -split "`n")[1])).Trim()
     if (-not $tok) { throw "missing jwt" }
+    $seg = $tok.Split(".")
+    if ($seg.Length -ne 3) { throw "jwt shape" }
+    $p = $seg[1]
+    $pad = (4 - ($p.Length % 4)) % 4
+    if ($pad -gt 0) { $p = $p + ("=" * $pad) }
+    $p = $p.Replace("-", "+").Replace("_", "/")
+    $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p))
+    if ($decoded -cne $RPC_PAY) { throw "jwt decoded payload mismatch" }
     $hostOk = Start-OwnedProcess -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "data/native-portal-win/rpc-portal-go.vire", "9", "listen", $SECRET, $NOW, "-", "-") -WorkingDirectory $Root
     $hOk = Get-ListenPort $hostOk
     $natOk = Start-OwnedProcess -FilePath $rpc -ArgumentList @("9", "listen", $SECRET, $NOW, "-", "-") -WorkingDirectory $Root
