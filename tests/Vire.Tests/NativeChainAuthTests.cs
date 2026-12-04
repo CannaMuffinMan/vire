@@ -9,8 +9,6 @@ using Xunit;
 [Collection("listen")]
 public class NativeChainAuthTests
 {
-    const string FailBefore = "811513213cdfcb3651e40029b88ab36cce4787a3";
-
     [Fact]
     public void ChainPeParksBlockTokenAndElfDeniesUnauth()
     {
@@ -31,10 +29,6 @@ public class NativeChainAuthTests
             Assert.Contains("FCG_BLOCK_TOKEN", ascii);
             Assert.Contains("GetEnvironmentVariableA", ascii);
             Assert.Contains("unauthorized", ascii);
-            string net = File.ReadAllText(Path.Combine(root, "src", "rt-net.vire"));
-            Assert.Contains("land_block_eax", net);
-            Assert.Contains("put 233 into image at (base + 10385)", net);
-            Assert.Contains("land_sock_fini", net);
             Assert.Contains("FCG_API_TOKEN", ascii);
             Assert.Contains("41b880000000", Convert.ToHexString(image).ToLowerInvariant());
 
@@ -54,41 +48,51 @@ public class NativeChainAuthTests
                 File.Copy(Path.Combine(root, "data", "rebuild", "chain", "000001.json"), Path.Combine(chainDir, "000001.json"), true);
                 using (ListenGuest g = ListenGuest.Start(elfPath, root, "FCG_BLOCK_TOKEN=test-block-token1"))
                 {
-                    string none = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json");
-                    Assert.StartsWith("HTTP/1.1 401 ", none);
-                    Assert.Contains("unauthorized", none);
+                    AssertFast401(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json");
                     string authed = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-block-token1\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json");
                     Assert.StartsWith("HTTP/1.1 400 ", authed);
                     Assert.Contains("bad block", authed);
                 }
                 using (ListenGuest g = ListenGuest.Start(elfPath, root, "FCG_API_TOKEN=test-block-token1"))
                 {
-                    string none = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json");
-                    Assert.Equal("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 24\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n\r\n{\"error\":\"unauthorized\"}", none);
-                    Stopwatch sw = Stopwatch.StartNew();
-                    string probe = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 16\r\nConnection: close\r\n\r\n{\"text\":\"none\"}");
-                    sw.Stop();
-                    Assert.StartsWith("HTTP/1.1 401 ", probe);
-                    Assert.Contains("unauthorized", probe);
-                    Assert.True(sw.ElapsedMilliseconds < 500, "no-bearer 401 must fail fast, ms=" + sw.ElapsedMilliseconds);
-                    Stopwatch hung = Stopwatch.StartNew();
-                    string partial = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 16\r\nConnection: close\r\n\r\n", 800);
-                    hung.Stop();
-                    Assert.StartsWith("HTTP/1.1 401 ", partial);
-                    Assert.True(hung.ElapsedMilliseconds < 500, "no-bearer 401 with unread body must fail fast, ms=" + hung.ElapsedMilliseconds);
+                    Assert.Equal("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 24\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n\r\n{\"error\":\"unauthorized\"}", Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json"));
+                    AssertFast401(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 16\r\nConnection: close\r\n\r\n{\"text\":\"none\"}");
+                    AssertFast401(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 16\r\nConnection: close\r\n\r\n");
+                    AssertFast401(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer wrong-token-16x\r\nContent-Length: 16\r\nConnection: close\r\n\r\n");
+                    AssertFast401(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer short\r\nContent-Length: 16\r\nConnection: close\r\n\r\n");
+                    string over = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-block-token1\r\nContent-Length: 1000001\r\nConnection: close\r\n\r\n");
+                    Assert.StartsWith("HTTP/1.1 413 ", over);
+                    string dup = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-block-token1\r\nContent-Length: 0\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json");
+                    Assert.StartsWith("HTTP/1.1 400 ", dup);
+                    string chunked = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-block-token1\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n");
+                    Assert.StartsWith("HTTP/1.1 501 ", chunked);
+                    string piped = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 16\r\nConnection: keep-alive\r\n\r\n{\"text\":\"none\"}GET /chain HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+                    Assert.StartsWith("HTTP/1.1 401 ", piped);
+                    Assert.DoesNotContain("previousHash", piped);
                     string authedHold = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-block-token1\r\nContent-Length: 16\r\nConnection: close\r\n\r\n", 800);
-                    Assert.False(authedHold.StartsWith("HTTP/1.1 401 ", StringComparison.Ordinal), "bearer must not 401 before the body recv");
+                    Assert.False(authedHold.StartsWith("HTTP/1.1 401 ", StringComparison.Ordinal), "valid Bearer must not 401 before the body recv");
+                    string authed = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-block-token1\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json");
+                    Assert.StartsWith("HTTP/1.1 400 ", authed);
+                    Assert.Contains("bad block", authed);
                 }
             }
             Assert.Equal(5000000, Program.ProgramStepCap);
-            Assert.Contains("33554432", File.ReadAllText(Path.Combine(root, "src", "rt.vire")));
-            Assert.Equal(FailBefore, "811513213cdfcb3651e40029b88ab36cce4787a3");
-            Assert.Contains("cl_more (need more body) jumps cl_blockgate first", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
+            Assert.Equal(1000000, HttpWire.MaxRequestBody);
         }
         finally
         {
             try { Directory.Delete(work, true); } catch (IOException) { }
         }
+    }
+
+    static void AssertFast401(int port, string req)
+    {
+        Stopwatch sw = Stopwatch.StartNew();
+        string got = Http(port, req, 800);
+        sw.Stop();
+        Assert.StartsWith("HTTP/1.1 401 ", got);
+        Assert.Contains("unauthorized", got);
+        Assert.True(sw.ElapsedMilliseconds < 500, "401 must fail fast, ms=" + sw.ElapsedMilliseconds + " req=" + req.Replace("\r", "\\r").Replace("\n", "\\n"));
     }
 
     static byte[] HexBytes(string path)
