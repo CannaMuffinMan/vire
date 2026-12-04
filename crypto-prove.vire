@@ -53,7 +53,39 @@ define main
   let got be sha256_hex with longb
   let nfail be proveLine with "FIPS 448 guest", got, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
   let fails be fails + nfail
-  say "FIPS 1M guest skipped list cap 100000 holds at most 100000 bytes"
+  let m896 be ascii_bytes with "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
+  let m896b be m896 at 1
+  let got be sha256_hex with m896b
+  let nfail be proveLine with "FIPS 896 guest", got, "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1"
+  let fails be fails + nfail
+  let host896 be hash with "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
+  let nfail be proveLine with "FIPS 896 hash", got, host896
+  let fails be fails + nfail
+  let a55 be fillBytes with 55, 97
+  let a56 be fillBytes with 56, 97
+  let a63 be fillBytes with 63, 97
+  let a64 be fillBytes with 64, 97
+  let a65 be fillBytes with 65, 97
+  let t55 be ascii_text with a55
+  let t56 be ascii_text with a56
+  let t63 be ascii_text with a63
+  let t64 be ascii_text with a64
+  let t65 be ascii_text with a65
+  let nfail be proveLine with "boundary 55", (sha256_hex with a55), (hash with (t55 at 1))
+  let fails be fails + nfail
+  let nfail be proveLine with "boundary 56", (sha256_hex with a56), (hash with (t56 at 1))
+  let fails be fails + nfail
+  let nfail be proveLine with "boundary 63", (sha256_hex with a63), (hash with (t63 at 1))
+  let fails be fails + nfail
+  let nfail be proveLine with "boundary 64", (sha256_hex with a64), (hash with (t64 at 1))
+  let fails be fails + nfail
+  let nfail be proveLine with "boundary 65", (sha256_hex with a65), (hash with (t65 at 1))
+  let fails be fails + nfail
+  let a448 be fillBytes with 448, 97
+  let t448 be ascii_text with a448
+  let nfail be proveLine with "largest-fit 448 a", (sha256_hex with a448), (hash with (t448 at 1))
+  let fails be fails + nfail
+  say "FIPS 1M guest skipped: list cap 100000 cannot hold 1000000 bytes; guest pad+compress of 448 x 'a' is the largest vector this prove runs under step cap 5000000"
 
   let k1 be fillBytes with 20, 11
   let m1 be ascii_bytes with "Hi There"
@@ -96,6 +128,20 @@ define main
   let got be hmac_sha256_hex with k6, msg7
   let nfail be proveLine with "RFC4231 7", got, "9b09ffa71b942fcb27635fbcd5b0e944bfdc63644f0713938a7f51535c3a35e2"
   let fails be fails + nfail
+  let a1hdr be "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9"
+  let a1pay be "eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ"
+  let a1sig be "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+  let a1tok be a1hdr + "." + a1pay + "." + a1sig
+  let a1key be b64url_decode with "AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow"
+  let a1k be a1key at 1
+  let a1v be jwt_hs256_verify with a1tok, a1k, none
+  if (a1v at 0) == "ok"
+    say "RFC7515 A.1 PASS"
+  end
+  if (a1v at 0) != "ok"
+    say "RFC7515 A.1 FAIL"
+    let fails be fails + 1
+  end
 
   let got be b64url_encode with []
   let nfail be proveLine with "RFC4648 empty", got, ""
@@ -290,6 +336,35 @@ define main
     say "CT neq PASS"
   end
   say "CT eq residual not a CPU timing barrier"
+
+  let ck be cookie_parse with "Cookie: SID=31d4d96e407aad42; lang=en-US"
+  let p0 be ck at 0
+  let sid be (p0 at 0) + "=" + (p0 at 1)
+  let nfail be proveLine with "cookie SID", sid, "SID=31d4d96e407aad42"
+  let fails be fails + nfail
+  let p1 be ck at 1
+  let lang be (p1 at 0) + "=" + (p1 at 1)
+  let nfail be proveLine with "cookie lang", lang, "lang=en-US"
+  let fails be fails + nfail
+  let dup be cookie_parse with "a=1; a=2; b = 3"
+  let d0 be dup at 0
+  let nfail be proveLine with "cookie first-wins", d0 at 1, "1"
+  let fails be fails + nfail
+  let d1 be dup at 1
+  let nfail be proveLine with "cookie trim", d1 at 1, "3"
+  let fails be fails + nfail
+  let setc be cookie_set with "SID", "31d4d96e407aad42", "/", true, true, "Strict", 3600
+  let nfail be proveLine with "set-cookie", setc at 1, "SID=31d4d96e407aad42; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=3600"
+  let fails be fails + nfail
+  let badn be cookie_set with "SI\rD", "x", none, false, false, none, none
+  let nfail be showBad with "cookie CR name", badn
+  let fails be fails + nfail
+  let badv be cookie_set with "SID", "x;y", none, false, false, none, none
+  let nfail be showBad with "cookie semi value", badv
+  let fails be fails + nfail
+  let badl be cookie_set with "SID", "x\ny", none, false, false, none, none
+  let nfail be showBad with "cookie LF value", badl
+  let fails be fails + nfail
 
   if fails == 0
     say "CRYPTO PROVE pass"
