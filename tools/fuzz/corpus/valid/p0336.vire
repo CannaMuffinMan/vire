@@ -1,0 +1,5 @@
+define main
+  say "t5"
+  say (5 + 7)
+  say (length with "abcd")
+end

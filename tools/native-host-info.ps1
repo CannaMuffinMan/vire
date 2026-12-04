@@ -57,12 +57,14 @@ function Get-VireProofDll {
     return $p
 }
 
-function ConvertTo-ProcessArguments([string[]]$Argv) {
+function ConvertTo-ProcessArguments {
+    param([string[]]$Argv)
     $parts = New-Object System.Collections.Generic.List[string]
+    if ($null -eq $Argv) { return "" }
     foreach ($a in $Argv) {
         if ($null -eq $a) { continue }
         if ($a -match '[ \t"]') {
-            $esc = $a.Replace('\', '\\').Replace('"', '\"')
+            $esc = $a.Replace('"', '""')
             [void]$parts.Add('"' + $esc + '"')
         } else {
             [void]$parts.Add($a)
@@ -79,6 +81,55 @@ function Read-SharedText([string]$Path) {
         return $sr.ReadToEnd()
     } finally {
         $fs.Dispose()
+    }
+}
+
+function Get-UserKeyPaths {
+    $out = New-Object System.Collections.Generic.List[string]
+    $dirs = New-Object System.Collections.Generic.List[string]
+    if ($env:APPDATA) { [void]$dirs.Add((Join-Path $env:APPDATA "Microsoft\Crypto\Keys")) }
+    if ($env:LOCALAPPDATA) { [void]$dirs.Add((Join-Path $env:LOCALAPPDATA "Microsoft\Crypto\Keys")) }
+    $i = 0
+    while ($i -lt $dirs.Count) {
+        $d = $dirs[$i]
+        $i = $i + 1
+        if (-not (Test-Path -LiteralPath $d)) { continue }
+        foreach ($f in @(Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue)) {
+            [void]$out.Add($f.FullName)
+        }
+    }
+    return $out
+}
+
+function Remove-UserKeyDelta($before) {
+    $now = Get-UserKeyPaths
+    $keep = @{}
+    foreach ($p in @($before)) { $keep["$p"] = 1 }
+    foreach ($p in @($now)) {
+        if ($keep.ContainsKey("$p")) { continue }
+        $name = [IO.Path]::GetFileName($p)
+        $gone = $false
+        try {
+            $k = [System.Security.Cryptography.CngKey]::Open($name, [System.Security.Cryptography.CngProvider]::MicrosoftSoftwareKeyStorageProvider)
+            $k.Delete()
+            $gone = $true
+        } catch { }
+        if (-not $gone) {
+            try {
+                $k = [System.Security.Cryptography.CngKey]::Open($name)
+                $k.Delete()
+                $gone = $true
+            } catch { }
+        }
+        if (-not $gone) {
+            try {
+                $csp = New-Object System.Security.Cryptography.CspParameters
+                $csp.KeyContainerName = $name
+                $rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider($csp)
+                $rsa.PersistKeyInCsp = $false
+                $rsa.Clear()
+            } catch { }
+        }
     }
 }
 
@@ -222,11 +273,15 @@ function Start-VireDetached {
         if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
         New-Item -ItemType File -Path $p | Out-Null
     }
-    $argLine = ""
-    if ($ArgumentList) { $argLine = ConvertTo-ProcessArguments $ArgumentList }
     $wd = $(if ($WorkingDirectory) { $WorkingDirectory } else { (Get-Location).Path })
-    if ($argLine) {
-        return Start-Process -FilePath $FilePath -ArgumentList $argLine -WorkingDirectory $wd -PassThru -NoNewWindow -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
+    $list = New-Object System.Collections.Generic.List[string]
+    if ($ArgumentList) {
+        foreach ($a in @($ArgumentList)) {
+            if ($null -ne $a) { [void]$list.Add([string]$a) }
+        }
+    }
+    if ($list.Count -gt 0) {
+        return Start-Process -FilePath $FilePath -ArgumentList $list.ToArray() -WorkingDirectory $wd -PassThru -NoNewWindow -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
     }
     return Start-Process -FilePath $FilePath -WorkingDirectory $wd -PassThru -NoNewWindow -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
 }
@@ -305,7 +360,7 @@ function Start-VireProcess {
     )
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $FilePath
-    if ($ArgumentList) { $psi.Arguments = ConvertTo-ProcessArguments $ArgumentList }
+    if ($ArgumentList) { $psi.Arguments = ConvertTo-ProcessArguments -Argv $ArgumentList }
     $psi.WorkingDirectory = $(if ($WorkingDirectory) { $WorkingDirectory } else { (Get-Location).Path })
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true

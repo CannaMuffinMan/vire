@@ -1,0 +1,4 @@
+define main
+  say 16
+  say "t6"
+end

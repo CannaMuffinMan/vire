@@ -5,6 +5,8 @@ $env:DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER = "1"
 try { dotnet build-server shutdown | Out-Null } catch { }
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
+. (Join-Path $PSScriptRoot "native-host-info.ps1")
+. (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
 Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
 $env:VIRE_HEADLESS = "1"
@@ -28,31 +30,62 @@ Log "VIRE_BUDGET unset (do not export 5000000)"
 Log "Defender: not touched. Reboot: not requested."
 $VireDll = Join-Path $Root "bin/Release/net10.0/vire.dll"
 $fail = 0
+$script:FailTails = New-Object System.Collections.Generic.List[string]
 function After-Child {
     Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
     Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
     Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
 }
+function Get-UserKeysSnapshot {
+    return @(Get-UserKeyPaths).Count
+}
+function Write-ProofLog([string]$msg) {
+    Add-Content -LiteralPath $script:ProofLog -Value $msg
+}
+function Get-ProofTail([string]$Path, [int]$N = 30) {
+    if (-not (Test-Path -LiteralPath $Path)) { return "(no log $Path)" }
+    $lines = Get-Content -LiteralPath $Path
+    if ($null -eq $lines) { return "(empty log)" }
+    if ($lines -is [string]) { return [string]$lines }
+    $start = $lines.Count - $N
+    if ($start -lt 0) { $start = 0 }
+    return ($lines[$start..($lines.Count - 1)] -join "`n")
+}
 function Run-Proof([string]$Name, [scriptblock]$Body) {
     $script:CurrentProof = $Name
-    $proofLog = Join-Path $Data ("couchstation-" + $Name + ".log")
-    Set-Content -LiteralPath $proofLog -Value "BEGIN $Name sha $Head"
-    Log "BEGIN $Name sha $Head log $proofLog"
+    $script:LastCommand = $Name
+    $script:ProofLog = Join-Path $Data ("couchstation-" + $Name + ".log")
+    Set-Content -LiteralPath $script:ProofLog -Value "BEGIN $Name sha $Head"
+    Log "BEGIN $Name sha $Head log $($script:ProofLog)"
+    $keyPathsBefore = Get-UserKeyPaths
     try {
         & $Body
+        Remove-UserKeyDelta $keyPathsBefore
+        $keysAfter = Get-UserKeysSnapshot
+        if ($keysAfter -ne $keyPathsBefore.Count) {
+            throw ("UserKeys $($keyPathsBefore.Count) -> $keysAfter after $Name")
+        }
         Log "PASS $Name sha $Head exit 0"
         $script:Results.Add("PASS $Name exit 0")
         $script:ExitCodes.Add("$Name 0")
-        Add-Content -LiteralPath $proofLog -Value "PASS $Name sha $Head exit 0"
+        Write-ProofLog "PASS $Name sha $Head exit 0"
     } catch {
         $script:fail = 1
         $code = 1
         if ($_.Exception.Message -match "exit (\d+)") { $code = [int]$Matches[1] }
         if ($code -eq 0) { $code = 1 }
-        Log "FAIL $Name sha $Head exit $code err $($_.Exception.Message)"
+        $err = $_.Exception.Message
+        Log "FAIL $Name sha $Head exit $code err $err"
         $script:Results.Add("FAIL $Name exit $code")
         $script:ExitCodes.Add("$Name $code")
-        Add-Content -LiteralPath $proofLog -Value ("FAIL exit $code " + $_.Exception.Message)
+        Write-ProofLog "FAILING_COMMAND $($script:LastCommand)"
+        Write-ProofLog "EXIT $code"
+        Write-ProofLog "EXCEPTION $err"
+        if ($_.Exception.ToString()) { Write-ProofLog $_.Exception.ToString() }
+        $tail = Get-ProofTail $script:ProofLog 30
+        $fence = ([string][char]96) * 3
+        $script:FailTails.Add(("## FAIL " + $Name + "`n`n" + $fence + "`n" + $tail + "`n" + $fence + "`n"))
+        try { Remove-UserKeyDelta $keyPathsBefore } catch { }
     } finally {
         After-Child
     }
@@ -68,6 +101,8 @@ function Stop-ProcessTree([int]$Id) {
 function Run-Script([string]$Rel, [int]$TimeoutSec = 0) {
     $path = Join-Path $Root $Rel
     Require-Script $Rel
+    $script:LastCommand = "powershell -NoProfile -File $path"
+    Write-ProofLog "COMMAND $($script:LastCommand)"
     if ($TimeoutSec -le 0) {
         if ($Rel -match "selfhost") { $TimeoutSec = 2400 } else { $TimeoutSec = 900 }
     }
@@ -102,9 +137,14 @@ function Run-Script([string]$Rel, [int]$TimeoutSec = 0) {
     if ($null -eq $codeObj) { throw "$Rel ERROR unknown exit code" }
     $code = [int]$codeObj
     $combined = $outText + "`n" + $errText
-    if ($code -ne 0) { throw "$Rel exit $code" }
+    Write-ProofLog "CHILD_STDOUT"
+    Write-ProofLog $outText
+    Write-ProofLog "CHILD_STDERR"
+    Write-ProofLog $errText
+    Write-ProofLog "CHILD_EXIT $code"
+    if ($code -ne 0) { throw "$Rel exit $code cmd $($script:LastCommand)" }
     if ($combined -notmatch "PASS_AFTER|HOST_NATIVE_MATCH|\bPASS\b") {
-        throw "$Rel exit 0 missing PASS/FAIL marker"
+        throw "$Rel exit 0 missing PASS/FAIL marker cmd $($script:LastCommand)"
     }
 }
 
@@ -131,15 +171,10 @@ function Test-HarnessExitGuard {
     Log "harness_exit_guard_ok Handle+WaitForExit+unknown-null+PASS marker"
 }
 function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
-    $hex = [System.IO.File]::ReadAllText($HexPath).Trim()
-    if ($hex.Length -eq 0 -or ($hex.Length % 2) -ne 0) { throw "bad hex $HexPath" }
-    $bytes = New-Object byte[] ($hex.Length / 2)
-    for ($i = 0; $i -lt $bytes.Length; $i++) {
-        $bytes[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16)
-    }
-    [System.IO.File]::WriteAllBytes($ExePath, $bytes)
+    Convert-VireHexToFile $HexPath $ExePath
 }
 
+Run-Proof "ps51-parse" { Run-Script "tools/check-ps51-parse.ps1" }
 Run-Proof "harness-exit-guard" { Test-HarnessExitGuard }
 
 Run-Proof "dotnet-build" {
@@ -149,6 +184,8 @@ Run-Proof "dotnet-build" {
     dotnet build (Join-Path $Root "tools/VireProof/VireProof.csproj") -c Release --nologo
     if ($LASTEXITCODE -ne 0) { throw "vire-proof build failed" }
 }
+
+Run-Proof "win-probe-t" { Run-Script "tools/win-probe-t.ps1" }
 
 Run-Proof "windows-host-csproj" { Run-Script "tools/windows-host-csproj-windows.ps1" }
 
@@ -186,32 +223,30 @@ Run-Proof "pg-peercert-windows" { Run-Script "tools/pg-peercert-windows.ps1" }
 Run-Proof "fuzz-windows" { Run-Script "tools/fuzz-windows.ps1" }
 
 Run-Proof "pe-json-map-fault-90" {
-    $hex = Join-Path $Data "json-map.hex"
     $exe = Join-Path $Data "json-map.exe"
-    if (Test-Path $hex) { Remove-Item -Force $hex }
     Copy-Item (Join-Path $Root "tests/fuzz/findings/native-pe-json-map.vire") (Join-Path $Data "json-map.vire") -Force
-    & dotnet exec $VireDll --compiler compile-native.vire data/json-map.vire data/json-map.hex pe
-    if ($LASTEXITCODE -ne 0) { throw "json-map compile exit $LASTEXITCODE" }
-    Convert-HexToExe $hex $exe
+    $script:LastCommand = "Compile-VireNative compile-native.vire data/json-map.vire data/json-map.hex pe"
+    Write-ProofLog "COMMAND $($script:LastCommand)"
+    Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel "data/json-map.vire" -HexRel "data/json-map.hex" -OutPath $exe -Pe
     $out = & $exe
     $text = if ($null -eq $out) { "" } else { ($out | Out-String).Trim() }
     Log "pe_json_map_stdout $text"
+    Write-ProofLog "STDOUT $text"
     if ($text -notmatch '"a"') { throw "json-map PE stdout missing map; host expects {`"a`": 2}" }
 }
 
 Run-Proof "pe-parse-array-fault-90" {
-    $hex = Join-Path $Data "parse-array.hex"
     $exe = Join-Path $Data "parse-array.exe"
-    if (Test-Path $hex) { Remove-Item -Force $hex }
     Copy-Item (Join-Path $Root "tests/fuzz/findings/native-pe-parse-array.vire") (Join-Path $Data "parse-array.vire") -Force
-    & dotnet exec $VireDll --compiler compile-native.vire data/parse-array.vire data/parse-array.hex pe
-    if ($LASTEXITCODE -ne 0) { throw "parse-array compile exit $LASTEXITCODE" }
-    Convert-HexToExe $hex $exe
+    $script:LastCommand = "Compile-VireNative compile-native.vire data/parse-array.vire data/parse-array.hex pe"
+    Write-ProofLog "COMMAND $($script:LastCommand)"
+    Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel "data/parse-array.vire" -HexRel "data/parse-array.hex" -OutPath $exe -Pe
     $code = 0
     & $exe
     $code = $LASTEXITCODE
     Log "pe_parse_array_exit $code"
-    if ($code -ne 0) { throw "parse-array PE exit $code" }
+    Write-ProofLog "PE_EXIT $code"
+    if ($code -ne 0) { throw "parse-array PE exit $code cmd $($script:LastCommand)" }
 }
 
 Run-Proof "native-forms" { Run-Script "tools/native-forms.ps1" }
@@ -252,11 +287,11 @@ Run-Proof "session-prove-pe" {
     Copy-Item $src (Join-Path $Data "session-prove.vire") -Force
     $hex = Join-Path $Data "session-prove.hex"
     if (Test-Path $hex) { Remove-Item -Force $hex }
-    & dotnet exec $VireDll --compiler compile-native.vire data/session-prove.vire data/session-prove.hex pe
-    if ($LASTEXITCODE -ne 0) { throw "session-prove compile exit $LASTEXITCODE" }
-    Convert-HexToExe $hex (Join-Path $Data "session-prove.exe")
-    $peOut = & (Join-Path $Data "session-prove.exe") | Out-String
-    $hostOut = & dotnet exec $VireDll $src | Out-String
+    $script:LastCommand = "Compile-VireNative compile-native.vire data/session-prove.vire data/session-prove.hex pe"
+    Write-ProofLog "COMMAND $($script:LastCommand)"
+    Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel "data/session-prove.vire" -HexRel "data/session-prove.hex" -OutPath (Join-Path $Data "session-prove.exe") -Pe
+    $peOut = ((& (Join-Path $Data "session-prove.exe") | Out-String) -replace "`r", "").Trim()
+    $hostOut = ((& dotnet exec $VireDll $src | Out-String) -replace "`r", "").Trim()
     if ($peOut -ne $hostOut) { throw "session-prove host vs PE stdout mismatch" }
     Log "session_prove_host_native_match"
 }
@@ -291,6 +326,12 @@ while ($i -lt $Results.Count) {
 }
 $mdLines.Add("")
 $mdLines.Add("Full log: data/couchstation-windows-all.log")
+$mdLines.Add("")
+$i = 0
+while ($i -lt $script:FailTails.Count) {
+    $mdLines.Add($script:FailTails[$i])
+    $i = $i + 1
+}
 Set-Content -LiteralPath $Md -Value ($mdLines -join "`n")
 Log "results_markdown $Md"
 if ($fail -ne 0) { exit 1 }

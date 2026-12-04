@@ -20,7 +20,12 @@ if ($LASTEXITCODE -eq 0) {
 Write-Host "FAIL_BEFORE json blob moved past $FailBlob"
 
 function Compile-Native($Src, $Stem) {
-    Copy-Item -LiteralPath $Src -Destination (Join-Path $Data "$Stem.vire") -Force
+    $dest = Join-Path $Data "$Stem.vire"
+    $srcFull = [IO.Path]::GetFullPath($Src)
+    $destFull = [IO.Path]::GetFullPath($dest)
+    if ($srcFull -ne $destFull) {
+        Copy-Item -LiteralPath $Src -Destination $dest -Force
+    }
     $exe = Join-Path $Data "$Stem.exe"
     Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel "data/$Stem.vire" -HexRel "data/$Stem.hex" -OutPath $exe -Pe
     return [string]$exe
@@ -84,16 +89,25 @@ Write-Host "parse_nest_pe_ok $nestOut"
 
 $listenExe = Compile-Native (Join-Path $Root "tests/rebuild/guests/listen-parse.vire") "listen-parse-pe"
 $outFile = Join-Path $Data "listen-parse-pe.out"
+$hostOut = Join-Path $Data "listen-parse-host.out"
 $proc = Start-Process -FilePath $listenExe -WorkingDirectory $Root -NoNewWindow -RedirectStandardOutput $outFile -PassThru
+$hostProc = Start-Process -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "tests/rebuild/guests/listen-parse.vire") -WorkingDirectory $Root -NoNewWindow -RedirectStandardOutput $hostOut -PassThru
 Start-Sleep -Milliseconds 400
 $lout = Get-Content -Raw $outFile
+$hout = Get-Content -Raw $hostOut
 if ($lout -notmatch "listening on 127.0.0.1:(\d+)") { if (-not $proc.HasExited) { Stop-Process -ErrorAction SilentlyContinue -Id $proc.Id -Force }; throw "listen-parse PE did not listen" }
 $port = [int]$Matches[1]
+if ($hout -notmatch "listening on 127.0.0.1:(\d+)") { if (-not $hostProc.HasExited) { Stop-Process -ErrorAction SilentlyContinue -Id $hostProc.Id -Force }; throw "listen-parse host did not listen" }
+$hport = [int]$Matches[1]
 try {
-    $got = Invoke-VireHttpRequest -Port $port -Method "POST" -Path "/p" -Send '{"a":1}'
-    if ("$($got.Body)" -notmatch '"a":\s*1') { throw "listen-parse POST PE $($got.Body)" }
+    $send = '{"a":1}'
+    $got = Invoke-VireHttpRequest -Port $port -Method "POST" -Path "/p" -Send $send
+    $hgot = Invoke-VireHttpRequest -Port $hport -Method "POST" -Path "/p" -Send $send
+    if ([string]$got.Body -cne '{"a":1}') { throw "listen-parse POST PE $($got.Body)" }
+    if ([string]$hgot.Body -cne [string]$got.Body) { throw "listen-parse host/PE body mismatch" }
     Write-Host "listen_parse_pe_ok"
 } finally {
     if ($proc -and -not $proc.HasExited) { Stop-Process -ErrorAction SilentlyContinue -Id $proc.Id -Force }
+    if ($hostProc -and -not $hostProc.HasExited) { Stop-Process -ErrorAction SilentlyContinue -Id $hostProc.Id -Force }
 }
 Write-Host "PASS_AFTER Windows PE json/parse and listen+parse completed on this CouchStation. Linux is not PE proof."

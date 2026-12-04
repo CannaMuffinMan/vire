@@ -1,0 +1,5 @@
+define main
+  say (2 + 4)
+  say "a" + "b"
+  say (6 + 7)
+end

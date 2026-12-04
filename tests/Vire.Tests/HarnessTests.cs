@@ -213,6 +213,24 @@ public class HarnessTests
         Assert.Contains("WaitForExit", all);
         Assert.Contains("wall timeout", all);
         Assert.Contains("g1.exe", all);
+        Assert.Contains("FAILING_COMMAND", all);
+        Assert.Contains("Get-ProofTail", all);
+        Assert.Contains("check-ps51-parse.ps1", all);
+        Assert.Contains("ps51-parse", all);
+        Assert.Contains("Get-UserKeysSnapshot", all);
+        Assert.Contains("Remove-UserKeyDelta", all);
+        Assert.Contains("Get-UserKeyPaths", hostInfo);
+        int buildAt = all.IndexOf("Run-Proof \"dotnet-build\"", StringComparison.Ordinal);
+        int probeAt = all.IndexOf("Run-Proof \"win-probe-t\"", StringComparison.Ordinal);
+        Assert.True(buildAt >= 0 && probeAt > buildAt, "win-probe-t must run after dotnet-build");
+        Assert.DoesNotContain("[char]96.ToString()", all);
+        Assert.Contains("([string][char]96)", all);
+        Assert.Contains("native-loopback-proof.ps1", all);
+        Assert.Contains("Compile-VireNative", all);
+        Assert.DoesNotContain("$bytes[$i] =", all);
+        Assert.Contains("Convert-VireHexToFile", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains("SetValue", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains(".Replace('\"', '\"\"')", hostInfo);
         Assert.DoesNotContain("python3", File.ReadAllText(Path.Combine(root, "tools", "rebuild-chain-limits-windows.ps1")));
     }
 

@@ -1,0 +1,5 @@
+define main
+  say (length with "abcd")
+  say "a" + "b"
+  say (8 + 5)
+end

@@ -1,0 +1,3 @@
+define main
+  say 17
+end

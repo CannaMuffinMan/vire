@@ -1,0 +1,5 @@
+define main
+  say (length with "abcd")
+  say "a" + "b"
+  say ([1, 2] at 0)
+end

@@ -1,0 +1,5 @@
+define main
+  say (0 + 8)
+  say 7
+  say 18
+end

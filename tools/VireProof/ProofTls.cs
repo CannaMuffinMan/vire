@@ -38,12 +38,15 @@ static class ProofTls
     public static void WritePem(string certPath, string keyPath)
     {
         using (RSA rsa = RSA.Create(2048))
-        using (X509Certificate2 cert = MakeCert(rsa, HashAlgorithmName.SHA256, false))
         {
-            Encoding utf8 = new UTF8Encoding(false);
-            File.WriteAllText(certPath, cert.ExportCertificatePem(), utf8);
-            File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem(), utf8);
-            ForgetWindowsKey(cert);
+            X509Certificate2 cert = MakeCert(rsa, HashAlgorithmName.SHA256, false);
+            try
+            {
+                Encoding utf8 = new UTF8Encoding(false);
+                File.WriteAllText(certPath, cert.ExportCertificatePem(), utf8);
+                File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem(), utf8);
+            }
+            finally { ForgetWindowsKey(cert); }
         }
     }
 
@@ -57,16 +60,24 @@ static class ProofTls
     public static void WritePfx(string pfxPath, string cerPath, string password, bool expired, string hashName)
     {
         using (RSA rsa = RSA.Create(2048))
-        using (X509Certificate2 cert = MakeCert(rsa, ParseHash(hashName), expired))
         {
-            string pw = password ?? "";
-            X509Certificate2 exportCert = cert.HasPrivateKey ? cert : cert.CopyWithPrivateKey(rsa);
-            File.WriteAllBytes(pfxPath, exportCert.Export(X509ContentType.Pfx, pw));
-            File.WriteAllText(cerPath, Pem("CERTIFICATE", exportCert.Export(X509ContentType.Cert)), new UTF8Encoding(false));
-            ForgetWindowsKey(exportCert);
-            if (!object.ReferenceEquals(exportCert, cert))
-                exportCert.Dispose();
-            ForgetWindowsKey(cert);
+            X509Certificate2 cert = MakeCert(rsa, ParseHash(hashName), expired);
+            try
+            {
+                string pw = password ?? "";
+                X509Certificate2 exportCert = cert.HasPrivateKey ? cert : cert.CopyWithPrivateKey(rsa);
+                try
+                {
+                    File.WriteAllBytes(pfxPath, exportCert.Export(X509ContentType.Pfx, pw));
+                    File.WriteAllText(cerPath, Pem("CERTIFICATE", exportCert.Export(X509ContentType.Cert)), new UTF8Encoding(false));
+                }
+                finally
+                {
+                    if (!object.ReferenceEquals(exportCert, cert))
+                        ForgetWindowsKey(exportCert);
+                }
+            }
+            finally { ForgetWindowsKey(cert); }
         }
     }
 

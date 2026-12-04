@@ -44,22 +44,27 @@ function Read-Http([int]$Port, [string]$Method, [string]$Path, [string]$Send) {
     }
     [void]$sb.Append("`r`n")
     $head = [System.Text.Encoding]::ASCII.GetBytes($sb.ToString())
+    $wire = New-Object byte[] ($head.Length + $payload.Length)
+    [Array]::Copy($head, 0, $wire, 0, $head.Length)
+    if ($payload.Length -gt 0) { [Array]::Copy($payload, 0, $wire, $head.Length, $payload.Length) }
     $tcp = New-Object System.Net.Sockets.TcpClient
     $tcp.Connect("127.0.0.1", $Port)
     $stream = $tcp.GetStream()
-    $stream.Write($head, 0, $head.Length)
-    if ($payload.Length -gt 0) { $stream.Write($payload, 0, $payload.Length) }
+    $stream.Write($wire, 0, $wire.Length)
     $ms = New-Object System.IO.MemoryStream
     $buf = New-Object byte[] 4096
+    $rst = 0
     try {
         while (($n = $stream.Read($buf, 0, $buf.Length)) -gt 0) { $ms.Write($buf, 0, $n) }
     } catch {
-        if ($ms.Length -eq 0 -and -not (Test-VireRstException $_.Exception)) { throw }
+        if (Test-VireRstException $_.Exception) { $rst = 1 }
+        elseif ($ms.Length -eq 0) { throw }
     }
     $tcp.Close()
-    $text = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())
+    $raw = $ms.ToArray()
+    $text = [System.Text.Encoding]::UTF8.GetString($raw)
     $split = $text.IndexOf("`r`n`r`n")
-    if ($split -lt 0) { throw "missing headers $text" }
+    if ($split -lt 0) { throw "missing headers bytes=$($raw.Length) rst=$rst text=$text" }
     $start = $text.Substring(0, $split)
     $body = $text.Substring($split + 4)
     $status = [int]($start.Split(" ")[1])
@@ -67,6 +72,16 @@ function Read-Http([int]$Port, [string]$Method, [string]$Path, [string]$Send) {
 }
 
 function Assert-Heartbeat([int]$Port, $Cases, [string]$Label) {
+    $bad = @($Cases | Where-Object { [int]$_.status -eq 400 })
+    $n = 0
+    while ($n -lt 20) {
+        $n = $n + 1
+        foreach ($c in $bad) {
+            $got = Read-Http $Port $c.method $c.path $c.body
+            if ($got.Status -ne 400) { throw "$Label 400-replay $n $($c.name) status $($got.Status) body $($got.Body)" }
+            if ($got.Body -notmatch "sessionId is required") { throw "$Label 400-replay $n $($c.name) body $($got.Body)" }
+        }
+    }
     foreach ($c in $Cases) {
         $got = Read-Http $Port $c.method $c.path $c.body
         if ($got.Status -ne [int]$c.status) { throw "$Label $($c.name) status $($got.Status) want $($c.status) body $($got.Body)" }

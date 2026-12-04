@@ -1,0 +1,6 @@
+define main
+  say "a" + "b"
+  say (8 + 8)
+  say "a" + "b"
+  say 19
+end

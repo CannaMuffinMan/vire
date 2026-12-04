@@ -177,7 +177,11 @@ define main
   if mode == "jwt-sign"
     let sec be jwt_sec
     let last be (length with args) - 1
-    let signed be jwt_hs256_sign with (arg_at with last), sec
+    let pay be arg_at with last
+    if begins with pay, "@"
+      let pay be read with (slice with pay, 1, (length with pay))
+    end
+    let signed be jwt_hs256_sign with pay, sec
     say (signed at 0)
     say (signed at 1)
     halt with 0

@@ -222,8 +222,10 @@ public class PgScramPlusTests
     {
         using RSA rsa = RSA.Create(2048);
         using RSA mitm = RSA.Create(2048);
-        using X509Certificate2 honestCert = MakeLocalCert(rsa);
-        using X509Certificate2 mitmCert = MakeLocalCert(mitm);
+        X509Certificate2 honestCert = MakeLocalCert(rsa);
+        X509Certificate2 mitmCert = MakeLocalCert(mitm);
+        try
+        {
         X509Certificate2 presented = honest ? honestCert : mitmCert;
         byte[] honestEp = SHA256.HashData(honestCert.RawData);
         byte[] presentedEp = SHA256.HashData(presented.RawData);
@@ -352,6 +354,12 @@ public class PgScramPlusTests
             try { File.Delete(Path.Combine(DualMode.FindRoot(), "pg-scram-plus-tls-run.vire")); } catch (Exception) { }
             try { File.Delete(Path.Combine(DualMode.FindRoot(), "data", "pg-scram-plus-ca.pem")); } catch (Exception) { }
         }
+        }
+        finally
+        {
+            VireTls.ReleaseListenCertificate(honestCert);
+            VireTls.ReleaseListenCertificate(mitmCert);
+        }
     }
 
     static byte[] AuthContinue(string payload)
@@ -434,7 +442,11 @@ public class PgScramPlusTests
             string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
             byte[] pfx = cert.Export(X509ContentType.Pfx, password);
             try { return VireTls.LoadPkcs12ForListen(pfx, password); }
-            finally { CryptographicOperations.ZeroMemory(pfx); }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(pfx);
+                VireTls.ReleaseListenCertificate(cert);
+            }
         }
     }
 }

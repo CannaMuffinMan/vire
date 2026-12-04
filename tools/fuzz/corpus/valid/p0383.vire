@@ -1,0 +1,6 @@
+define main
+  say (text with 7)
+  say "a" + "b"
+  say ([1, 2] at 0)
+  say (1 * 2)
+end
