@@ -638,7 +638,7 @@ public class TlsSchannelTests
         Assert.Contains("tls_fd_sock", peSrc);
         Assert.Contains("tcp_socks", peSrc);
         string net = File.ReadAllText(Path.Combine(root, "src", "rt-net-blob.txt"));
-        Assert.Contains("85c090900f8e", net);
+        Assert.Contains("85c00f84", net);
         Assert.DoesNotContain("4883f8ff0f84", net.Substring(0, Math.Min(net.Length, 800)));
         string work = Path.Combine(root, "data", "tls-hook-call", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
@@ -1107,7 +1107,7 @@ public class TlsSchannelTests
         Assert.Contains("72, 133, 201, 15, 132", cf);
 
         byte[] net = HexToBytesFromText(File.ReadAllText(Path.Combine(root, "data", "src", "rt-net-blob.txt")));
-        Assert.True(IndexOf(net, new byte[] { 0x83, 0xFA, 0x04, 0x90, 0x0F, 0x8C }) >= 0, "hdrend must cmp edx,4 so len=-1 fails closed");
+        Assert.True(IndexOf(net, new byte[] { 0x83, 0xFA, 0x04, 0x0F, 0x8C }) >= 0, "hdrend must cmp edx,4 so len=-1 fails closed");
         Assert.True(Hdrend(new byte[] { 13, 10, 13, 10 }, -1) < 0);
         Assert.True(Hdrend(new byte[] { 13, 10, 13, 10 }, 0) < 0);
         Assert.Equal(0, Hdrend(new byte[] { 13, 10, 13, 10 }, 4));

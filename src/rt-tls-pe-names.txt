@@ -229,7 +229,6 @@ iat_nkd
 tdk_ep
 iat_cst
 tls_wrap_bad
-tls_checkhost
 tls_captr
 tls_fd_sock
 tls_pe_after_tcp
