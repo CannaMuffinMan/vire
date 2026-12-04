@@ -31,6 +31,7 @@ function Item([string]$name, [scriptblock]$body) {
 P ("ps_version " + $PSVersionTable.PSVersion.ToString())
 P ("os " + $env:OS)
 try { P ("head " + ((git rev-parse HEAD).Trim())) } catch { P "head unavailable" }
+. (Join-Path $PSScriptRoot "native-host-info.ps1")
 . (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 
 Item "caps-arena-33554432" {
