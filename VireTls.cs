@@ -20,6 +20,7 @@ static class VireTls
     static readonly List<X509Certificate2> HeldCerts = new List<X509Certificate2>();
     static readonly Dictionary<X509Certificate2, HashSet<string>> LiveCertPaths = new Dictionary<X509Certificate2, HashSet<string>>(CertIdentity.Instance);
     static readonly Dictionary<string, int> KeyPathRefs = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<X509Certificate2, X509Certificate2> LiveOwners = new Dictionary<X509Certificate2, X509Certificate2>(CertIdentity.Instance);
     internal static string LastKeyDeleteNote = "";
     internal static string LastKeyCreateNote = "";
     static HashSet<string> ListenKeysBefore;
@@ -118,7 +119,7 @@ static class VireTls
         X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(pfx, password, flags);
         TrackCertificateKeys(loaded);
         RememberAppearedKeys(ListenKeysBefore);
-        RegisterLiveCert(loaded);
+        RegisterLiveCert(loaded, loaded);
         return loaded;
     }
 
@@ -138,20 +139,7 @@ static class VireTls
                 foreach (string path in liveMine)
                     mine.Add(path);
             }
-            for (int i = HeldCerts.Count - 1; i >= 0; i--)
-            {
-                X509Certificate2 held = HeldCerts[i];
-                if (held == null)
-                {
-                    HeldCerts.RemoveAt(i);
-                    continue;
-                }
-                if (object.ReferenceEquals(held, cert) || SharesLiveKeys(held, mine))
-                {
-                    extras.Add(held);
-                    HeldCerts.RemoveAt(i);
-                }
-            }
+            CollectReleaseGroupLocked(cert, mine, extras);
             for (int i = 0; i < extras.Count; i++)
             {
                 foreach (string path in UnregisterLiveLocked(extras[i]))
@@ -159,6 +147,7 @@ static class VireTls
             }
             foreach (string path in UnregisterLiveLocked(cert))
                 dropFiles.Add(path);
+            DropOrphanLiveLocked(dropFiles, extras);
             foreach (string path in mine)
             {
                 int n;
@@ -184,6 +173,7 @@ static class VireTls
         GC.WaitForPendingFinalizers();
         DeleteSpecificKeyPaths(dropFiles);
         ForgetLeavesForPaths(dropFiles);
+        DropUnreferencedAppearedKeys();
         if (!lastLive)
         {
             if (LastKeyDeleteNote.Length == 0)
@@ -216,34 +206,56 @@ static class VireTls
     internal static void DeleteHandshakeAppearedKeys()
     {
         if (ListenKeysBefore == null) return;
-        RememberAppearedKeys(ListenKeysBefore);
-        HashSet<string> drop = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        lock (TrackedKeyLock)
-        {
-            foreach (string path in ListenAppearedPaths)
-            {
-                int n;
-                if (KeyPathRefs.TryGetValue(path, out n) && n > 0)
-                    continue;
-                drop.Add(path);
-            }
-            foreach (string path in drop)
-                ListenAppearedPaths.Remove(path);
-        }
-        DeleteSpecificKeyPaths(drop);
+        DropUnreferencedAppearedKeys();
         if (LiveCertCount() == 0)
             DeleteAppearedKeys(ListenKeysBefore);
     }
 
-    static void HoldCert(X509Certificate2 cert)
+    static void HoldCert(X509Certificate2 cert, X509Certificate2 owner)
     {
         if (cert == null) return;
         TrackCertificateKeys(cert);
         if (ListenKeysBefore != null)
             RememberAppearedKeys(ListenKeysBefore);
-        RegisterLiveCert(cert);
+        RegisterLiveCert(cert, owner);
         lock (TrackedKeyLock)
             HeldCerts.Add(cert);
+    }
+
+    internal static void CopyLiveMapCounts(out int liveCerts, out int keyRefs, out int held)
+    {
+        lock (TrackedKeyLock)
+        {
+            liveCerts = LiveCertPaths.Count;
+            keyRefs = KeyPathRefs.Count;
+            held = HeldCerts.Count;
+        }
+    }
+
+    internal static string LiveMapDebug()
+    {
+        lock (TrackedKeyLock)
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("live=").Append(LiveCertPaths.Count);
+            sb.Append(" refs=").Append(KeyPathRefs.Count);
+            sb.Append(" held=").Append(HeldCerts.Count);
+            foreach (X509Certificate2 cert in LiveCertPaths.Keys)
+            {
+                X509Certificate2 owner;
+                LiveOwners.TryGetValue(cert, out owner);
+                HashSet<string> paths;
+                LiveCertPaths.TryGetValue(cert, out paths);
+                int n = paths == null ? 0 : paths.Count;
+                bool self = object.ReferenceEquals(owner, cert);
+                bool ownerLive = owner != null && LiveCertPaths.ContainsKey(owner);
+                sb.Append(" [paths=").Append(n);
+                sb.Append(" self=").Append(self ? "1" : "0");
+                sb.Append(" ownerLive=").Append(ownerLive ? "1" : "0");
+                sb.Append("]");
+            }
+            return sb.ToString();
+        }
     }
 
     sealed class CertIdentity : IEqualityComparer<X509Certificate2>
@@ -265,7 +277,7 @@ static class VireTls
             return LiveCertPaths.Count;
     }
 
-    static void RegisterLiveCert(X509Certificate2 cert)
+    static void RegisterLiveCert(X509Certificate2 cert, X509Certificate2 owner)
     {
         if (cert == null) return;
         HashSet<string> paths = CollectCertKeyPaths(cert);
@@ -274,6 +286,7 @@ static class VireTls
             if (LiveCertPaths.ContainsKey(cert))
                 return;
             LiveCertPaths[cert] = paths;
+            LiveOwners[cert] = owner != null ? owner : cert;
             foreach (string path in paths)
             {
                 int n;
@@ -290,6 +303,7 @@ static class VireTls
         if (cert == null || !LiveCertPaths.TryGetValue(cert, out paths))
             return released;
         LiveCertPaths.Remove(cert);
+        LiveOwners.Remove(cert);
         foreach (string path in paths)
         {
             int n;
@@ -305,6 +319,103 @@ static class VireTls
                 KeyPathRefs[path] = n;
         }
         return released;
+    }
+
+    static void CollectReleaseGroupLocked(X509Certificate2 cert, HashSet<string> mine, List<X509Certificate2> extras)
+    {
+        HashSet<X509Certificate2> seen = new HashSet<X509Certificate2>(CertIdentity.Instance);
+        if (cert != null)
+            seen.Add(cert);
+        for (int i = HeldCerts.Count - 1; i >= 0; i--)
+        {
+            X509Certificate2 held = HeldCerts[i];
+            if (held == null)
+            {
+                HeldCerts.RemoveAt(i);
+                continue;
+            }
+            if (!BelongsToReleaseLocked(held, cert, mine))
+                continue;
+            if (seen.Add(held))
+                extras.Add(held);
+            HeldCerts.RemoveAt(i);
+        }
+        List<X509Certificate2> live = new List<X509Certificate2>(LiveCertPaths.Keys);
+        for (int i = 0; i < live.Count; i++)
+        {
+            X509Certificate2 other = live[i];
+            if (other == null || !seen.Add(other))
+                continue;
+            if (BelongsToReleaseLocked(other, cert, mine))
+                extras.Add(other);
+        }
+    }
+
+    static void DropOrphanLiveLocked(HashSet<string> dropFiles, List<X509Certificate2> extras)
+    {
+        List<X509Certificate2> live = new List<X509Certificate2>(LiveCertPaths.Keys);
+        for (int i = 0; i < live.Count; i++)
+        {
+            X509Certificate2 other = live[i];
+            if (other == null || !LiveCertPaths.ContainsKey(other))
+                continue;
+            X509Certificate2 owner;
+            LiveOwners.TryGetValue(other, out owner);
+            bool ownerLive = owner != null && LiveCertPaths.ContainsKey(owner);
+            if (ownerLive)
+                continue;
+            for (int h = HeldCerts.Count - 1; h >= 0; h--)
+            {
+                if (object.ReferenceEquals(HeldCerts[h], other))
+                    HeldCerts.RemoveAt(h);
+            }
+            bool listed = false;
+            for (int e = 0; e < extras.Count; e++)
+            {
+                if (object.ReferenceEquals(extras[e], other))
+                    listed = true;
+            }
+            if (!listed)
+                extras.Add(other);
+            foreach (string path in UnregisterLiveLocked(other))
+                dropFiles.Add(path);
+        }
+    }
+
+    static bool BelongsToReleaseLocked(X509Certificate2 held, X509Certificate2 cert, HashSet<string> mine)
+    {
+        if (held == null || cert == null)
+            return false;
+        if (object.ReferenceEquals(held, cert))
+            return true;
+        X509Certificate2 owner;
+        if (LiveOwners.TryGetValue(held, out owner) && owner != null)
+            return object.ReferenceEquals(owner, cert);
+        HashSet<string> theirs;
+        if (LiveCertPaths.TryGetValue(held, out theirs) && (theirs == null || theirs.Count == 0))
+            return true;
+        return SharesLiveKeys(held, mine);
+    }
+
+    static void DropUnreferencedAppearedKeys()
+    {
+        if (ListenKeysBefore == null)
+            return;
+        RememberAppearedKeys(ListenKeysBefore);
+        HashSet<string> drop = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        lock (TrackedKeyLock)
+        {
+            foreach (string path in ListenAppearedPaths)
+            {
+                int n;
+                if (KeyPathRefs.TryGetValue(path, out n) && n > 0)
+                    continue;
+                drop.Add(path);
+            }
+            foreach (string path in drop)
+                ListenAppearedPaths.Remove(path);
+        }
+        DeleteSpecificKeyPaths(drop);
     }
 
     static bool SharesLiveKeys(X509Certificate2 held, HashSet<string> mine)
@@ -327,13 +438,13 @@ static class VireTls
     static bool OwnsDroppedKey(X509Certificate2 cert, HashSet<string> dropFiles)
     {
         if (cert == null || dropFiles == null || dropFiles.Count == 0)
-            return true;
+            return false;
         foreach (string path in CollectCertKeyPaths(cert))
         {
             if (dropFiles.Contains(path))
                 return true;
         }
-        return dropFiles.Count == 0;
+        return false;
     }
 
     static HashSet<string> CollectCertKeyPaths(X509Certificate2 cert)
@@ -1035,7 +1146,7 @@ static class VireTls
             TrackCertificateKeys(cert);
             if (ctx.TargetCertificate != null && !object.ReferenceEquals(ctx.TargetCertificate, cert))
             {
-                HoldCert(ctx.TargetCertificate);
+                HoldCert(ctx.TargetCertificate, cert);
                 try
                 {
                     using (RSA rsa = ctx.TargetCertificate.GetRSAPrivateKey())
@@ -1050,7 +1161,7 @@ static class VireTls
             if (ctx.IntermediateCertificates != null)
             {
                 for (int i = 0; i < ctx.IntermediateCertificates.Count; i++)
-                    HoldCert(ctx.IntermediateCertificates[i]);
+                    HoldCert(ctx.IntermediateCertificates[i], cert);
             }
             SslServerAuthenticationOptions opts = new SslServerAuthenticationOptions
             {
@@ -1088,7 +1199,7 @@ static class VireTls
             X509Certificate loc = ssl.LocalCertificate;
             X509Certificate2 loc2 = loc as X509Certificate2;
             if (loc2 != null && !object.ReferenceEquals(loc2, cert))
-                HoldCert(loc2);
+                HoldCert(loc2, cert);
             return ssl;
         }
         catch (Exception)
