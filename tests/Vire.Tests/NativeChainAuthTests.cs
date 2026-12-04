@@ -71,6 +71,13 @@ public class NativeChainAuthTests
                     Assert.StartsWith("HTTP/1.1 401 ", probe);
                     Assert.Contains("unauthorized", probe);
                     Assert.True(sw.ElapsedMilliseconds < 500, "no-bearer 401 must fail fast, ms=" + sw.ElapsedMilliseconds);
+                    Stopwatch hung = Stopwatch.StartNew();
+                    string partial = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 16\r\nConnection: close\r\n\r\n", 800);
+                    hung.Stop();
+                    Assert.StartsWith("HTTP/1.1 401 ", partial);
+                    Assert.True(hung.ElapsedMilliseconds < 500, "no-bearer 401 with unread body must fail fast, ms=" + hung.ElapsedMilliseconds);
+                    string authedHold = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-block-token1\r\nContent-Length: 16\r\nConnection: close\r\n\r\n", 800);
+                    Assert.False(authedHold.StartsWith("HTTP/1.1 401 ", StringComparison.Ordinal), "bearer must not 401 before the body recv");
                 }
             }
             Assert.Equal(5000000, Program.ProgramStepCap);
@@ -93,12 +100,12 @@ public class NativeChainAuthTests
         return b;
     }
 
-    static string Http(int port, string req)
+    static string Http(int port, string req, int receiveTimeoutMs = 5000)
     {
         using (TcpClient tcp = new TcpClient())
         {
             tcp.Connect("127.0.0.1", port);
-            tcp.ReceiveTimeout = 5000;
+            tcp.ReceiveTimeout = receiveTimeoutMs;
             byte[] sent = Encoding.ASCII.GetBytes(req);
             tcp.GetStream().Write(sent, 0, sent.Length);
             MemoryStream ms = new MemoryStream();
