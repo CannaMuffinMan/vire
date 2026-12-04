@@ -44,7 +44,8 @@ elif grep -q "PersistKeySet" "$tls"; then
 else
   echo "PASS host_pem_no_persistkeyset"
 fi
-if grep -q "emitU32 with image, 32769" "$pe" || grep -q "emitU32 with image, 65537" "$pe"; then
+pfx=$(awk '/^define emitTlsLoadPfx /,/^end$/' "$pe")
+if printf '%s\n' "$pfx" | grep -q "emitU32 with image, 32769" || printf '%s\n' "$pfx" | grep -q "emitU32 with image, 65537"; then
   echo "FAIL pe_pfx_persist (want PFXImport dwFlags 0, not NO_PERSIST/VBS)"
   fail=1
 else

@@ -37,13 +37,24 @@ function Invoke-Vire {
 }
 
 function Compile-Native {
-    param([string]$Name, [string]$Src)
+    param(
+        [string]$Name,
+        [string]$Src,
+        [string]$Tree = $Root
+    )
+    $oomDir = Join-Path $Tree "data/native-oom"
+    New-Item -ItemType Directory -Force -Path $oomDir | Out-Null
     $srcRel = "data/native-oom/$Name.vire"
     $hexRel = "data/native-oom/$Name.hex"
-    Copy-Item $Src (Join-Path $Root $srcRel) -Force
-    $code = Invoke-Vire compile-native.vire $srcRel $hexRel
-    if ($code -ne 0) { throw "compile $Name failed exit=$code" }
-    $hex = [System.IO.File]::ReadAllText((Join-Path $Root $hexRel)).Trim()
+    Copy-Item $Src (Join-Path $Tree $srcRel) -Force
+    Push-Location -LiteralPath $Tree
+    try {
+        $code = Invoke-Vire compile-native.vire $srcRel $hexRel
+        if ($code -ne 0) { throw "compile $Name at $Tree failed exit=$code" }
+        $hex = [System.IO.File]::ReadAllText((Join-Path $Tree $hexRel)).Trim()
+    } finally {
+        Pop-Location
+    }
     $bytes = New-Object byte[] ($hex.Length / 2)
     for ($i = 0; $i -lt $bytes.Length; $i++) {
         $bytes[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16)
@@ -78,10 +89,11 @@ function Assert-Oom {
     exit 1
 }
 
-function Restore-NativeFrom {
-    param([string]$Sha)
-    git checkout $Sha -- src/rt.vire src/rt-more.vire data/src/rt.vire data/src/rt-more.vire compile-native.vire data/compile-native.vire
-    if ($LASTEXITCODE -ne 0) { throw "checkout native sources from $Sha failed" }
+function Remove-OomWorktree {
+    param([string]$Dir)
+    if (-not $Dir) { return }
+    git worktree remove --force $Dir 2>$null
+    if (Test-Path -LiteralPath $Dir) { Remove-Item -Recurse -Force -LiteralPath $Dir }
 }
 
 function Ensure-Commit {
@@ -101,18 +113,24 @@ $FailShas = @("7c7c8ea3dcc4030ba8714fc2330d30b67f8d6867", "c8ec7712ab7d7f081c70c
 Write-Output "phase fail-before"
 foreach ($sha in $FailShas) {
     Ensure-Commit $sha
-    Restore-NativeFrom $sha
-    $before = Run-Exe (Compile-Native "oom-read-before-$sha" (Join-Path $Root "tests/native/read-small.vire"))
-    Write-Output "fail_before_sha $sha exit=$($before.Exit) out=$($before.Out)"
-    if ($before.Exit -eq 1 -and $before.Out.Contains("crash rip=")) {
-        Write-Output "FAIL_BEFORE read-small/oom-read crash at $sha"
-    } else {
-        throw "fail-before expected crash rip= at $sha, got exit=$($before.Exit) out=$($before.Out)"
+    $FailDir = Join-Path $Root ("data/fail-before-oom-" + $sha.Substring(0, 12))
+    Remove-OomWorktree $FailDir
+    git worktree add --detach $FailDir $sha
+    if ($LASTEXITCODE -ne 0) { throw "worktree add $sha failed" }
+    try {
+        $before = Run-Exe (Compile-Native "oom-read-before-$sha" (Join-Path $Root "tests/native/read-small.vire") $FailDir)
+        Write-Output "fail_before_sha $sha exit=$($before.Exit) out=$($before.Out)"
+        if ($before.Exit -eq 1 -and $before.Out.Contains("crash rip=")) {
+            Write-Output "FAIL_BEFORE read-small/oom-read crash at $sha"
+        } else {
+            throw "fail-before expected crash rip= at $sha, got exit=$($before.Exit) out=$($before.Out)"
+        }
+    } finally {
+        Remove-OomWorktree $FailDir
     }
 }
 
 Write-Output "phase pass-after $AfterSha"
-Restore-NativeFrom $AfterSha
 
 $sayExe = Compile-Native "say-list" (Join-Path $Root "tests/native/say-list.vire")
 $say = Run-Exe $sayExe

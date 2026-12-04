@@ -349,6 +349,28 @@ public class TlsTests
         return p;
     }
 
+    [Fact]
+    public void TlsWrapDeletesUnusedCheckhostStoreAndAlwaysVerifies()
+    {
+        string root = DualMode.FindRoot();
+        string pe = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
+        int wrap = pe.IndexOf("pin with labels, \"rt_tls_wrap\"", StringComparison.Ordinal);
+        int next = pe.IndexOf("pin with labels, \"rt_tls_connect\"", wrap);
+        string peWrap = pe.Substring(wrap, next - wrap);
+        Assert.Contains("73, 131, 249, 1, 15, 135", peWrap);
+        Assert.DoesNotContain("emitRel with image, fixes, \"tls_checkhost\"", peWrap);
+        Assert.Contains("tls_nameptr", peWrap);
+        Assert.DoesNotContain("SCH_CRED_NO_SERVERNAME_CHECK", pe);
+        string elf = File.ReadAllText(Path.Combine(root, "src", "rt-tls-elf.vire"));
+        int ewrap = elf.IndexOf("pin with labels, \"rt_tls_wrap\"", StringComparison.Ordinal);
+        int enext = elf.IndexOf("pin with labels, \"rt_tls_connect\"", ewrap);
+        string elfWrap = elf.Substring(ewrap, enext - ewrap);
+        Assert.DoesNotContain("emitRel with image, fixes, \"tls_checkhost\"", elfWrap);
+        Assert.Contains("iat_sethost", elf);
+        Assert.Contains("tls_checkhost", File.ReadAllText(Path.Combine(root, "src", "rt-tls.vire")));
+        Assert.Contains("tls_wrap with h, name, ca, check", File.ReadAllText(Path.Combine(root, "src", "rt-pg.vire")));
+    }
+
     static void WaitPort(int port)
     {
         DateTime until = DateTime.UtcNow.AddSeconds(5);

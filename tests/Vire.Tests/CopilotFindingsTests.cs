@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Text.RegularExpressions;
 using Xunit;
 
 public class CopilotFindingsTests
@@ -409,5 +411,100 @@ public class CopilotFindingsTests
         Assert.Contains("define findFunc with gen, nm", cn);
         Assert.DoesNotContain("define findFunc with funcs, nm", cn);
         Assert.Contains("\"byName\": byName", cn);
+    }
+
+    [Fact]
+    public void F6_CrashLogAndRipMatchOnWindowsPe()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        string root = DualMode.FindRoot();
+        string work = Path.Combine(root, "data", "f6-crash-pe", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        Directory.CreateDirectory(Path.Combine(work, "data"));
+        try
+        {
+            File.Copy(Path.Combine(root, "samples", "hello.vire"), Path.Combine(work, "hello.vire"));
+            string srcRel = Path.GetRelativePath(root, Path.Combine(work, "hello.vire")).Replace('\\', '/');
+            string hexRel = Path.GetRelativePath(root, Path.Combine(work, "hello.hex")).Replace('\\', '/');
+            DualMode.Proc compiled = DualMode.RunVire(root, new string[] { "compile-native.vire", srcRel, hexRel, "pe" }, root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            byte[] pe = HexFileToBytes(root, hexRel);
+            int at = PeEntryFileOffset(pe);
+            int hit = -1;
+            int i = at;
+            while (i < pe.Length - 6)
+            {
+                if (pe[i] == 0x31 && pe[i + 1] == 0xC9 && pe[i + 2] == 0xFF && pe[i + 3] == 0x15)
+                    break;
+                if (pe[i] == 0xE8)
+                    hit = i;
+                i++;
+            }
+            Assert.True(hit >= 0, "call fn_main not found");
+            byte[] patch = new byte[] { 0x48, 0x31, 0xC0, 0x48, 0x8B, 0x00 };
+            Buffer.BlockCopy(patch, 0, pe, hit, patch.Length);
+            string exe = Path.Combine(work, "hello-crash.exe");
+            File.WriteAllBytes(exe, pe);
+            ProcessStartInfo run = new ProcessStartInfo();
+            run.FileName = exe;
+            run.WorkingDirectory = work;
+            run.RedirectStandardOutput = true;
+            run.RedirectStandardError = true;
+            run.UseShellExecute = false;
+            using Process proc = Process.Start(run);
+            string stdout = proc.StandardOutput.ReadToEnd();
+            string stderr = proc.StandardError.ReadToEnd();
+            Assert.True(proc.WaitForExit(15000), "f6 pe timed out");
+            string combined = stdout + stderr;
+            Assert.Contains("crash code=", combined);
+            Assert.Contains("crash rip=", combined);
+            Assert.Contains("crash off=", combined);
+            string logPath = Path.Combine(work, "data", "crash.log");
+            Assert.True(File.Exists(logPath), "missing " + logPath + " stdout=" + combined);
+            string log = File.ReadAllText(logPath);
+            Assert.Contains("crash code=", log);
+            Assert.Contains("crash rip=", log);
+            Assert.Contains("crash off=", log);
+            Assert.Contains("KEEP", log);
+            Match outRip = Regex.Match(combined, @"crash rip=([0-9A-Fa-f]+)");
+            Match logRip = Regex.Match(log, @"crash rip=([0-9A-Fa-f]+)");
+            Assert.True(outRip.Success && logRip.Success, combined + "\n" + log);
+            Assert.Equal(outRip.Groups[1].Value, logRip.Groups[1].Value);
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
+    }
+
+    static int PeEntryFileOffset(byte[] pe)
+    {
+        int e = BitConverter.ToInt32(pe, 0x3C);
+        short n = BitConverter.ToInt16(pe, e + 6);
+        ushort soh = BitConverter.ToUInt16(pe, e + 20);
+        int entryRva = BitConverter.ToInt32(pe, e + 24 + 16);
+        int sec = e + 24 + soh;
+        for (int i = 0; i < n; i++)
+        {
+            int off = sec + i * 40;
+            int va = BitConverter.ToInt32(pe, off + 12);
+            int vsz = BitConverter.ToInt32(pe, off + 8);
+            int rp = BitConverter.ToInt32(pe, off + 20);
+            int rs = BitConverter.ToInt32(pe, off + 16);
+            int span = Math.Max(vsz, rs);
+            if (entryRva >= va && entryRva < va + span)
+                return rp + (entryRva - va);
+        }
+        throw new InvalidOperationException("PE entry RVA " + entryRva + " not in a section");
+    }
+
+    static byte[] HexFileToBytes(string root, string rel)
+    {
+        string hex = File.ReadAllText(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar))).Trim();
+        byte[] buf = new byte[hex.Length / 2];
+        for (int i = 0; i < buf.Length; i++)
+            buf[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+        return buf;
     }
 }
