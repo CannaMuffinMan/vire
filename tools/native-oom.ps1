@@ -115,7 +115,7 @@ foreach ($sha in $FailShas) {
     Ensure-Commit $sha
     $FailDir = Join-Path $Root ("data/fail-before-oom-" + $sha.Substring(0, 12))
     Remove-OomWorktree $FailDir
-    git worktree add --detach $FailDir $sha
+    git worktree add --detach $FailDir $sha | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "worktree add $sha failed" }
     try {
         $before = Run-Exe (Compile-Native "oom-read-before-$sha" (Join-Path $Root "tests/native/read-small.vire") $FailDir)

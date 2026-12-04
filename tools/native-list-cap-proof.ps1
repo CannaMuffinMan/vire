@@ -82,23 +82,23 @@ function Compile-Run {
 function Remove-PinTree {
     param([string]$Dir)
     if (-not $Dir) { return }
-    git worktree remove --force $Dir 2>$null
+    git worktree remove --force $Dir 2>$null | Out-Null
     if (Test-Path -LiteralPath $Dir) { Remove-Item -Recurse -Force -LiteralPath $Dir }
 }
 
 function New-PinTree {
     param([string]$Sha, [string]$Name)
-    git cat-file -e "$Sha^{commit}" 2>$null
+    git cat-file -e "$Sha^{commit}" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        git fetch --depth 1 origin $Sha
-        git cat-file -e "$Sha^{commit}" 2>$null
+        git fetch --depth 1 origin $Sha | Out-Null
+        git cat-file -e "$Sha^{commit}" 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "missing commit $Sha" }
     }
     $dir = Join-Path $Root ("data/fail-before-listcap-" + $Name)
     Remove-PinTree $dir
-    git worktree add --detach $dir $Sha
+    git worktree add --detach $dir $Sha | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "worktree add $Sha failed" }
-    return $dir
+    return ,$dir
 }
 
 function Host-Message {
