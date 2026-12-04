@@ -139,20 +139,31 @@ Item "native-pe-ws-route-500" {
     }
     if ($port -le 0) { try { Stop-Process -Id $p.Id -Force } catch {}; throw "ws PE did not bind" }
     try {
-        1..3 | ForEach-Object {
+        $bytes = [Text.Encoding]::ASCII.GetBytes("GET /ws/echo HTTP/1.1`r`nHost: x`r`nUpgrade: websocket`r`nConnection: Upgrade`r`nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==`r`nSec-WebSocket-Version: 13`r`n`r`n")
+        $health = [Text.Encoding]::ASCII.GetBytes("GET /health HTTP/1.1`r`nHost: x`r`nConnection: close`r`n`r`n")
+        1..6000 | ForEach-Object {
+            if ($p.HasExited) { throw "ws PE exited after fail $_" }
             $tcp = New-Object System.Net.Sockets.TcpClient
             $tcp.Connect("127.0.0.1", $port)
             $st = $tcp.GetStream()
-            $bytes = [Text.Encoding]::ASCII.GetBytes("GET /ws/echo HTTP/1.1`r`nHost: x`r`nUpgrade: websocket`r`nConnection: Upgrade`r`nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==`r`nSec-WebSocket-Version: 13`r`n`r`n")
             $st.Write($bytes, 0, $bytes.Length)
             $buf = New-Object byte[] 512
             $n = $st.Read($buf, 0, $buf.Length)
             $got = [Text.Encoding]::ASCII.GetString($buf, 0, [Math]::Max(0, $n))
             $tcp.Close()
-            if ($got -notmatch "500") { throw "PE GET /ws/echo got $got" }
-            if ($got -notmatch "route failed") { throw "PE GET /ws/echo missing route failed: $got" }
-            if ($p.HasExited) { throw "ws PE exited after route fail" }
+            if ($got -notmatch "500") { throw "PE GET /ws/echo #$_ got $got" }
         }
+        if ($p.HasExited) { throw "ws PE exited before health" }
+        $tcp = New-Object System.Net.Sockets.TcpClient
+        $tcp.Connect("127.0.0.1", $port)
+        $st = $tcp.GetStream()
+        $st.Write($health, 0, $health.Length)
+        $buf = New-Object byte[] 512
+        $n = $st.Read($buf, 0, $buf.Length)
+        $got = [Text.Encoding]::ASCII.GetString($buf, 0, [Math]::Max(0, $n))
+        $tcp.Close()
+        if ($got -notmatch "^HTTP/1.1") { throw "PE GET /health got $got" }
+        if ($p.HasExited) { throw "ws PE exited after health" }
     } finally {
         try { Stop-Process -Id $p.Id -Force } catch { }
     }

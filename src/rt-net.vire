@@ -685,6 +685,10 @@ define emitLandingHttp with image, fixes, labels, base
   emitCallTo with image, fixes, "rt_trap_pop"
   emitJmpTo with image, fixes, "pr_route_cont"
   pin with labels, "pr_route_catch", image
+  ~ rt_fail restores r13 with 3 args + error (64). r15 still has route
+  ~ save_frame (rt_restore_frame is at packed 2757, which we skip).
+  emitCallTo with image, fixes, "rt_restore_frame"
+  emitList with image, [73, 131, 237, 64]
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "txt_err500"
   emitList with image, [73, 137, 192, 72, 139, 77, 248, 72, 139, 9, 186, 244, 1, 0, 0]
