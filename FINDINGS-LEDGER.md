@@ -15,8 +15,8 @@ No CVE IDs. Caps/sandbox/Defender unchanged.
 | F1 | yes | 7c7c8ea TIMEOUT 3s vs after `[1, 2, 1, 2]` exit 0 | — |
 | F2 | yes | linux-x64 + ARM F2; ARM filter now also `HardLinkCannotRewriteDepsLock` | full ARM suite unrun |
 | F3 | yes | before `that expression is not ready`; after Unicorn `3` | — |
-| F4 | yes | Unicorn + Windows `f4_double_read` / intern section; **W^X** PE `.text` `0x60000020` / `.data` `0xC0000040` + `VirtualQuery` / SEC_IMAGE + silent `rt_wx_check` | intern may sit in RW `.data`; property is copy-before-NUL |
-| F5 | yes | Unicorn nlink; Windows hardlink; **until-hit then fixed==0**; dest nlink==1 then **tmp + MoveFileExA** atomic replace under `data/` | walk-then-open is a separate gate (`f_walk`) |
+| F4 | yes | Unicorn + Windows `f4_double_read` / intern section; **W^X** PE `.text` `0x60000020` / `.data` `0xC0000040` + `VirtualQuery` / SEC_IMAGE + silent `rt_wx_check`; intern_tab before `frame_base` (L22) | copy-before-NUL still required; PE execute of intern RX is CouchStation |
+| F5 | yes | Unicorn nlink; Windows hardlink; **until-hit then fixed==0**; dest nlink==1 then **tmp + MoveFileExA** atomic replace under `data/` | Linux dir-then-leaf `openat` residual (L21); `rt-more` code fix waits on #178 |
 | F6 | yes | stdout `crash code/rip/off`; startup `rt_crash_prepare` bind+no-reparse into `crash_abs`; VEH CreateFile only that absolute path | log skipped if prepare fails (junctioned `data\`) or `CREATE_NEW` exists |
 | F7 | yes | `42770835327` printed `files stay inside the program folder` | — |
 | F8 | yes | `and 255` on host; `mov rcx,imm64` in compile-native; host+Unicorn `[0, 0, 1]` for 2^31 / 2^39 / 2^31+1 | — |
@@ -126,6 +126,7 @@ Delivered runtime is **.NET 10** (`dotnet exec` / `dotnet publish` single-file `
 - Fail-before: 7c7c8ea PE of `f4.vire` (worktree, isolated `data/f4/note.txt`).
 - Pass-after: this SHA PE prints `NOTE` twice (`f4_double_read`).
 - Residual: if vuln PE also prints twice, intern is RW and first read still “works”; copy remains required.
+- L22 (this lane): `intern_tab` parks before `frame_base` in `src/rt.vire`. PE `buildPe` maps that range as `.text` `0x60000020` (not RW `.data` `0xC0000040`). A fourth `.rdata` section would set SizeOfHeaders to 1024 and grow every PE 512 bytes. intern in RX `.text` keeps W^X without that pad. Copy-before-NUL in `path_ok` is unchanged (`rt_alloc`+`rt_memcpy`). Fail-before: `8536c950` intern_tab after frame_base. Pass-after: `F4InternWxTests` intern bytes in `.text` with WRITE bit clear. Windows PE execute of that intern still needs CouchStation `tools/native-sec-windows.ps1`.
 
 ## F5 reopen-after-nlink TOCTOU
 
@@ -231,6 +232,7 @@ Delivered runtime is **.NET 10** (`dotnet exec` / `dotnet publish` single-file `
 - Fail-before: `6d5414b2e0a26ef2f8148846edc59cf5dbded278` ELF write through `data -> outside` sets outside=`HACKED` (`tools/native-elf-nofollow.sh`).
 - Pass-after: HEAD ELF refuses; outside=`KEEP`; host compiler leaf symlink on `data/*.hex` stays `KEEP`.
 - Residual TOCTOU: bind is open-then-check on Windows (`rt_bind_path` + `readlink` `/proc/self/fd` via `stub_fp`). Linux leaf/parent follow is closed at open. Replace-`data`-with-symlink *after* `openat` of `data` but *before* leaf `openat` can still race; that is the remaining TOCTOU, same class as handle-vs-path, fail-closed on `O_NOFOLLOW` of the leaf. Caps 32MB / list 100000 / 5M / MaxCalls 64 unchanged.
+- L21 (this lane): `tools/native-sec-linux-toctou.sh` races that window. Fail-before is the documented dir-then-leaf `openat` gap. Pass-after is 0 outside hits **or** this residual sentence. A tighter bind cannot land in `src/rt-more.vire` until PR #178. Do not raise caps. Windows PE of the same race still needs CouchStation `tools/native-sec-windows.ps1` `f_walk_then_open`.
 
 ## Dependency inventory
 
