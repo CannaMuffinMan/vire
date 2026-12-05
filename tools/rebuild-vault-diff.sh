@@ -72,6 +72,36 @@ if "TEST KEY" not in doc.get("label", ""):
 print("fixture_keys_ok")
 PY
 
+assert_closed() {
+  local name="$1"
+  local out="$2"
+  local code="$3"
+  out="$(printf '%s' "$out" | tr -d '\r')"
+  if printf '%s\n' "$out" | grep -F -q "fixture vault payload"; then
+    echo "$name leaked fixture plaintext"
+    exit 1
+  fi
+  local label got
+  for label in "TAG TAMPER" "NONCE TAMPER" "CT TAMPER"; do
+    got="$(printf '%s\n' "$out" | grep -F "${label} REJECT" || true)"
+    if [[ "$got" != "${label} REJECT authentication failed" ]]; then
+      echo "$name tamper line want '${label} REJECT authentication failed' got '${got}'"
+      exit 1
+    fi
+  done
+  if [[ "$code" -ne 0 ]]; then
+    echo "$name rpc-vault failed"
+    exit 1
+  fi
+  local needle
+  for needle in "VAULT ROUNDTRIP PASS" "VAULT GUEST PASS"; do
+    if [[ "$out" != *"$needle"* ]]; then
+      echo "$name missing $needle"
+      exit 1
+    fi
+  done
+}
+
 cp "$GUEST" "$ROOT/rpc-vault-run.vire"
 cleanup_run() { rm -f "$ROOT/rpc-vault-run.vire"; }
 trap cleanup_run EXIT
@@ -81,20 +111,7 @@ HOST_CODE=$?
 set -e
 echo "$HOST_OUT"
 echo "vault_host_exit $HOST_CODE"
-if [[ "$HOST_CODE" -ne 0 ]]; then
-  echo "host rpc-vault failed"
-  exit 1
-fi
-for needle in "VAULT ROUNDTRIP PASS" "TAG TAMPER REJECT" "NONCE TAMPER REJECT" "VAULT GUEST PASS"; do
-  if [[ "$HOST_OUT" != *"$needle"* ]]; then
-    echo "host missing $needle"
-    exit 1
-  fi
-done
-if [[ "$HOST_OUT" == *"ok"* && "$HOST_OUT" == *"TAG TAMPER FAIL"* ]]; then
-  echo "host tag tamper leaked"
-  exit 1
-fi
+assert_closed host "$HOST_OUT" "$HOST_CODE"
 
 hex_to_bin() {
   python3 - "$1" "$2" <<'PY'
@@ -121,6 +138,7 @@ python3 - <<'PY'
 from pathlib import Path
 b = Path("data/rpc-vault.elf").read_bytes()
 assert b[:4] == b"\x7fELF", b[:4]
+assert len(b) <= 999424, len(b)
 print("elf_magic", b[:4])
 print("elf_bytes", len(b))
 PY
@@ -131,15 +149,12 @@ ELF_CODE=$?
 set -e
 echo "$ELF_OUT"
 echo "vault_elf_exit $ELF_CODE"
-if [[ "$ELF_CODE" -ne 0 ]]; then
-  echo "ELF rpc-vault failed"
-  exit 1
-fi
+assert_closed elf "$ELF_OUT" "$ELF_CODE"
 HOST_NORM="$(printf '%s' "$HOST_OUT" | tr -d '\r')"
 ELF_NORM="$(printf '%s' "$ELF_OUT" | tr -d '\r')"
 if [[ "$HOST_NORM" != "$ELF_NORM" ]]; then
   echo "HOST_ELF_MISMATCH"
   exit 1
 fi
-echo "PASS_AFTER at $AFTER_SHA host and gen1 ELF vault seal/open match; tag/nonce tamper fail closed"
+echo "PASS_AFTER at $AFTER_SHA host and gen1 ELF vault seal/open match; tag, nonce, and ciphertext tamper fail closed"
 echo "rebuild vault diff ok"

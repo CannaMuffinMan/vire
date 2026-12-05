@@ -69,14 +69,14 @@ end
 
 define reject_open with tag, got
   if (got at 0) == "bad"
-    if (length with got) != 2
-      say tag + " leaked FAIL"
-      return 1
+    if (length with got) == 2
+      if (got at 1) == "authentication failed"
+        say tag + " REJECT authentication failed"
+        return 0
+      end
     end
-    say tag + " REJECT " + (got at 1)
-    return 0
   end
-  say tag + " FAIL expected reject got " + (got at 0)
+  say tag + " FAIL closed"
   return 1
 end
 
@@ -144,6 +144,17 @@ define main
   let tampNonce be aes_gcm_open with key, badNonce, ct, aad, tag
   let nfail be reject_open with "NONCE TAMPER", tampNonce
   let fails be fails + nfail
+  if (length with ct) < 1
+    say "CT TAMPER FAIL closed"
+    let fails be fails + 1
+  end
+  if (length with ct) >= 1
+    let badCt be aesCopyN with ct
+    put (aesXor8 with (badCt at 0), 1) into badCt at 0
+    let tampCt be aes_gcm_open with key, nonce, badCt, aad, tag
+    let nfail be reject_open with "CT TAMPER", tampCt
+    let fails be fails + nfail
+  end
   if fails == 0
     say "VAULT GUEST PASS"
   end
