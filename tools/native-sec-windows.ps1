@@ -236,6 +236,23 @@ function Get-VulnTree {
     return [string](Get-ShaTree "7c7c8ea3dcc4030ba8714fc2330d30b67f8d6867")
 }
 
+function Add-IatTail([string]$Text, [string]$Closer, [string]$Slot) {
+    $from = '"' + $Closer + '"]'
+    $to = '"' + $Closer + '", "' + $Slot + '"]'
+    if ($Text.Contains($from)) { return $Text.Replace($from, $to) }
+    return $Text
+}
+
+function Count-IatToken([string]$Text, [string]$Token) {
+    $n = 0
+    $i = 0
+    while (($i = $Text.IndexOf($Token, $i)) -ge 0) {
+        $n++
+        $i += $Token.Length
+    }
+    return $n
+}
+
 # Test-only. Never apply to the product checkout. Sleep(400) between rt_check_path (GFA walk) and CreateFileA.
 function Apply-SecWiden([string]$Tree) {
     $peFiles = @((Join-Path $Tree "src/pe.vire"), (Join-Path $Tree "data/src/pe.vire"))
@@ -243,23 +260,30 @@ function Apply-SecWiden([string]$Tree) {
         if (-not (Test-Path -LiteralPath $pe)) { continue }
         $t = [IO.File]::ReadAllText($pe)
         if ($t.Contains('"Sleep"')) { continue }
-        if ($t.Contains('"MoveFileExA"]')) {
-            $t = $t.Replace('"MoveFileExA"]', '"MoveFileExA", "Sleep"]')
-            $t = $t.Replace('"ilt_mv"]', '"ilt_mv", "ilt_sl"]')
-            $t = $t.Replace('"iat_mv"]', '"iat_mv", "iat_sl"]')
-            $t = $t.Replace('"hint_mv"]', '"hint_mv", "hint_sl"]')
-        } elseif ($t.Contains("GetFinalPathNameByHandleA")) {
-            $t = $t.Replace('"GetFinalPathNameByHandleA"]', '"GetFinalPathNameByHandleA", "Sleep"]')
-            $t = $t.Replace('"ilt_fp"]', '"ilt_fp", "ilt_sl"]')
-            $t = $t.Replace('"iat_fp"]', '"iat_fp", "iat_sl"]')
-            $t = $t.Replace('"hint_fp"]', '"hint_fp", "hint_sl"]')
-        } else {
-            $t = $t.Replace('"SetEndOfFile"]', '"SetEndOfFile", "Sleep"]')
-            $t = $t.Replace('"ilt_se"]', '"ilt_se", "ilt_sl"]')
-            $t = $t.Replace('"iat_se"]', '"iat_se", "iat_sl"]')
-            $t = $t.Replace('"hint_se"]', '"hint_se", "hint_sl"]')
+        # Append Sleep beside whatever kernel32 import actually closes the list.
+        # getenv-era pe.vire ends openImage on GetEnvironmentVariableA (not
+        # MoveFileExA"]). clock_unix ends it on GetSystemTimeAsFileTime. A
+        # mid-list Contains() check does not insert, so the IAT never gains Sleep.
+        # Every matching closer is extended so openImage and peK32Net stay paired
+        # with ilt_sl / iat_sl / hint_sl. Product sources are not edited.
+        foreach ($closer in @(
+            "GetSystemTimeAsFileTime", "GetEnvironmentVariableA", "GetTickCount",
+            "MoveFileExA", "GetFinalPathNameByHandleA", "SetEndOfFile")) {
+            $t = Add-IatTail $t $closer "Sleep"
         }
-        if (-not $t.Contains('"Sleep"')) { throw "sec widen IAT insert failed in $pe" }
+        foreach ($prefix in @("ilt", "iat", "hint")) {
+            foreach ($suffix in @("gst", "ev", "gt", "mv", "fp", "se")) {
+                $t = Add-IatTail $t ($prefix + "_" + $suffix) ($prefix + "_sl")
+            }
+        }
+        $nSleep = Count-IatToken $t '"Sleep"'
+        $nIlt = Count-IatToken $t '"ilt_sl"'
+        $nIat = Count-IatToken $t '"iat_sl"'
+        $nHint = Count-IatToken $t '"hint_sl"'
+        if ($nSleep -lt 1 -or $nSleep -ne $nIlt -or $nSleep -ne $nIat -or $nSleep -ne $nHint) {
+            throw "sec widen IAT insert failed in $pe (Sleep=$nSleep ilt_sl=$nIlt iat_sl=$nIat hint_sl=$nHint)"
+        }
+        Write-Host ("sec_widen iat Sleep x" + $nSleep + " in " + $pe)
         [IO.File]::WriteAllText($pe, $t)
     }
     $sleep = "  emitList with image, [185]`n  emitU32 with image, 800`n  emitList with image, [255, 21]`n  emitRel with image, fixes, `"iat_sl`"`n"
