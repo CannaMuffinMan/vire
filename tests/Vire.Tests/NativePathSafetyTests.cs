@@ -161,6 +161,7 @@ public class NativePathSafetyTests
         string paths = File.ReadAllText(Path.Combine(root, "VirePaths.cs"));
         Assert.DoesNotContain("VIRE_TEST_TOCTOU_MS", paths);
         Assert.Contains("TestToctouDelayMs", paths);
+        Assert.Contains("TestToctouBetweenCheckAndOpen", paths);
         Assert.Contains("TryLinuxFdId", paths);
         Assert.Contains("TryLinuxPathId", paths);
         var info = new System.Diagnostics.ProcessStartInfo

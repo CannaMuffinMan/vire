@@ -13,6 +13,7 @@ using System.Text.Json;
 using System.Threading;
 using Xunit;
 
+[Collection("tls-listen")]
 public class TlsServerTests : IDisposable
 {
     TlsListenHost host;
@@ -144,41 +145,6 @@ public class TlsServerTests : IDisposable
     }
 
     [Fact]
-    public void ListenDisposeReturnsKeyMapsToBaselineFailBeforePassAfter()
-    {
-        int live0;
-        int refs0;
-        int held0;
-        VireTls.CopyLiveMapCounts(out live0, out refs0, out held0);
-        HashSet<string> keys0 = UserPrivateKeyFiles();
-        string cert = certPath;
-        string key = keyPath;
-        for (int n = 0; n < 3; n++)
-        {
-            using (TlsListenHost extra = TlsListenHost.Start(HealthSource(), cert, key))
-            {
-                using (HttpClient client = HttpsClient(cert))
-                {
-                    HttpResponseMessage res = client.GetAsync("https://127.0.0.1:" + extra.Port + "/health").Result;
-                    Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-                }
-            }
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            int live;
-            int refs;
-            int held;
-            VireTls.CopyLiveMapCounts(out live, out refs, out held);
-            Assert.True(live == live0, "cycle " + n + " LiveCertPaths " + live0 + " -> " + live + " " + VireTls.LiveMapDebug());
-            Assert.True(refs == refs0, "cycle " + n + " KeyPathRefs " + refs0 + " -> " + refs);
-            Assert.True(held == held0, "cycle " + n + " HeldCerts " + held0 + " -> " + held);
-            HashSet<string> keys = UserPrivateKeyFiles();
-            keys.ExceptWith(keys0);
-            Assert.True(keys.Count == 0, "cycle " + n + " leftover CNG files: " + string.Join(" ; ", keys));
-        }
-    }
-
-    [Fact]
     public void ReleaseOtherListenCertKeepsLoadedKeyFailBeforePassAfter()
     {
         using (RSA rsa = RSA.Create(2048))
@@ -216,7 +182,7 @@ public class TlsServerTests : IDisposable
         }
     }
 
-    static HttpClient HttpsClient(string pemPath)
+    internal static HttpClient HttpsClient(string pemPath)
     {
         X509Certificate2 expected = X509CertificateLoader.LoadCertificateFromFile(pemPath);
         string want = expected.GetCertHashString();
@@ -284,7 +250,7 @@ public class TlsServerTests : IDisposable
             Console.WriteLine("tls-dispose files " + label + " " + path + " bytes=" + (File.Exists(path) ? new FileInfo(path).Length : 0));
     }
 
-    static HashSet<string> UserPrivateKeyFiles()
+    internal static HashSet<string> UserPrivateKeyFiles()
     {
         HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!OperatingSystem.IsWindows()) return names;
@@ -483,7 +449,7 @@ public class TlsServerTests : IDisposable
         }
     }
 
-    static string HealthSource()
+    internal static string HealthSource()
     {
         return string.Join("\n", new string[]
         {
@@ -502,7 +468,7 @@ public class TlsServerTests : IDisposable
         });
     }
 
-    static void MakeSelfSigned(string certPath, string keyPath)
+    internal static void MakeSelfSigned(string certPath, string keyPath)
     {
         using (RSA rsa = RSA.Create(2048))
         {
@@ -527,6 +493,68 @@ public class TlsServerTests : IDisposable
     {
         return "interp=" + run.InterpCode + " compiled=" + run.CompCode
             + " err=" + DualMode.Norm(run.InterpErr) + "/" + DualMode.Norm(run.CompErr);
+    }
+}
+
+[Collection("tls-listen")]
+public class TlsListenKeyMapTests
+{
+    [Fact]
+    public void ListenDisposeReturnsKeyMapsToBaselineFailBeforePassAfter()
+    {
+        string root = DualMode.FindRoot();
+        string helper = File.ReadAllText(Path.Combine(root, "tests", "Vire.Tests", "TlsServerTests.cs"));
+        int disposeAt = helper.LastIndexOf("public void Dispose()", StringComparison.Ordinal);
+        Assert.True(disposeAt >= 0);
+        string disposeSlice = helper.Substring(disposeAt, Math.Min(400, helper.Length - disposeAt));
+        Assert.DoesNotContain("Loopback", disposeSlice);
+        Assert.DoesNotContain("Connect(", disposeSlice);
+        string listen = File.ReadAllText(Path.Combine(root, "VireListen.cs"));
+        int cancel = listen.IndexOf("if (which != 0)", StringComparison.Ordinal);
+        Assert.True(cancel >= 0);
+        string slice = listen.Substring(cancel, 280);
+        Assert.Contains("listener.Stop()", slice);
+        Assert.DoesNotContain("EndAcceptTcpClient(pending).Close()", slice);
+        string work = Path.Combine(root, "data", "tls-key-map-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        string cert = Path.Combine(work, "tls-health-cert.pem");
+        string key = Path.Combine(work, "tls-health-key.pem");
+        TlsServerTests.MakeSelfSigned(cert, key);
+        int live0;
+        int refs0;
+        int held0;
+        VireTls.CopyLiveMapCounts(out live0, out refs0, out held0);
+        HashSet<string> keys0 = TlsServerTests.UserPrivateKeyFiles();
+        try
+        {
+            for (int n = 0; n < 3; n++)
+            {
+                using (TlsListenHost extra = TlsListenHost.Start(TlsServerTests.HealthSource(), cert, key))
+                {
+                    using (HttpClient client = TlsServerTests.HttpsClient(cert))
+                    {
+                        HttpResponseMessage res = client.GetAsync("https://127.0.0.1:" + extra.Port + "/health").Result;
+                        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+                    }
+                }
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                int live;
+                int refs;
+                int held;
+                VireTls.CopyLiveMapCounts(out live, out refs, out held);
+                Assert.True(live == live0, "cycle " + n + " LiveCertPaths " + live0 + " -> " + live + " " + VireTls.LiveMapDebug());
+                Assert.True(refs == refs0, "cycle " + n + " KeyPathRefs " + refs0 + " -> " + refs);
+                Assert.True(held == held0, "cycle " + n + " HeldCerts " + held0 + " -> " + held);
+                HashSet<string> keys = TlsServerTests.UserPrivateKeyFiles();
+                keys.ExceptWith(keys0);
+                Assert.True(keys.Count == 0, "cycle " + n + " leftover CNG files: " + string.Join(" ; ", keys));
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(work, true); } catch (IOException) { }
+        }
     }
 }
 
@@ -575,18 +603,7 @@ sealed class TlsListenHost : IDisposable
     public void Dispose()
     {
         if (cts != null) cts.Cancel();
-        if (Port > 0)
-        {
-            try
-            {
-                using (TcpClient poke = new TcpClient())
-                {
-                    poke.Connect(IPAddress.Loopback, Port);
-                }
-            }
-            catch (Exception) { }
-        }
-        if (thread != null) thread.Join(15000);
+        if (thread != null) thread.Join(8000);
         try
         {
             if (folder != null && Directory.Exists(folder))

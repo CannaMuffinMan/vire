@@ -118,8 +118,8 @@ static class VireTls
             ListenKeysBefore = SnapshotUserKeyFiles();
         X509Certificate2 loaded = X509CertificateLoader.LoadPkcs12(pfx, password, flags);
         TrackCertificateKeys(loaded);
-        RememberAppearedKeys(ListenKeysBefore);
         RegisterLiveCert(loaded, loaded);
+        RememberAppearedKeys(ListenKeysBefore);
         return loaded;
     }
 
@@ -147,7 +147,7 @@ static class VireTls
             }
             foreach (string path in UnregisterLiveLocked(cert))
                 dropFiles.Add(path);
-            DropOrphanLiveLocked(dropFiles, extras);
+            DropOrphanLiveLocked(cert, dropFiles, extras);
             foreach (string path in mine)
             {
                 int n;
@@ -215,9 +215,9 @@ static class VireTls
     {
         if (cert == null) return;
         TrackCertificateKeys(cert);
+        RegisterLiveCert(cert, owner);
         if (ListenKeysBefore != null)
             RememberAppearedKeys(ListenKeysBefore);
-        RegisterLiveCert(cert, owner);
         lock (TrackedKeyLock)
             HeldCerts.Add(cert);
     }
@@ -351,7 +351,7 @@ static class VireTls
         }
     }
 
-    static void DropOrphanLiveLocked(HashSet<string> dropFiles, List<X509Certificate2> extras)
+    static void DropOrphanLiveLocked(X509Certificate2 released, HashSet<string> dropFiles, List<X509Certificate2> extras)
     {
         List<X509Certificate2> live = new List<X509Certificate2>(LiveCertPaths.Keys);
         for (int i = 0; i < live.Count; i++)
@@ -361,8 +361,7 @@ static class VireTls
                 continue;
             X509Certificate2 owner;
             LiveOwners.TryGetValue(other, out owner);
-            bool ownerLive = owner != null && LiveCertPaths.ContainsKey(owner);
-            if (ownerLive)
+            if (!object.ReferenceEquals(owner, released))
                 continue;
             for (int h = HeldCerts.Count - 1; h >= 0; h--)
             {
@@ -401,7 +400,6 @@ static class VireTls
     {
         if (ListenKeysBefore == null)
             return;
-        RememberAppearedKeys(ListenKeysBefore);
         HashSet<string> drop = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         lock (TrackedKeyLock)
         {

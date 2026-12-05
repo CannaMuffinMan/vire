@@ -73,6 +73,7 @@ static class VireListen
         Console.Out.Flush();
         try
         {
+            using (stop.Register(delegate { try { listener.Stop(); } catch (Exception) { } }))
             while (!stop.IsCancellationRequested)
             {
                 IAsyncResult pending = listener.BeginAcceptTcpClient(null, null);
@@ -80,7 +81,8 @@ static class VireListen
                 int which = WaitHandle.WaitAny(wait);
                 if (which != 0)
                 {
-                    try { listener.EndAcceptTcpClient(pending).Close(); } catch (Exception) { }
+                    try { listener.Stop(); } catch (Exception) { }
+                    try { listener.EndAcceptTcpClient(pending); } catch (Exception) { }
                     break;
                 }
                 TcpClient client;
