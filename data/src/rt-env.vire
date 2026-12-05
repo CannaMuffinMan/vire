@@ -8,7 +8,7 @@ define emitEnv with image, fixes, labels
   emitRel with image, fixes, "getenv_bad"
   emitList with image, [72, 137, 85, 248, 72, 139, 10, 72, 129, 249]
   emitU32 with image, 4095
-  emitJcc with image, fixes, 135, "getenv_empty"
+  emitJcc with image, fixes, 135, "getenv_name"
   emitList with image, [72, 139, 69, 248, 72, 139, 8, 72, 141, 112, 8, 72, 141, 189]
   emitU32 with image, 4294962944
   pin with labels, "getenv_kcopy", image
@@ -55,5 +55,7 @@ define emitEnv with image, fixes, labels
   emitFail with image, fixes, "msg_getenv"
   pin with labels, "getenv_big", image
   emitFail with image, fixes, "msg_getenv_big"
+  pin with labels, "getenv_name", image
+  emitFail with image, fixes, "msg_getenv_name"
   return image
 end
