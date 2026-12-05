@@ -1,0 +1,15 @@
+{
+  "id": "pg/select-1",
+  "source": "Loopback Postgres probe. No row data. PAYMENTS_ENABLED stays false.",
+  "payments_enabled": false,
+  "cases": [
+    {
+      "name": "select_1",
+      "sql": "SELECT 1",
+      "columns": ["?column?"],
+      "rows": [
+        [1]
+      ]
+    }
+  ]
+}
