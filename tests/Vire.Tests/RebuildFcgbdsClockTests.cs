@@ -62,7 +62,7 @@ public class RebuildFcgbdsClockTests
             long nativeSec = LastLong(nativeOut);
             long delta = hostSec - nativeSec;
             if (delta < 0) delta = -delta;
-            Assert.True(delta <= 3, "host " + hostSec + " native " + nativeSec);
+            Assert.True(delta <= 2, "host " + hostSec + " native " + nativeSec);
         }
         finally
         {
