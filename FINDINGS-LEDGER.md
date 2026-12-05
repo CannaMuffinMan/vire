@@ -232,7 +232,7 @@ Delivered runtime is **.NET 10** (`dotnet exec` / `dotnet publish` single-file `
 - Fail-before: `6d5414b2e0a26ef2f8148846edc59cf5dbded278` ELF write through `data -> outside` sets outside=`HACKED` (`tools/native-elf-nofollow.sh`).
 - Pass-after: HEAD ELF refuses; outside=`KEEP`; host compiler leaf symlink on `data/*.hex` stays `KEEP`.
 - Residual TOCTOU: bind is open-then-check on Windows (`rt_bind_path` + `readlink` `/proc/self/fd` via `stub_fp`). Linux leaf/parent follow is closed at open. Replace-`data`-with-symlink *after* `openat` of `data` but *before* leaf `openat` can still race; that is the remaining TOCTOU, same class as handle-vs-path, fail-closed on `O_NOFOLLOW` of the leaf. Caps 32MB / list 100000 / 5M / MaxCalls 64 unchanged.
-- L21 (this lane): `tools/native-sec-linux-toctou.sh` races that window. Fail-before is the documented dir-then-leaf `openat` gap. Pass-after is 0 outside hits **or** this residual sentence. A tighter bind cannot land in `src/rt-more.vire` until PR #178. Do not raise caps. Windows PE of the same race still needs CouchStation `tools/native-sec-windows.ps1` `f_walk_then_open`.
+- L21 (this lane): `tools/native-sec-linux-toctou.sh` races that window. Fail-before is the documented dir-then-leaf `openat` gap. `outside_hits` above 0 prints `RESIDUAL` and exits 1. Zero hits prints `INCONCLUSIVE` and does not close the window. A tighter bind cannot land in `src/rt-more.vire` until PR #178. Do not raise caps. Windows PE of the same race still needs CouchStation `tools/native-sec-windows.ps1` `f_walk_then_open`.
 
 ## Dependency inventory
 

@@ -77,8 +77,8 @@ while [[ "$r" -lt "$rounds" ]]; do
 done
 
 echo "linux_toctou_rounds ${rounds} outside_hits ${hits}"
-if [[ "$hits" -eq 0 ]]; then
-  echo "PASS_AFTER recipe 0 outside hits. Residual sentence: directory openat then leaf openat still exists as a class. Leaf O_NOFOLLOW plus dirfd walk made this race 0/${rounds} here. A tighter bind cannot land in src/rt-more.vire until PR 178. Caps 32MB / list 100000 / steps 5M unchanged."
-else
-  echo "PASS_AFTER residual hits=${hits}. Window is live. Code fix waits on PR 178 src/rt-more.vire. Caps unchanged."
+if [[ "$hits" -gt 0 ]]; then
+  echo "RESIDUAL outside_hits=${hits}. Directory openat then leaf openat wrote HACKED outside the tree. Code fix waits on PR 178 src/rt-more.vire. Caps unchanged."
+  exit 1
 fi
+echo "INCONCLUSIVE outside_hits=0 over ${rounds} rounds. This does not close the directory openat then leaf openat window. A tighter bind cannot land in src/rt-more.vire until PR 178. Caps 32MB / list 100000 / steps 5M unchanged."
