@@ -19,7 +19,75 @@ public class RebuildFcgbdsClockTests
         Assert.Contains("this guest has no clock, so ts is omitted", fail);
         Assert.True(File.Exists(Path.Combine(root, "tools", "rebuild-fcgbds-clock-diff.sh")));
         Assert.Contains("clock_unix", File.ReadAllText(Path.Combine(root, "Vire.cs")));
-        Assert.Contains("emitElfRealtimeTicks", File.ReadAllText(Path.Combine(root, "src", "rt-linux.vire")));
+        string linux = File.ReadAllText(Path.Combine(root, "src", "rt-linux.vire"));
+        Assert.Contains("emitElfClockUnix", linux);
+        Assert.Contains("emitPeClockUnix", linux);
+        Assert.DoesNotContain("rt_ticks", linux);
+        Assert.DoesNotContain("return ticks", lib);
+    }
+
+    [Fact]
+    public void HostAndElfClockUnixAgreeWithinAFewSeconds()
+    {
+        string root = DualMode.FindRoot();
+        string src = Path.Combine(root, "data", "clock-unix-say.vire");
+        string hex = Path.Combine(root, "data", "clock-unix-say.hex");
+        string elf = Path.Combine(root, "data", "clock-unix-say.elf");
+        Directory.CreateDirectory(Path.Combine(root, "data"));
+        File.WriteAllText(src, "define main\n  say clock_unix\nend\n");
+        try
+        {
+            DualMode.Proc host = DualMode.RunVire(root, new string[] { "data/clock-unix-say.vire" }, root);
+            Assert.Equal(0, host.Code);
+            long hostSec = LastLong(host.Out);
+            DualMode.Proc compiled = DualMode.RunVire(
+                root,
+                new string[] { "compile-native.vire", "data/clock-unix-say.vire", "data/clock-unix-say.hex" },
+                root);
+            Assert.Equal(0, compiled.Code);
+            byte[] bytes = Convert.FromHexString(File.ReadAllText(hex).Trim());
+            File.WriteAllBytes(elf, bytes);
+            System.Diagnostics.Process chmod = System.Diagnostics.Process.Start("chmod", "+x \"" + elf + "\"");
+            chmod.WaitForExit(5000);
+            System.Diagnostics.ProcessStartInfo info = new System.Diagnostics.ProcessStartInfo();
+            info.FileName = elf;
+            info.WorkingDirectory = root;
+            info.RedirectStandardOutput = true;
+            info.RedirectStandardError = true;
+            info.UseShellExecute = false;
+            System.Diagnostics.Process proc = System.Diagnostics.Process.Start(info);
+            string nativeOut = proc.StandardOutput.ReadToEnd();
+            Assert.True(proc.WaitForExit(10000));
+            Assert.Equal(0, proc.ExitCode);
+            long nativeSec = LastLong(nativeOut);
+            long delta = hostSec - nativeSec;
+            if (delta < 0) delta = -delta;
+            Assert.True(delta <= 3, "host " + hostSec + " native " + nativeSec);
+        }
+        finally
+        {
+            try { File.Delete(src); } catch (IOException) { }
+            try { File.Delete(hex); } catch (IOException) { }
+            try { File.Delete(elf); } catch (IOException) { }
+        }
+    }
+
+    static long LastLong(string text)
+    {
+        long found = 0;
+        bool any = false;
+        string[] lines = (text ?? "").Replace("\r", "").Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            long value;
+            if (long.TryParse(lines[i].Trim(), out value))
+            {
+                found = value;
+                any = true;
+            }
+        }
+        Assert.True(any, text);
+        return found;
     }
 
     [Fact]

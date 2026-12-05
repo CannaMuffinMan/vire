@@ -1,8 +1,6 @@
 ~ Wall-clock RFC3339 (UTC, second precision) for guest JSON `ts`.
-~ Native ELF listen images re-pin rt_ticks to CLOCK_REALTIME seconds
-~ (src/rt-linux.vire emitElfRealtimeTicks). Interpreter ticks stay
-~ TickCount64. Host clock_rfc3339 uses the clock_unix builtin.
-~ PE GetSystemTimeAsFileTime waits on L1 (src/pe.vire IAT).
+~ clock_unix is a builtin. ELF is clock_gettime seconds. PE is
+~ GetSystemTimeAsFileTime. ticks stays the uptime counter.
 
 define clock_pad2 with n
   if n < 10
@@ -101,10 +99,6 @@ define clock_from_unix with sec
   end
   let d be days + 1
   return (clock_pad4 with y) + "-" + (clock_pad2 with m) + "-" + (clock_pad2 with d) + "T" + (clock_pad2 with hh) + ":" + (clock_pad2 with mm) + ":" + (clock_pad2 with ss) + "Z"
-end
-
-define clock_unix
-  return ticks
 end
 
 define clock_rfc3339
