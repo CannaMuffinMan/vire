@@ -142,37 +142,34 @@ define alignTo with buf, n
   return buf
 end
 
-define openImage
-  let image be bytes
-  let labels be {}
-  let fixes be []
-  let names be ["GetStdHandle", "WriteFile", "ExitProcess", "VirtualAlloc", "CreateFileA", "ReadFile", "GetFileSize", "CloseHandle", "GetCommandLineA", "GetFileAttributesA", "GetFileInformationByHandle", "SetUnhandledExceptionFilter", "AddVectoredExceptionHandler", "SetFilePointerEx", "SetEndOfFile", "GetFinalPathNameByHandleA", "VirtualQuery", "MoveFileExA"]
-  let ilts be ["ilt_gs", "ilt_wf", "ilt_ep", "ilt_va", "ilt_cf", "ilt_rf", "ilt_sz", "ilt_ch", "ilt_cl", "ilt_ga", "ilt_fi", "ilt_ue", "ilt_vh", "ilt_sp", "ilt_se", "ilt_fp", "ilt_vq", "ilt_mv"]
-  let iats be ["iat_gs", "iat_wf", "iat_ep", "iat_va", "iat_cf", "iat_rf", "iat_sz", "iat_ch", "iat_cl", "iat_ga", "iat_fi", "iat_ue", "iat_vh", "iat_sp", "iat_se", "iat_fp", "iat_vq", "iat_mv"]
-  let hints be ["hint_gs", "hint_wf", "hint_ep", "hint_va", "hint_cf", "hint_rf", "hint_sz", "hint_ch", "hint_cl", "hint_ga", "hint_fi", "hint_ue", "hint_vh", "hint_sp", "hint_se", "hint_fp", "hint_vq", "hint_mv"]
+define emitU64Row with image, labels, names
   let i be 0
   while i < (length with names)
-    pin with labels, (ilts at i), image
+    pin with labels, (names at i), image
     let image be emitU64 with image, 0
     let i be i + 1
   end
   let image be emitU64 with image, 0
+  return image
+end
+
+define emitDescWords with image, labels, name, n
+  pin with labels, name, image
   let i be 0
-  while i < (length with iats)
-    pin with labels, (iats at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  pin with labels, "desc", image
-  let i be 0
-  while i < 10
+  while i < n
     let image be emitU32 with image, 0
     let i be i + 1
   end
-  pin with labels, "dll", image
-  let image be emitStr with image, "kernel32.dll"
-  let image be alignTo with image, 2
+  return image
+end
+
+define emitDll with image, labels, name, raw
+  pin with labels, name, image
+  let image be emitStr with image, raw
+  return alignTo with image, 2
+end
+
+define emitHintNames with image, labels, hints, names
   let i be 0
   while i < (length with hints)
     pin with labels, (hints at i), image
@@ -182,6 +179,33 @@ define openImage
     let image be alignTo with image, 2
     let i be i + 1
   end
+  return image
+end
+
+define appendTriple with hints, ilts, iats, h, l, a
+  let i be 0
+  while i < (length with h)
+    push with hints, (h at i)
+    push with ilts, (l at i)
+    push with iats, (a at i)
+    let i be i + 1
+  end
+  return true
+end
+
+define openImage
+  let image be bytes
+  let labels be {}
+  let fixes be []
+  let names be ["GetStdHandle", "WriteFile", "ExitProcess", "VirtualAlloc", "CreateFileA", "ReadFile", "GetFileSize", "CloseHandle", "GetCommandLineA", "GetFileAttributesA", "GetFileInformationByHandle", "SetUnhandledExceptionFilter", "AddVectoredExceptionHandler", "SetFilePointerEx", "SetEndOfFile", "GetFinalPathNameByHandleA", "VirtualQuery", "MoveFileExA"]
+  let ilts be ["ilt_gs", "ilt_wf", "ilt_ep", "ilt_va", "ilt_cf", "ilt_rf", "ilt_sz", "ilt_ch", "ilt_cl", "ilt_ga", "ilt_fi", "ilt_ue", "ilt_vh", "ilt_sp", "ilt_se", "ilt_fp", "ilt_vq", "ilt_mv"]
+  let iats be ["iat_gs", "iat_wf", "iat_ep", "iat_va", "iat_cf", "iat_rf", "iat_sz", "iat_ch", "iat_cl", "iat_ga", "iat_fi", "iat_ue", "iat_vh", "iat_sp", "iat_se", "iat_fp", "iat_vq", "iat_mv"]
+  let hints be ["hint_gs", "hint_wf", "hint_ep", "hint_va", "hint_cf", "hint_rf", "hint_sz", "hint_ch", "hint_cl", "hint_ga", "hint_fi", "hint_ue", "hint_vh", "hint_sp", "hint_se", "hint_fp", "hint_vq", "hint_mv"]
+  let image be emitU64Row with image, labels, ilts
+  let image be emitU64Row with image, labels, iats
+  let image be emitDescWords with image, labels, "desc", 10
+  let image be emitDll with image, labels, "dll", "kernel32.dll"
+  let image be emitHintNames with image, labels, hints, names
   let image be alignTo with image, 16
   let image be alignTo with image, 4096
   let image be emitRuntime with image, fixes, labels
@@ -202,96 +226,25 @@ define openNetImage
   let wilt be ["ilt_wsa", "ilt_sk", "ilt_bd", "ilt_ln", "ilt_ac", "ilt_rv", "ilt_sd", "ilt_cs", "ilt_ss", "ilt_gn", "ilt_cn"]
   let wiat be ["iat_wsa", "iat_sk", "iat_bd", "iat_ln", "iat_ac", "iat_rv", "iat_sd", "iat_cs", "iat_ss", "iat_gn", "iat_cn"]
   let whint be ["hint_wsa", "hint_sk", "hint_bd", "hint_ln", "hint_ac", "hint_rv", "hint_sd", "hint_cs", "hint_ss", "hint_gn", "hint_cn"]
-  let i be 0
-  while i < (length with k32)
-    pin with labels, (kilt at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with ws)
-    pin with labels, (wilt at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with kiat)
-    pin with labels, (kiat at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with wiat)
-    pin with labels, (wiat at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  pin with labels, "desc", image
-  let i be 0
-  while i < 5
-    let image be emitU32 with image, 0
-    let i be i + 1
-  end
-  pin with labels, "desc_ws", image
-  let i be 0
-  while i < 5
-    let image be emitU32 with image, 0
-    let i be i + 1
-  end
-  pin with labels, "desc_end", image
-  let i be 0
-  while i < 5
-    let image be emitU32 with image, 0
-    let i be i + 1
-  end
-  pin with labels, "dll", image
-  let image be emitStr with image, "kernel32.dll"
-  let image be alignTo with image, 2
-  pin with labels, "dll_ws", image
-  let image be emitStr with image, "ws2_32.dll"
-  let image be alignTo with image, 2
-  let i be 0
-  while i < (length with khint)
-    pin with labels, (khint at i), image
-    let image be emitU8 with image, 0
-    let image be emitU8 with image, 0
-    let image be emitStr with image, (k32 at i)
-    let image be alignTo with image, 2
-    let i be i + 1
-  end
-  let i be 0
-  while i < (length with whint)
-    pin with labels, (whint at i), image
-    let image be emitU8 with image, 0
-    let image be emitU8 with image, 0
-    let image be emitStr with image, (ws at i)
-    let image be alignTo with image, 2
-    let i be i + 1
-  end
+  let image be emitU64Row with image, labels, kilt
+  let image be emitU64Row with image, labels, wilt
+  let image be emitU64Row with image, labels, kiat
+  let image be emitU64Row with image, labels, wiat
+  let image be emitDescWords with image, labels, "desc", 5
+  let image be emitDescWords with image, labels, "desc_ws", 5
+  let image be emitDescWords with image, labels, "desc_end", 5
+  let image be emitDll with image, labels, "dll", "kernel32.dll"
+  let image be emitDll with image, labels, "dll_ws", "ws2_32.dll"
+  let image be emitHintNames with image, labels, khint, k32
+  let image be emitHintNames with image, labels, whint, ws
   let image be alignTo with image, 16
   let image be alignTo with image, 4096
   let image be emitRuntime with image, fixes, labels
   let hints be []
   let ilts be []
   let iats be []
-  let i be 0
-  while i < (length with khint)
-    push with hints, (khint at i)
-    push with ilts, (kilt at i)
-    push with iats, (kiat at i)
-    let i be i + 1
-  end
-  let i be 0
-  while i < (length with whint)
-    push with hints, (whint at i)
-    push with ilts, (wilt at i)
-    push with iats, (wiat at i)
-    let i be i + 1
-  end
+  appendTriple with hints, ilts, iats, khint, kilt, kiat
+  appendTriple with hints, ilts, iats, whint, wilt, wiat
   return {"image": image, "labels": labels, "fixes": fixes, "hints": hints, "ilts": ilts, "iats": iats, "impSize": 60, "net": true}
 end
 
@@ -321,213 +274,43 @@ define openTlsPeImage
   let nilt be ["ilt_nkd"]
   let niat be ["iat_nkd"]
   let nhint be ["hint_nkd"]
-  let i be 0
-  while i < (length with k32)
-    pin with labels, (kilt at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with ws)
-    pin with labels, (wilt at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with sec)
-    pin with labels, (silt at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with cr)
-    pin with labels, (cilt at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with nc)
-    pin with labels, (nilt at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with kiat)
-    pin with labels, (kiat at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with wiat)
-    pin with labels, (wiat at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with siat)
-    pin with labels, (siat at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with ciat)
-    pin with labels, (ciat at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  let i be 0
-  while i < (length with niat)
-    pin with labels, (niat at i), image
-    let image be emitU64 with image, 0
-    let i be i + 1
-  end
-  let image be emitU64 with image, 0
-  pin with labels, "desc", image
-  let i be 0
-  while i < 5
-    let image be emitU32 with image, 0
-    let i be i + 1
-  end
-  pin with labels, "desc_ws", image
-  let i be 0
-  while i < 5
-    let image be emitU32 with image, 0
-    let i be i + 1
-  end
-  pin with labels, "desc_sec", image
-  let i be 0
-  while i < 5
-    let image be emitU32 with image, 0
-    let i be i + 1
-  end
-  pin with labels, "desc_cr", image
-  let i be 0
-  while i < 5
-    let image be emitU32 with image, 0
-    let i be i + 1
-  end
-  pin with labels, "desc_nc", image
-  let i be 0
-  while i < 5
-    let image be emitU32 with image, 0
-    let i be i + 1
-  end
-  pin with labels, "desc_end", image
-  let i be 0
-  while i < 5
-    let image be emitU32 with image, 0
-    let i be i + 1
-  end
-  pin with labels, "dll", image
-  let image be emitStr with image, "kernel32.dll"
-  let image be alignTo with image, 2
-  pin with labels, "dll_ws", image
-  let image be emitStr with image, "ws2_32.dll"
-  let image be alignTo with image, 2
-  pin with labels, "dll_sec", image
-  let image be emitStr with image, "secur32.dll"
-  let image be alignTo with image, 2
-  pin with labels, "dll_cr", image
-  let image be emitStr with image, "crypt32.dll"
-  let image be alignTo with image, 2
-  pin with labels, "dll_nc", image
-  let image be emitStr with image, "ncrypt.dll"
-  let image be alignTo with image, 2
-  let i be 0
-  while i < (length with khint)
-    pin with labels, (khint at i), image
-    let image be emitU8 with image, 0
-    let image be emitU8 with image, 0
-    let image be emitStr with image, (k32 at i)
-    let image be alignTo with image, 2
-    let i be i + 1
-  end
-  let i be 0
-  while i < (length with whint)
-    pin with labels, (whint at i), image
-    let image be emitU8 with image, 0
-    let image be emitU8 with image, 0
-    let image be emitStr with image, (ws at i)
-    let image be alignTo with image, 2
-    let i be i + 1
-  end
-  let i be 0
-  while i < (length with shint)
-    pin with labels, (shint at i), image
-    let image be emitU8 with image, 0
-    let image be emitU8 with image, 0
-    let image be emitStr with image, (sec at i)
-    let image be alignTo with image, 2
-    let i be i + 1
-  end
-  let i be 0
-  while i < (length with chint)
-    pin with labels, (chint at i), image
-    let image be emitU8 with image, 0
-    let image be emitU8 with image, 0
-    let image be emitStr with image, (cr at i)
-    let image be alignTo with image, 2
-    let i be i + 1
-  end
-  let i be 0
-  while i < (length with nhint)
-    pin with labels, (nhint at i), image
-    let image be emitU8 with image, 0
-    let image be emitU8 with image, 0
-    let image be emitStr with image, (nc at i)
-    let image be alignTo with image, 2
-    let i be i + 1
-  end
+  let image be emitU64Row with image, labels, kilt
+  let image be emitU64Row with image, labels, wilt
+  let image be emitU64Row with image, labels, silt
+  let image be emitU64Row with image, labels, cilt
+  let image be emitU64Row with image, labels, nilt
+  let image be emitU64Row with image, labels, kiat
+  let image be emitU64Row with image, labels, wiat
+  let image be emitU64Row with image, labels, siat
+  let image be emitU64Row with image, labels, ciat
+  let image be emitU64Row with image, labels, niat
+  let image be emitDescWords with image, labels, "desc", 5
+  let image be emitDescWords with image, labels, "desc_ws", 5
+  let image be emitDescWords with image, labels, "desc_sec", 5
+  let image be emitDescWords with image, labels, "desc_cr", 5
+  let image be emitDescWords with image, labels, "desc_nc", 5
+  let image be emitDescWords with image, labels, "desc_end", 5
+  let image be emitDll with image, labels, "dll", "kernel32.dll"
+  let image be emitDll with image, labels, "dll_ws", "ws2_32.dll"
+  let image be emitDll with image, labels, "dll_sec", "secur32.dll"
+  let image be emitDll with image, labels, "dll_cr", "crypt32.dll"
+  let image be emitDll with image, labels, "dll_nc", "ncrypt.dll"
+  let image be emitHintNames with image, labels, khint, k32
+  let image be emitHintNames with image, labels, whint, ws
+  let image be emitHintNames with image, labels, shint, sec
+  let image be emitHintNames with image, labels, chint, cr
+  let image be emitHintNames with image, labels, nhint, nc
   let image be alignTo with image, 16
   let image be alignTo with image, 4096
   let image be emitRuntime with image, fixes, labels
   let hints be []
   let ilts be []
   let iats be []
-  let i be 0
-  while i < (length with khint)
-    push with hints, (khint at i)
-    push with ilts, (kilt at i)
-    push with iats, (kiat at i)
-    let i be i + 1
-  end
-  let i be 0
-  while i < (length with whint)
-    push with hints, (whint at i)
-    push with ilts, (wilt at i)
-    push with iats, (wiat at i)
-    let i be i + 1
-  end
-  let i be 0
-  while i < (length with shint)
-    push with hints, (shint at i)
-    push with ilts, (silt at i)
-    push with iats, (siat at i)
-    let i be i + 1
-  end
-  let i be 0
-  while i < (length with chint)
-    push with hints, (chint at i)
-    push with ilts, (cilt at i)
-    push with iats, (ciat at i)
-    let i be i + 1
-  end
-  let i be 0
-  while i < (length with nhint)
-    push with hints, (nhint at i)
-    push with ilts, (nilt at i)
-    push with iats, (niat at i)
-    let i be i + 1
-  end
+  appendTriple with hints, ilts, iats, khint, kilt, kiat
+  appendTriple with hints, ilts, iats, whint, wilt, wiat
+  appendTriple with hints, ilts, iats, shint, silt, siat
+  appendTriple with hints, ilts, iats, chint, cilt, ciat
+  appendTriple with hints, ilts, iats, nhint, nilt, niat
   return {"image": image, "labels": labels, "fixes": fixes, "hints": hints, "ilts": ilts, "iats": iats, "impSize": 120, "net": true, "tls": true}
 end
 
