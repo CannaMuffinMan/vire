@@ -1,0 +1,211 @@
+# FCG readiness gaps (Vire)
+
+Snapshot of `cursor/vire-4h-rollup` HEAD at this PR. Caps stay arena **33554432**, list **100000**, steps **5000000**, compiler `itemCap` **1000000**, gen1 PE **<= 999424**. Do not raise any of them.
+
+**Verdict:** Vire is **not** ready for Canna to start building the Forever Couch Gang (FCG) stack as native Vire services. Loopback HTTP, JSON, SHA-256, HMAC, JWT HS256, AES-256-GCM primitive, Postgres SCRAM (Linux), and ELF `tls_*` exist. Windows PE TLS execute, gen1 size/itemCap headroom, guest `getenv`, process signals, S6 clean-machine packaging, and most private-repo routes do not.
+
+Private `CannaMuffinMan/fcgcpa-prod` **was readable** on this token (`AGENTS.md`, `api/prisma/schema.prisma`). Prisma `datasource` is PostgreSQL via `DATABASE_URL`. Node `api/` is the write path. `api-go/` is a non-deployed sidecar. Do not copy secrets, dist HTML, or live handler bodies into this public repo.
+
+In flight (do not duplicate): [PR #178](https://github.com/CannaMuffinMan/vire/pull/178) (`src/rt-net.vire` catch-frame restore), [PR #176](https://github.com/CannaMuffinMan/vire/pull/176) (auth tests), [PR #158](https://github.com/CannaMuffinMan/vire/pull/158) (this rollup into `cursor/vire-cleanup-integration`), draft [PR #142](https://github.com/CannaMuffinMan/vire/pull/142), draft [PR #135](https://github.com/CannaMuffinMan/vire/pull/135). Plan [PR #43](https://github.com/CannaMuffinMan/vire/pull/43) still holds S1-S8 / L5 wording.
+
+Status keys:
+
+- **PROVEN.** Named test or CI job on this tree (or a cited job id) shows the behavior.
+- **PARTIAL.** Code exists, but ELF-only, stub, fixture secret, or CouchStation PE still fail-closed.
+- **MISSING.** No guest path, or the only path is host .NET.
+
+## 1. Ready-to-build definition
+
+A SHA is ready to start FCG stack work in Vire when **every** row below is **PROVEN**. Interpreter-only health goldens are not that bar.
+
+| Gate | Testable check | Status | Evidence |
+|---|---|---|---|
+| Native HTTP listen/route | Guest `listen` on 127.0.0.1. GET `/health` matches `tests/rebuild/contracts`. Fail-before guest mismatches. | **PROVEN** ELF. **PARTIAL** PE | `src/rt-net.vire`. CI `native-elf.yml` job `native-elf-linux` step `tools/rebuild-health-diff.sh`. Windows `native-net.yml` `tools/native-net-windows.ps1`. Packed listen crash after first reply was reverted (`ROLLUP.md`). #178 soaks WS 500 then `/health`. |
+| TLS client `tls_connect` / `tls_wrap` | Handshake TLS 1.2+, verify-full, empty CA fail-closed, loopback only. | **PROVEN** ELF. **PARTIAL** PE | `docs/native-tls.md`. `tools/native-elf-tls.sh`. PE SChannel in `src/rt-tls-pe.vire`. `tools/pg-redis-tls-windows.ps1` line 1 still `TODO(VIRE-FINISH-NOW)` (CouchStation `tls_wrap` ping missing PONG). |
+| TLS server `tls_listen` | GET `/health` over TLS. TLS 1.0 and plaintext fail. | **PROVEN** host+ELF. **PARTIAL** PE | `tests/Vire.Tests/TlsServerTests.cs`. `tools/tls-schannel-windows.ps1` line 1 still `TODO(VIRE-FINISH-NOW)` (PE `tls_listen` exit 1). |
+| Postgres client + SCRAM | Loopback Startup + SCRAM-SHA-256. `sslmode=verify-full` via `tls_wrap`. | **PROVEN** Linux SCRAM. **PARTIAL** PLUS and PE TLS | `src/rt-pg.vire` lines 3-4, 523-624. `tools/pg-prove-linux.sh`. CI `check.yml` `native-pg-windows`. PLUS: `tools/pg-scram-plus-prove.sh`. Residual live `tls-unique` (`docs/FINISH-LIST.md`). FCG Prisma still needs a recorded SQL contract, not a client demo. |
+| JSON encode/parse | `json` / `parse` host == native. | **PROVEN** | `src/rt-json.vire`. CI `native-json.yml`. `json-prove.vire`. |
+| Crypto / hashing | SHA-256 FIPS 1MB, HMAC-SHA256 RFC 4231, PBKDF2, JWT HS256, AES-256-GCM KAT. | **PROVEN** primitive. **PARTIAL** product vault | `src/rt-crypto.vire`, `src/rt-aes.vire` `aes_gcm_seal`/`open`. CI `crypto.yml`. `tools/aes-gcm-linux.sh`. rpc-portal vault routes still blocked (`docs/fcg-contracts-missing.md`). |
+| Env / secrets | Guest reads `FCG_API_TOKEN` without printing it. Missing/short secret fail-closed. | **PARTIAL** | Native listen uses `GetEnvironmentVariableA` (`src/rt-net.vire` ~101, `src/rt-linux.vire` ~616). Guests have **no** `getenv`. `guest-worker.vire` lines 1-16 parse argv `KEY=VALUE`. Token never logged. |
+| File I/O | `read`/`write` only under `data/` / `site/`. Linux `openat` `O_NOFOLLOW`. | **PROVEN** | `native-elf.yml` `tools/native-elf-files.sh`, `tools/native-elf-nofollow.sh`. Host `SafePath`. |
+| Process / signals | SIGTERM/SIGINT drain listen then exit 0. | **MISSING** | No `sigaction` / console-ctrl guest path under `src/`. Listen is single-threaded. |
+| Logging | Structured logs without secrets. | **PARTIAL** | `say` is stdout. Worker contract notes stderr vs stdout (`tests/rebuild/FCGBDS-WORKER.md`). F6 crash log is stdout RIP (`docs/history.md`). No JSON log builtin. |
+| S6 clean-machine gen1 | Directory with only `gen1.exe` + staged `data/src` + guest. No `dotnet` on PATH. Hello and compiler rebuild. | **MISSING** | PR #43 `docs/finish-line-plan.md` S6. No `tools/native-clean-machine.*` on this tree. CI still installs .NET to *produce* gen1. |
+| S7 host compile perf | Host compile of `compile-native.vire` finishes under 5e6 steps on GrokBuild without raising timeout. | **PARTIAL** | Plan S7 failed on `7c7c8ea` (420s at 25363 steps). Later CI Windows jobs complete. No current GrokBuild number on this SHA. |
+| S8 docs split | README/GUIDE name interpreter = .NET, native = PE/ELF, Linux PE = unsupported. | **PARTIAL** | `GUIDE.md` still starts at `dotnet build`. Native PE/ELF exist (`tools/native-elf-selfhost.sh`, `tools/native-selfhost-handoff.ps1`). |
+| S1-S5 self-host | Host emits gen1, gen1 hello, gen1 rebuilds compiler, SHA match, caps unchanged. | **PROVEN** | `native-elf.yml` `bash tools/native-elf-selfhost.sh`. `check.yml` `native-selfhost-windows`. Caps: `src/rt.vire:21` `33554432`, `Vire.cs:336` list 100000, `Vire.cs:408` itemCap 1000000, `Vire.cs:3210` `ProgramStepCap = 5000000`. |
+| F4 intern / W^X | Copy-before-NUL. PE `.text` RX. | **PARTIAL** | `FINDINGS-LEDGER.md` F4. Windows job `129796755075` cited in `docs/history.md`. Residual intern may sit in RW `.data`. |
+| F5 nlink replace | Dest nlink==1 then tmp+MoveFileEx. Two-process race 0 hits. | **PARTIAL** | `tools/native-sec-windows.ps1` F5 widen recipe. Residual directory `openat` then leaf `openat` TOCTOU (`docs/history.md`). |
+| F6 crash log | VEH write only bound `crash_abs`. No `CREATE_ALWAYS` hijack. | **PARTIAL** | `F6_CrashLogAndRipMatchOnWindowsPe` in `check.yml` `native-windows`. Residual skip if prepare fails. |
+| DNS | Resolve names then connect. | **PARTIAL** | `src/rt-dns.vire`, `docs/native-dns.md`. PE uses `data/vire-dns` fixture. No `GetAdaptersAddresses`. Native `connect` still numeric/loopback (`docs/REBUILD-MY-STACK.md`). |
+| Public bind | Native `0.0.0.0` with token. | **MISSING** (by design until waived) | Native listen prints `127.0.0.1`. Host `VIRE_BIND=public` + 16+ char token. FCG Go uses `PORT`. Do not open native public bind to “start FCG”. |
+| Extra HTTP headers | `X-Frame-Options`, charset on JSON, per-route Cache-Control. | **MISSING** | Native set is nosniff + `no-store` + allowlisted Set-Cookie/Location/WWW-Authenticate/Cache-Control (`docs/fcg-contracts-missing.md`). |
+| FCG SQL/RESP contracts | Recorded queries from `fcgcpa-prod`, not invented. | **MISSING** | Prisma models exist privately. No `tests/rebuild/contracts` SQL fixtures. |
+| Remaining FCG routes | Goldens for holdings, HTTPS upstream, admin password, Shopify, real dist. | **MISSING** | `docs/fcg-contracts-missing.md`. In-tree goldens cover health/unauth slices only. |
+
+**Start FCG in Vire** after the compact+PE-TLS serial pair is green, S6 exists, and each service slice has a recorded contract. Until then, new FCG product code in this public repo would either stub or overflow gen1.
+
+## 2. Gen1 PE size headroom
+
+Policy cap is **999424** bytes (`ROLLUP.md`, `docs/SECURITY-FUZZING.md`). `src/pe.vire` computes `imageSize` in 4096-byte pages (`src/pe.vire:731-742`) and does not encode 999424. The cap is the measured gen1 file, plus compiler `itemCap` 1e6 on the image list.
+
+| Measurement | Bytes | Headroom vs 999424 | Source |
+|---|---|---|---|
+| 4h-rollup Linux gen1 ELF (repeated in `ROLLUP.md`) | 999424 | **0** | `ROLLUP.md` (hash `e48deeda…` and later 999424 reprints) |
+| Same tree, drain emit attempt | overflow | negative (itemCap) | Two extra `emit*` statements, `list is too large` at r4 `emitHex` (`ROLLUP.md`) |
+| Historical PE band named in the ask | 983040 to 994816 | 4608 to 16384 | Operator range. Matches older CouchStation prints. |
+| PR #178 CouchStation PE | 992768 | 6656 | PR #178 body. ELF gen1 987136. |
+| Query-only 400 | kept 999424 | 0 | `docs/SECURITY-FUZZING.md` (no blob patch) |
+
+**Compaction is the critical path.** At 999424, even a same-length packed rewrite can AV (r4 fini at `bd59324`, reverted). A two-statement listen drain cannot land. New IAT, getenv builtin, extra listen headers, or DNS `iphlpapi` will not compile into gen1 until the image list shrinks.
+
+Byte estimates if a feature is added **after** compaction (inferred, not measured):
+
+| Feature | Est. gen1 bytes | Why |
+|---|---|---|
+| Same-length packed blob fix (tls_listen / tls_wrap / catch restore) | ~0 | Overlay, not new emit. #178 is this class. |
+| Heartbeat `shutdown`+bounded `recv` drain | about 512 to 2048 plus 2 compiler stmts | Already overflowed itemCap at cap. Needs compaction first. |
+| Guest `getenv` IAT already present | about 200 to 800 | Wire `iat_ev` to a builtin. Small if packed. |
+| DNS `GetAdaptersAddresses` | about 2000 to 8000 | New DLL + IAT + parse. Hits `src/pe.vire`. |
+| SIGTERM handler | about 1000 to 4000 | New IAT (`SetConsoleCtrlHandler` / `rt_signal`). |
+| Extra reply header table | packed overlay about 0 or 1 to 2 KiB | Collides with `src/rt-net.vire` (serialize after #178). |
+| AES-GCM / HMAC / JSON | 0 more for primitive | Already in tree. Product vault is guest code, not gen1 growth if `use`d. |
+| Prisma-shaped SQL | guest program, not gen1 | Needs contract + `rt-pg` query path. Do not grow compiler for it. |
+
+Do not treat 6656 bytes on #178 as license to add DNS+signals+headers in one PE.
+
+## 3. Lane map
+
+Base for every new lane is **`cursor/vire-4h-rollup`** unless the row says it serializes. Lanes do not share writable files. `#178` owns `src/rt-net.vire` and `data/src/rt-net.vire` until it lands.
+
+Rank is critical-path order. **S** = serialize. **P** = parallel.
+
+| # | Rank | Title | Writes | Must not touch | Windows PE | Acceptance |
+|---|---|---|---|---|---|---|
+| L1 | 1 S | Compact gen1 under 999424 and itemCap | `compile-native.vire`, `src/asm.vire`, `src/pe.vire`, `data/src/pe.vire`, `data/src/asm.vire` if staged | `src/rt-net.vire`, packed r4 blobs, `Vire.cs` | yes | Fail-before: HEAD gen1 **999424** and `list is too large` on a 2-stmt emit (repro from `ROLLUP.md`). Pass-after: `tools/native-elf-selfhost.sh` gen1=gen2 ×3 and `gen1_exe_bytes` **<= 983040** (leave >=16KiB). Caps grep unchanged. |
+| L2 | 2 S after L1+#178 | PE `tls_listen` execute | `src/rt-tls-pe.vire`, `tools/tls-schannel-windows.ps1` (drop TODO) | `src/rt-net.vire`, `src/pe.vire` unless L1 landed | **yes** | Fail-before: script exit 1 (CouchStation 50f01259). Pass-after: `tools/tls-schannel-windows.ps1` GET `/health` TLS 1.2, TLS 1.0 fail, plaintext fail. Linux ELF already green. |
+| L3 | 2 S after L1, parallel L2 | PE `tls_wrap` PONG | `src/rt-tls-pe.vire` only if L2 is not in flight; else wait. Prefer `tools/pg-redis-tls-windows.ps1` + `tools/VireProof/ProofTls.cs` harness-only if blob unchanged | L2 files if L2 open. `src/rt-pg.vire` | **yes** | Fail-before: `PE tls_wrap ping missing PONG`. Pass-after: script prints PONG, hostname verify on, empty CA fail. |
+| L4 | 3 P | S6 clean-machine recipe | `tools/native-clean-machine.sh`, `tools/native-clean-machine.ps1`, `docs/native-clean-machine.md` | README until L5, any `src/` | no (script can invoke PE on Windows) | Fail-before: no script, `command -v dotnet` still required after gen1 exists. Pass-after: PATH without dotnet, `./data/gen1` (ELF) compiles hello. Windows sibling uses `gen1.exe`. |
+| L5 | 3 P | S8 docs split | `GUIDE.md` § runtime table only if L4 owns new doc; this lane `README.md` | `GUIDE.md` if split: **serialize README vs GUIDE** as L5a README, L5b GUIDE | no | Fail-before: README implies `dotnet` is native. Pass-after: names interpreter vs gen1 PE vs ELF vs VC bytecode. |
+| L5a | 3 P | README runtime names | `README.md` | `GUIDE.md` | no | Same check as L5 for README only. |
+| L5b | 3 P | GUIDE runtime names | `GUIDE.md` | `README.md` | no | Same for GUIDE. |
+| L6 | 4 P | S7 steps/s probe (no cap raise) | `COMPILE-PERF.md`, `probe-host-compile.vire`, `tools/s7-steps.sh` | `compile-native.vire` until L1 freeze | no | Fail-before: no steps/s log on this SHA. Pass-after: printed steps/s vs CI, RCA environmental or a **later** emit PR after L1. |
+| L7 | 4 P after L1 | Guest `getenv` builtin | `Vire.cs` env builtin, `Compiled.cs`, `src/rt-linux.vire` already has scan, new `src/rt-env.vire` | `compile-native.vire` until L1 done. `guest-worker.vire` in L8 | yes | Fail-before: `guest-worker.vire` cannot see real env. Pass-after: guest prints length of `FCG_API_TOKEN` fixture (not the value). Missing key empty. |
+| L8 | 4 P | Worker env uses getenv once L7 lands | `guest-worker.vire`, `tests/rebuild/contracts/worker-go.json` | `src/` | no | Fail-before: argv-only. Pass-after: `PAYMENTS_ENABLED=true` as env (not argv) exits 1 with the Go line. |
+| L9 | 5 P | DNS PE adapters (after L1) | `src/rt-dns.vire`, `docs/native-dns.md` | `src/pe.vire` **serialize with L1**. If L1 open, this lane waits. | **yes** | Fail-before: PE only `data/vire-dns`. Pass-after: `tools/native-dns-windows.ps1` without fixture file still hits loopback stub via 127.0.0.1:53 **or** documents adapters still blocked. Do not add non-loopback connect. |
+| L10 | 5 P | SIGTERM listen drain | new `src/rt-signal.vire`, `tests/rebuild/guests/signal-listen.vire`, `tools/signal-listen-linux.sh` | `src/pe.vire` (IAT) serialize L1. `src/rt-net.vire` serialize #178 | yes later | Fail-before: kill -TERM leaves process or RST. Pass-after: 10 GETs then TERM, last response complete, exit 0. |
+| L11 | 5 P | Structured log helper | new `src/rt-log.vire`, `tests/native/log-redact.vire` | `src/rt-net.vire` | no | Fail-before: token in stdout. Pass-after: JSON line `level`/`msg`, env token redacted. |
+| L12 | 5 P | Portal PE twins (stub today) | `tools/rebuild-portal-windows.ps1` only | guests, contracts | **yes** | Fail-before: script `exit 1` (`docs/FINISH-LIST.md`). Pass-after: host vs PE on existing portal JSON. |
+| L13 | 5 P | FCGBDS worker PE | `tools/rebuild-fcgbds-worker-windows.ps1`, `tools/rebuild-fcgbds-heartbeat-windows.ps1` | `guest-fcgbds.vire` unless header terminator needs a **new** guest file | **yes** | Fail-before: PE unproven (`tests/rebuild/FCGBDS-WORKER.md`). Pass-after: heartbeat `sessionId` host==PE. |
+| L14 | 6 P | rpc-portal missing fixtures | `tests/rebuild/contracts/rpc-portal-go/*.json` **new files only**, `tests/rebuild/contracts/rpc-portal-go/BLOCKED.md` | `src/`, other services' contracts | no | Copy from private `docs/vire-contracts/rpc-portal-go.md`. No secrets. Fail-before: holdings/rpc/dev vault rows missing. Pass-after: JSON exists and harness lists them. Implementation is a later guest lane. |
+| L15 | 6 P | edge-go missing fixtures | `tests/rebuild/contracts/edge-go/` new JSON only, `BLOCKED.md` | other contract dirs | no | Same method. No `PAYMENTS_ENABLED` on, no real IPs. |
+| L16 | 6 P | dev-portal missing fixtures | `tests/rebuild/contracts/dev-portal-go/` new JSON only, `BLOCKED.md` | other contract dirs | no | Dist bytes stay sandbox HTML, not private Next output. |
+| L17 | 6 P | dashboard missing fixtures | `tests/rebuild/contracts/fcgbds-dashboard-go/` new JSON only, `BLOCKED.md` | other contract dirs | no | No Stripe, no live upstream. |
+| L18 | 6 P | Record Prisma SQL contracts | new `tests/rebuild/contracts/pg/` markdown+JSON from schema names only | `src/rt-pg.vire` | no | Fail-before: no SQL fixtures. Pass-after: `SELECT 1` plus named tables from `api/prisma/schema.prisma` without row data. |
+| L19 | 7 P after L1+#178 | Extra listen headers | `src/rt-net.vire` packed overlay **after #178 merges**, `VireListen.cs` | compaction files | yes | Fail-before: capabilities Cache-Control is `no-store`. Pass-after: allowlisted extra names from a **new** contract file only. |
+| L20 | 7 P | Guest clock for `ts` | new `src/rt-clock.vire`, sidecar health guest **copy** `tests/rebuild/guests/fcgbds-go-clock.vire` | existing `guest-fcgbds.vire` if #153 owns it. Use a new guest file. | no | Fail-before: `"now"` / omitted `ts`. Pass-after: RFC3339 parses, not compared equal to Go. |
+| L21 | 8 P | F5 residual TOCTOU document or widen | `FINDINGS-LEDGER.md`, `tools/native-sec-linux-toctou.sh` | `src/rt-more.vire` if a code fix, **serialize vs any path IAT lane** | yes if code | Fail-before: documented window. Pass-after: recipe 0 outside hits or an explicit residual sentence. No cap raise. |
+| L22 | 8 P | F4 intern in `.data` | `FINDINGS-LEDGER.md` plus test in `tests/Vire.Tests/` new file | `src/pe.vire` serialize L1 | yes | Fail-before: intern in RW. Pass-after: copy-before-NUL still holds; W^X probe. |
+| L23 | 8 P | F6 prepare-fail skip | `tests/Vire.Tests/` new file, `tools/native-sec-windows.ps1` **if #178 not using it** | VEH in `src/rt.vire` serialize | yes | Fail-before: junctioned `data\` skips log. Pass-after: named skip or bind success. |
+| L24 | 9 P | AES vault **guest** against fixture JSON | `tests/rebuild/guests/rpc-vault.vire`, `tools/rebuild-vault-diff.sh` | `src/rt-aes.vire` | no | Fail-before: no vault guest. Pass-after: seal/open roundtrip on fixture key. Admin password stays out of this public repo. |
+| L25 | 9 P | Do-not-build list (docs only) | this file updates on a follow-up. **This PR already states it.** | nothing else | no | Shopify, media-lab, Railway internal, Stripe, Chromium, public bind, payments on. |
+
+**Serialize clusters**
+
+1. L1 (`compile-native` / `asm` / `pe`) then L9/L10 IAT then stop.
+2. #178 then L19 `rt-net`.
+3. L2 then L3 if both edit `rt-tls-pe.vire` (one writer).
+4. L7 then L8.
+5. Do not start L24 product vault until L14 fixtures exist.
+
+**Parallel now (no src/pe, no rt-net):** L4, L5a, L5b, L6, L12 (harness only), L14 through L18, L20 (new guest file), L24 after L14.
+
+## 4. Loose ends (`TODO` / `FIXME` / `XXX` / `HACK`)
+
+Grep of `src/`, `tools/`, `tests/` on this SHA. `FIXME` and `XXX` as markers: none. `HACKED` is the F5/F7 outside-write probe string, not a TODO.
+
+| File:line | Text | Class |
+|---|---|---|
+| `tools/tls-schannel-windows.ps1:1` | `TODO(VIRE-FINISH-NOW)` PE tls_listen exit 1 | **fix-now** (L2) |
+| `tools/pg-redis-tls-windows.ps1:1` | `TODO(VIRE-FINISH-NOW)` PE tls_wrap ping missing PONG | **fix-now** (L3) |
+| `tools/pg-scram-plus-prove.sh:34` | greps historical PLUS TODO on a **pin** SHA | **obsolete** as product TODO. Keep as FAIL_BEFORE pin. |
+| `tests/rebuild/contracts/rpc-portal-go/BLOCKED.md:3` | remaining routes | **issue** (L14). FINISH-LIST calls the in-tree goldens **done**. |
+| `tests/rebuild/contracts/edge-go/BLOCKED.md:3` | Host-map / maintenance / payments | **issue** (L15) |
+| `tests/rebuild/contracts/dev-portal-go/BLOCKED.md:3` | cookie/JWT/proxy/static remainder | **issue** (L16) |
+| `tests/rebuild/contracts/fcgbds-dashboard-go/BLOCKED.md:3` | dist/headers/WS/TLS/DB | **issue** (L17) |
+| `tests/rebuild/FCGBDS-WORKER.md:15` | worker TTL, bind, PE, getenv | **fix-now** PE (L13). **issue** TTL/clock. Bind stays missing. |
+| `tests/Vire.Tests/NativeFormsTests.cs:17` | asserts TODO absent in ps1 | **obsolete** as work item (gate) |
+| `tests/Vire.Tests/PgTests.cs:17` | asserts TODO absent in `rt-pg` | **obsolete** as work item (PLUS done on HEAD) |
+| `tests/Vire.Tests/WindowsHostCompileTests.cs:44` | asserts TODO absent in csproj | **obsolete** as work item |
+| `tools/native-elf-nofollow.sh:45,105,109,124` | write `"HACKED"` | **obsolete** (probe payload) |
+| `tests/Vire.Tests/PathSsrfTests.cs:282,308` | `"HACKED"` | **obsolete** (probe) |
+| `tools/native-sec-windows.ps1:570,667-668` | `"HACKED"` F5 widen | **obsolete** (probe) |
+
+`docs/FINISH-LIST.md` still lists PE tls and pg-redis-tls as in-flight. That matches L2/L3.
+
+## 5. Linux selfhost CI on WSL2 Ubuntu
+
+Two different jobs. **VC bytecode** is `check.yml` job `selfhost`. **Native ELF gen1=gen2** is `native-elf.yml` job `native-elf-linux` last step. FCG native work needs the ELF job. VC does not replace it.
+
+GitHub `runs-on: ubuntu-latest` is Ubuntu 24.04 as of this writing. WSL2 Ubuntu 24.04 matches. No Wine, no QEMU, no Unicorn in the ELF selfhost script. TLS guests later need distro `libssl.so.3` (`docs/native-tls.md`). Hello/selfhost ELFs are static syscalls.
+
+### Native ELF job (mirror `native-elf.yml` `native-elf-linux`)
+
+Expected wall time: up to **90 minutes** (workflow `timeout-minutes: 90`). Selfhost alone is usually several minutes after `dotnet build`.
+
+```bash
+# WSL2 Ubuntu 24.04, repo root
+sudo apt-get update
+sudo apt-get install -y python3 git
+# .NET 10 SDK (same major as actions/setup-dotnet 10.0.x)
+# https://learn.microsoft.com/dotnet/core/install/linux-ubuntu
+export VIRE_HEADLESS=1
+unset VIRE_BUDGET
+git fetch origin cursor/vire-4h-rollup
+git checkout cursor/vire-4h-rollup   # or your lane SHA
+dotnet build vire.csproj -c Release --nologo
+
+# workflow steps in order
+bash tools/native-elf-hello.sh
+bash tools/native-elf-files.sh
+bash tools/native-elf-nofollow.sh
+bash tools/native-elf-tcp.sh
+bash tools/rebuild-health-diff.sh
+bash tools/native-elf-selfhost.sh
+```
+
+Drivers: Linux ELF loader only. `tools/native-elf-selfhost.sh` prints `gen1_exe_bytes`, `gen1_elf_ok`, `hello from stage`, then `sha256(gen1)==sha256(gen2)` three times.
+
+### VC job (mirror `check.yml` `selfhost`)
+
+```bash
+dotnet build vire.csproj -c Release
+bash tools/selfhost-check.sh
+bash tools/native-arena-check.sh
+bash tools/native-sec-emu-check.sh   # needs python unicorn for emu pieces
+bash tools/l1-residuals-check.sh
+bash tools/gen2-emitfix-if-check.sh
+bash tools/native-gc-kind-check.sh
+```
+
+`selfhost-check.sh` sets a throwaway `VIRE_SEAL_KEY`. It is **not** native PE/ELF.
+
+### Windows PE (not WSL)
+
+WSL2 cannot execute gen1 PE as the Windows gate. CouchStation stays `pwsh -File tools/native-selfhost-handoff.ps1` and `tools/couchstation-windows-all.ps1`. Linux ELF is not PE proof.
+
+## 6. FCG private inventory (this token)
+
+| Path | Role vs Vire |
+|---|---|
+| `api/` Node + Prisma PostgreSQL | Target behavior. Writes stay Node until a recorded contract exists. |
+| `api-go/` | Non-deployed sidecar. Healthz golden already in Vire. Rest blocked. |
+| `fcgbds-core/` | Bot defense. Health + some JSON in Vire. Worker PE/TTL open. |
+| `landing-page/`, `couch-potato-app/`, `dev-portal/`, `rpc-portal/` | Next apps. Dist HTML not in public Vire. Sandbox `data/rebuild-dist` only. |
+| Hard rules | No payments, no `prisma migrate deploy`, no ports 7099/8778, no child accounts, no secrets in PRs. |
+
+## 7. What “start building FCG” may mean instead
+
+If Canna means **interpreter** `.vire` guests with recorded JSON, that work already started (`docs/REBUILD-MY-STACK.md` ranks 1-8d). The remaining work is contracts (L14 through L18) and PE proofs (L2, L3, L12, L13), not a greenfield HTTP stack.
+
+If Canna means **native PE services replacing Node/Go in production**, wait for L1 compaction, L2/L3 PE TLS, and S6. Starting that now on this SHA hits the 999424 / itemCap wall.
