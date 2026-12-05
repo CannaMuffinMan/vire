@@ -1,6 +1,3 @@
-# Host-vs-native PE proof for fcgbds-go JSON heartbeat sessionId (sidecar guest).
-# guest-fcgbds.vire is proven by tools/rebuild-fcgbds-worker-windows.ps1.
-# Linux ELF is not Windows PE proof. This agent does not run CouchStation PE.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root

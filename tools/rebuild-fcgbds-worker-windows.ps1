@@ -1,5 +1,3 @@
-# Host-vs-native PE proof for guest-fcgbds.vire listen plus guest-worker.vire env cases.
-# Linux ELF is not Windows PE proof. This agent does not run CouchStation PE.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
