@@ -1,0 +1,154 @@
+~ Fixture key is TEST-ONLY (label must contain "TEST KEY"). No admin password.
+use "src/rt-aes.vire"
+
+define nibble with ch
+  let digits be "0123456789abcdef"
+  let p be find with digits, ch
+  if p < 0
+    return 0 - 1
+  end
+  return p
+end
+
+define times16 with n
+  let v be n + n
+  let v be v + v
+  let v be v + v
+  let v be v + v
+  return v
+end
+
+define hex_to_bytes with raw
+  let n be length with raw
+  if (n % 2) != 0
+    return ["bad", "odd hex"]
+  end
+  let out be []
+  let i be 0
+  while i < n
+    let hi be nibble with (raw at i)
+    let i1 be i + 1
+    let lo be nibble with (raw at i1)
+    if hi < 0
+      return ["bad", "bad hex"]
+    end
+    if lo < 0
+      return ["bad", "bad hex"]
+    end
+    push with out, ((times16 with hi) + lo)
+    let i be i + 2
+  end
+  return ["ok", out]
+end
+
+define ascii_bytes with text
+  let table be " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+  let out be []
+  let i be 0
+  let n be length with text
+  while i < n
+    let ch be text at i
+    let p be find with table, ch
+    if p < 0
+      return ["bad", "non-ascii"]
+    end
+    push with out, (p + 32)
+    let i be i + 1
+  end
+  return ["ok", out]
+end
+
+define need_text with doc, name
+  try
+    return doc at name
+  miss
+    say "missing " + name
+    halt with 1
+  end
+end
+
+define reject_open with tag, got
+  if (got at 0) == "bad"
+    if (length with got) != 2
+      say tag + " leaked FAIL"
+      return 1
+    end
+    say tag + " REJECT " + (got at 1)
+    return 0
+  end
+  say tag + " FAIL expected reject got " + (got at 0)
+  return 1
+end
+
+define main
+  let fails be 0
+  let raw be read with "data/rebuild-vault-fixture.json"
+  let doc be parse with raw
+  let label be need_text with doc, "label"
+  if (find with label, "TEST KEY") < 0
+    say "fixture label must name TEST KEY"
+    halt with 1
+  end
+  let keyGot be hex_to_bytes with (need_text with doc, "key_hex")
+  if (keyGot at 0) != "ok"
+    say "key_hex FAIL " + (keyGot at 1)
+    halt with 1
+  end
+  let nonceGot be hex_to_bytes with (need_text with doc, "nonce_hex")
+  if (nonceGot at 0) != "ok"
+    say "nonce_hex FAIL " + (nonceGot at 1)
+    halt with 1
+  end
+  let ptGot be ascii_bytes with (need_text with doc, "plaintext")
+  if (ptGot at 0) != "ok"
+    say "plaintext FAIL " + (ptGot at 1)
+    halt with 1
+  end
+  let aadGot be ascii_bytes with (need_text with doc, "aad")
+  if (aadGot at 0) != "ok"
+    say "aad FAIL " + (aadGot at 1)
+    halt with 1
+  end
+  let key be keyGot at 1
+  let nonce be nonceGot at 1
+  let pt be ptGot at 1
+  let aad be aadGot at 1
+  let sealed be aes_gcm_seal with key, nonce, pt, aad
+  if (sealed at 0) != "ok"
+    say "seal FAIL " + (sealed at 1)
+    halt with 1
+  end
+  let ct be sealed at 1
+  let tag be sealed at 2
+  let opened be aes_gcm_open with key, nonce, ct, aad, tag
+  if (opened at 0) != "ok"
+    say "open FAIL " + (opened at 1)
+    let fails be fails + 1
+  end
+  if (opened at 0) == "ok"
+    if (hex with (opened at 1)) == (hex with pt)
+      say "VAULT ROUNDTRIP PASS"
+    end
+    if (hex with (opened at 1)) != (hex with pt)
+      say "VAULT ROUNDTRIP FAIL"
+      let fails be fails + 1
+    end
+  end
+  let badTag be aesCopyN with tag
+  put (aesXor8 with (badTag at 0), 1) into badTag at 0
+  let tampTag be aes_gcm_open with key, nonce, ct, aad, badTag
+  let nfail be reject_open with "TAG TAMPER", tampTag
+  let fails be fails + nfail
+  let badNonce be aesCopyN with nonce
+  put (aesXor8 with (badNonce at 0), 1) into badNonce at 0
+  let tampNonce be aes_gcm_open with key, badNonce, ct, aad, tag
+  let nfail be reject_open with "NONCE TAMPER", tampNonce
+  let fails be fails + nfail
+  if fails == 0
+    say "VAULT GUEST PASS"
+  end
+  if fails != 0
+    say "VAULT GUEST FAIL " + (text with fails)
+    halt with 1
+  end
+end
