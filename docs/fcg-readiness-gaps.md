@@ -1,8 +1,10 @@
 # FCG readiness gaps (Vire)
 
-Snapshot of `cursor/vire-4h-rollup` HEAD at this PR. Caps stay arena **33554432**, list **100000**, steps **5000000**, compiler `itemCap` **1000000**, gen1 PE **<= 999424**. Do not raise any of them.
+Snapshot of `cursor/vire-4h-rollup` HEAD `53381573`. Caps stay arena **33554432**, list **100000**, steps **5000000**, compiler `itemCap` **1000000**, gen1 PE **<= 999424**. Do not raise any of them.
 
-**Verdict:** Vire is **not** ready for Canna to start building the Forever Couch Gang (FCG) stack as native Vire services. Loopback HTTP, JSON, SHA-256, HMAC, JWT HS256, AES-256-GCM primitive, Postgres SCRAM (Linux), and ELF `tls_*` exist. Windows PE TLS execute, gen1 size/itemCap headroom, guest `getenv`, process signals, S6 clean-machine packaging, and most private-repo routes do not.
+GitHub Actions on that SHA (measured): `native-elf`, `native-net`, `native-json`, `crypto`, and `native-security` succeeded. Check run `47492047999` succeeded for `test`, `native-windows`, `native-pg-windows`, `native-pg-tls-windows`, `native-redis-tls-windows`, and `native-pg-redis-tls-windows`. `selfhost` was still running when those logs were read.
+
+**Verdict:** Vire is **not** ready for Canna to start building the Forever Couch Gang (FCG) stack as native Vire services. Loopback HTTP, JSON, hashes, HMAC/JWT, AES-GCM primitive, Linux Postgres SCRAM, ELF TLS, and PE `tls_wrap` against a loopback stub exist. PE `tls_listen` is still outside CI. Gen1 size/itemCap headroom, guest `getenv`, process signals, S6 packaging, live PostgreSQL 16, and most private-repo routes do not.
 
 Private `CannaMuffinMan/fcgcpa-prod` **was readable** on this token (`AGENTS.md`, `api/prisma/schema.prisma`). Prisma `datasource` is PostgreSQL via `DATABASE_URL`. Node `api/` is the write path. `api-go/` is a non-deployed sidecar. Do not copy secrets, dist HTML, or live handler bodies into this public repo.
 
@@ -20,11 +22,11 @@ A SHA is ready to start FCG stack work in Vire when **every** row below is **PRO
 
 | Gate | Testable check | Status | Evidence |
 |---|---|---|---|
-| Native HTTP listen/route | Guest `listen` on 127.0.0.1. GET `/health` matches `tests/rebuild/contracts`. Fail-before guest mismatches. | **PROVEN** ELF. **PARTIAL** PE | `src/rt-net.vire`. CI `native-elf.yml` job `native-elf-linux` step `tools/rebuild-health-diff.sh`. Windows `native-net.yml` `tools/native-net-windows.ps1`. Packed listen crash after first reply was reverted (`ROLLUP.md`). #178 soaks WS 500 then `/health`. |
-| TLS client `tls_connect` / `tls_wrap` | Handshake TLS 1.2+, verify-full, empty CA fail-closed, loopback only. | **PROVEN** ELF. **PARTIAL** PE | `docs/native-tls.md`. `tools/native-elf-tls.sh`. PE SChannel in `src/rt-tls-pe.vire`. `tools/pg-redis-tls-windows.ps1` line 1 still `TODO(VIRE-FINISH-NOW)` (CouchStation `tls_wrap` ping missing PONG). |
-| TLS server `tls_listen` | GET `/health` over TLS. TLS 1.0 and plaintext fail. | **PROVEN** host+ELF. **PARTIAL** PE | `tests/Vire.Tests/TlsServerTests.cs`. `tools/tls-schannel-windows.ps1` line 1 still `TODO(VIRE-FINISH-NOW)` (PE `tls_listen` exit 1). |
-| Postgres client + SCRAM | Loopback Startup + SCRAM-SHA-256. `sslmode=verify-full` via `tls_wrap`. | **PROVEN** Linux SCRAM. **PARTIAL** PLUS and PE TLS | `src/rt-pg.vire` lines 3-4, 523-624. `tools/pg-prove-linux.sh`. CI `check.yml` `native-pg-windows`. PLUS: `tools/pg-scram-plus-prove.sh`. Residual live `tls-unique` (`docs/FINISH-LIST.md`). FCG Prisma still needs a recorded SQL contract, not a client demo. |
-| JSON encode/parse | `json` / `parse` host == native. | **PROVEN** | `src/rt-json.vire`. CI `native-json.yml`. `json-prove.vire`. |
+| Native HTTP listen/route | Guest `listen` on 127.0.0.1. GET `/health` matches `tests/rebuild/contracts`. Fail-before guest mismatches. | **PROVEN** loopback ELF and PE | `src/rt-net.vire:290` `txt_listen` is `127.0.0.1`. `:307-308` park `"status":405` and `"status":502`. `:530` `land_st_405`. CI `native-elf.yml` `tools/rebuild-health-diff.sh` and `native-net.yml` `tools/native-net-windows.ps1` green on `53381573`. `docs/REBUILD-MY-STACK.md:247` still says 405/502 needles are absent. That sentence is stale. Host public bind is `VireListen.cs` plus `VIRE_BIND=public` and a 16-character token. |
+| TLS client `tls_connect` / `tls_wrap` | Handshake TLS 1.2+, verify-full, empty CA fail-closed, loopback only. | **PROVEN** ELF. **PROVEN** PE wrap vs stub | `src/rt-tls.vire` OpenSSL PLT (`stub_*` names are trampolines). PE SChannel `src/rt-tls-pe.vire`. `check.yml` `native-pg-redis-tls-windows` on `53381573` ran `tools/pg-redis-tls-windows.ps1` and succeeded, so the throw at line 150 (`PE tls_wrap ping missing PONG`) did not fire. Line 1 `TODO(VIRE-FINISH-NOW)` is a stale comment. `tools/native-elf-tls.sh` is not a workflow step. |
+| TLS server `tls_listen` | GET `/health` over TLS. TLS 1.0 and plaintext fail. | **PROVEN** host. **PARTIAL** PE | Host `TlsServerTests` ride `check.yml` `test`. `tools/tls-schannel-windows.ps1` is **not** a workflow step. Line 1 TODO and the throw if the process exits before the port line (`:109`) still stand. ELF listen TLS is local `tools/native-elf-tls.sh`, not CI. |
+| Postgres client + SCRAM | Loopback Startup + SCRAM-SHA-256. `sslmode=verify-full` via `tls_wrap`. | **PARTIAL** | Real frontend `src/rt-pg.vire:2-4`, `pg_scram_select` `:520-536`, `pg_open_ssl` `:792-825`. Windows CI peers are **VireProof stubs**, not PostgreSQL 16 (`tools/pg-prove-windows.ps1:1-2`). `tools/pg-prove-linux.sh` is not a workflow. PLUS residual live `tls-unique`. No SQL fixtures. `tools/pg-prove-windows.ps1:18` still prints `pg_residual no TLS` while `pg_open_ssl` calls `tls_wrap`. |
+| JSON encode/parse | `json` / `parse` host == native. | **PROVEN** | Guest `src/rt-json.vire` `json_decode` / `json_encode`. CI `native-json.yml` `tools/json-prove.sh` is **host** (`PASS_AFTER host`). Native listen bodies are proven by `rebuild-health-diff.sh` on ELF. Packed listen JSON has no charset (`src/rt-net.vire:87-95`). |
 | Crypto / hashing | SHA-256 FIPS 1MB, HMAC-SHA256 RFC 4231, PBKDF2, JWT HS256, AES-256-GCM KAT. | **PROVEN** primitive. **PARTIAL** product vault | `src/rt-crypto.vire`, `src/rt-aes.vire` `aes_gcm_seal`/`open`. CI `crypto.yml`. `tools/aes-gcm-linux.sh`. rpc-portal vault routes still blocked (`docs/fcg-contracts-missing.md`). |
 | Env / secrets | Guest reads `FCG_API_TOKEN` without printing it. Missing/short secret fail-closed. | **PARTIAL** | Native listen uses `GetEnvironmentVariableA` (`src/rt-net.vire` ~101, `src/rt-linux.vire` ~616). Guests have **no** `getenv`. `guest-worker.vire` lines 1-16 parse argv `KEY=VALUE`. Token never logged. |
 | File I/O | `read`/`write` only under `data/` / `site/`. Linux `openat` `O_NOFOLLOW`. | **PROVEN** | `native-elf.yml` `tools/native-elf-files.sh`, `tools/native-elf-nofollow.sh`. Host `SafePath`. |
@@ -43,7 +45,9 @@ A SHA is ready to start FCG stack work in Vire when **every** row below is **PRO
 | FCG SQL/RESP contracts | Recorded queries from `fcgcpa-prod`, not invented. | **MISSING** | Prisma models exist privately. No `tests/rebuild/contracts` SQL fixtures. |
 | Remaining FCG routes | Goldens for holdings, HTTPS upstream, admin password, Shopify, real dist. | **MISSING** | `docs/fcg-contracts-missing.md`. In-tree goldens cover health/unauth slices only. |
 
-**Start FCG in Vire** after the compact+PE-TLS serial pair is green, S6 exists, and each service slice has a recorded contract. Until then, new FCG product code in this public repo would either stub or overflow gen1.
+**Start FCG in Vire** after L1 compaction, L2 PE `tls_listen` in CI, S6, and recorded contracts. PE `tls_wrap` ping is already green on GHA for this SHA. Until then, new FCG product code in this public repo would either stub or overflow gen1.
+
+PR #43 L5 is the FCG-in-tree inventory lane. This file's L5/L5a/L5b is the S8 README/GUIDE split. They are different jobs.
 
 ## 2. Gen1 PE size headroom
 
@@ -84,7 +88,7 @@ Rank is critical-path order. **S** = serialize. **P** = parallel.
 |---|---|---|---|---|---|---|
 | L1 | 1 S | Compact gen1 under 999424 and itemCap | `compile-native.vire`, `src/asm.vire`, `src/pe.vire`, `data/src/pe.vire`, `data/src/asm.vire` if staged | #178 files (`rt-net`, `rt-ws`, `rt-more`, `VireTls.cs`), packed r4 blobs, `Vire.cs` | yes | Fail-before: HEAD gen1 **999424** and `list is too large` on a 2-stmt emit (repro from `ROLLUP.md`). Pass-after: `tools/native-elf-selfhost.sh` gen1=gen2 ×3 and `gen1_exe_bytes` **<= 983040** (leave >=16KiB). Caps grep unchanged. |
 | L2 | 2 S after L1+#178 | PE `tls_listen` execute | `src/rt-tls-pe.vire`, `tools/tls-schannel-windows.ps1` (drop TODO) | #178 files, `src/pe.vire` unless L1 landed | **yes** | Fail-before: script exit 1 (CouchStation 50f01259). Pass-after: `tools/tls-schannel-windows.ps1` GET `/health` TLS 1.2, TLS 1.0 fail, plaintext fail. Linux ELF already green. |
-| L3 | 2 S after L1, parallel L2 | PE `tls_wrap` PONG | `src/rt-tls-pe.vire` only if L2 is not in flight; else wait. Prefer `tools/pg-redis-tls-windows.ps1` + `tools/VireProof/ProofTls.cs` harness-only if blob unchanged | L2 files if L2 open. `src/rt-pg.vire` | **yes** | Fail-before: `PE tls_wrap ping missing PONG`. Pass-after: script prints PONG, hostname verify on, empty CA fail. |
+| L3 | 3 P | Drop stale wrap TODO | `tools/pg-redis-tls-windows.ps1` line 1, `docs/FINISH-LIST.md` wrap row | `src/rt-tls-pe.vire`, `src/rt-pg.vire`, L2 files | no | Fail-before: line 1 still claims missing PONG. Pass-after: comment names GHA `native-pg-redis-tls-windows` on `53381573`. Do not re-open wrap codegen. |
 | L4 | 3 P | S6 clean-machine recipe | `tools/native-clean-machine.sh`, `tools/native-clean-machine.ps1`, `docs/native-clean-machine.md` | README until L5, any `src/` | no (script can invoke PE on Windows) | Fail-before: no script, `command -v dotnet` still required after gen1 exists. Pass-after: PATH without dotnet, `./data/gen1` (ELF) compiles hello. Windows sibling uses `gen1.exe`. |
 | L5 | 3 P | S8 docs split | `GUIDE.md` § runtime table only if L4 owns new doc; this lane `README.md` | `GUIDE.md` if split: **serialize README vs GUIDE** as L5a README, L5b GUIDE | no | Fail-before: README implies `dotnet` is native. Pass-after: names interpreter vs gen1 PE vs ELF vs VC bytecode. |
 | L5a | 3 P | README runtime names | `README.md` | `GUIDE.md` | no | Same check as L5 for README only. |
@@ -114,11 +118,11 @@ Rank is critical-path order. **S** = serialize. **P** = parallel.
 
 1. L1 (`compile-native` / `asm` / `pe`) then L9/L10 IAT then stop.
 2. #178 then L19 `rt-net`. Do not edit `src/rt-more.vire` or `src/rt-ws.vire` while #178 is open.
-3. L2 then L3 if both edit `rt-tls-pe.vire` (one writer).
+3. L2 owns `src/rt-tls-pe.vire`. L3 is comment-only and may run in parallel.
 4. L7 then L8.
 5. Do not start L24 product vault until L14 fixtures exist.
 
-**Parallel now (no src/pe, no rt-net):** L4, L5a, L5b, L6, L12 (harness only), L14 through L18, L20 (new guest file), L24 after L14.
+**Parallel now (no src/pe, no rt-net):** L3, L4, L5a, L5b, L6, L12 (harness only), L14 through L18, L20 (new guest file), L24 after L14.
 
 ## 4. Loose ends (`TODO` / `FIXME` / `XXX` / `HACK`)
 
@@ -127,7 +131,7 @@ Grep of `src/`, `tools/`, `tests/` on this SHA found **26** pattern hits. There 
 | File:line | Text | Class |
 |---|---|---|
 | `tools/tls-schannel-windows.ps1:1` | `TODO(VIRE-FINISH-NOW)` PE tls_listen exit 1 | **fix-now** (L2) |
-| `tools/pg-redis-tls-windows.ps1:1` | `TODO(VIRE-FINISH-NOW)` PE tls_wrap ping missing PONG | **fix-now** (L3) |
+| `tools/pg-redis-tls-windows.ps1:1` | `TODO(VIRE-FINISH-NOW)` PE tls_wrap ping missing PONG | **obsolete** as a product gap. GHA wrap job on `53381573` succeeded. L3 deletes the comment. |
 | `tools/pg-scram-plus-prove.sh:15,34,35` | `mktemp` `XXXXXX` plus FAIL_BEFORE pin of PLUS TODO at `6693e0e` | **obsolete** as product TODO. Keep the pin. |
 | `tools/pg-prove-linux.sh:16` | `mktemp` `XXXXXX` | **obsolete** |
 | `tools/pg-tls-prove-linux.sh:17` | `mktemp` `XXXXXX` | **obsolete** |
@@ -145,7 +149,7 @@ Grep of `src/`, `tools/`, `tests/` on this SHA found **26** pattern hits. There 
 | `tests/Vire.Tests/PathSsrfTests.cs:282,308` | `"HACKED"` | **obsolete** (probe) |
 | `tools/native-sec-windows.ps1:570,667-668` | `"HACKED"` F5 widen | **obsolete** (probe) |
 
-`docs/FINISH-LIST.md` still lists PE tls and pg-redis-tls as in-flight. That matches L2/L3.
+`docs/FINISH-LIST.md` still lists PE `tls_listen` and pg-redis-tls as in-flight. Keep L2 for `tls_listen`. Treat wrap as done on this SHA, comment stale.
 
 ## 5. Linux selfhost CI on WSL2 Ubuntu
 
