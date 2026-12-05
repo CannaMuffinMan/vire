@@ -20,32 +20,22 @@ Plan S7 at `7c7c8ea` on local GrokBuild: `gen1_host` hit 420 s at `total_steps=2
 
 ## Pass-after (this Linux GrokBuild VM)
 
-Measured 2026-12-05. Release `vire.dll`, SDK 10.0.404, `VIRE_HEADLESS=1`, `VIRE_DEBUGGER` unset, 4 cores, load average 0.40 at start. One host. `break_probes=0` on every run.
+Measured 2026-12-05 at `36598e222e95f66ec0e6db120b5f762182b15595`. Release `vire.dll`, SDK 10.0.404, `VIRE_HEADLESS=1`, `VIRE_DEBUGGER` unset, 4 cores. Load average 0.30 to 0.40. `break_probes=0` on every run.
 
-Probe is host `--compiler` compile of `probe-host-compile.vire` (tiny guest, no net). Five alternating runs, same binary:
+Probe is host `--compiler` compile of `probe-host-compile.vire` (tiny guest, no net). Five runs at the commit SHA:
 
-| Run | Wall s | total_steps | steps/s |
+Median 6170.404 steps/s (range 5841.720 to 7186.282). `total_steps` 4330 on every run. Median wall 0.702 s. The spread is wall noise on a sub-second job.
+
+S7 job is host `--compiler` compile of `data/compile-native.vire` (gen1 image). Two runs, same `total_steps`:
+
+| When | Wall s | total_steps | steps/s |
 |---|---|---|---|
-| 1 | 0.715 | 4330 | 6053.589 |
-| 2 | 0.698 | 4330 | 6200.099 |
-| 3 | 0.739 | 4330 | 5862.283 |
-| 4 | 0.715 | 4330 | 6057.844 |
-| 5 | 0.713 | 4330 | 6073.000 |
+| Pre-commit working tree | 20.532 | 362526 | 17656.957 |
+| `36598e22` | 20.394 | 362526 | 17776.198 |
 
-Median 6057.844 steps/s (range 5862.283 to 6200.099). Step count is identical. The spread is wall noise on a sub-second job.
+Primary number: **17776.198 steps/s** (one run at the commit, second run of the same job). Step count matches. Image 999424 bytes (ELF on Linux), 0 bytes under the 999424 policy cap. stdout contains `compiled`, exit 0. Heartbeats 10. `total_pending` 23201673. `step_batch` 64.
 
-S7 job is host `--compiler` compile of `data/compile-native.vire` (gen1 image). **One run.**
-
-- wall 20.532 s
-- `total_steps` 362526
-- `total_pending` 23201673
-- `step_batch` 64
-- heartbeats 10
-- **17656.957 steps/s**
-- image 999424 bytes (ELF on Linux), 0 bytes under the 999424 policy cap
-- stdout contains `compiled`, exit 0
-
-Heartbeats advanced every 2 s (`27483`, `63624`, `100581`, … `353232`). That is a live interpreter, not a stuck wait.
+Heartbeats at the commit advanced every 2 s (`32132`, `68296`, `103148`, … `357185`). That is a live interpreter, not a stuck wait.
 
 Limiter (profiled by counters, not `perf`): single-thread host interpreter. After the first 2 s (JIT plus load), heartbeat deltas sit near 18000 steps/s. Why not double: one core walks `compile-native.vire`. The load generator is `dotnet exec` itself. Disk is not the bound. Hex write is one file at the end. `break_probes=0` rules out the old `VireDebug.Break` I/O tax (`docs/history.md`, job `129755174034`).
 
@@ -59,7 +49,7 @@ Evidence:
 
 1. Charged steps on that kill were 25363, about 0.5% of 5000000. The step cap was not the wall.
 2. Progress was 60.388 steps/s. CI Windows on that era was about 8 times faster at the same step counter.
-3. This SHA’s compiler is larger (ELF, net, tls `use`s). It needs 362526 steps, more than 170656, and still finishes in 20.532 s here at 17656.957 steps/s.
+3. This SHA’s compiler is larger (ELF, net, tls `use`s). It needs 362526 steps, more than 170656, and still finishes in 20.394 s here at 17776.198 steps/s.
 4. `break_probes=0`. A debugger walk is not the tax on this run.
 5. Caps in source still match the table above.
 
