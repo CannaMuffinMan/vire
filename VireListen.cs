@@ -76,10 +76,12 @@ static class VireListen
             using (stop.Register(delegate { try { listener.Stop(); } catch (Exception) { } }))
             while (!stop.IsCancellationRequested)
             {
+                if (ListenHooks.BeforeBeginAccept != null) ListenHooks.BeforeBeginAccept();
                 IAsyncResult pending = listener.BeginAcceptTcpClient(null, null);
+                if (ListenHooks.BeforeAcceptWait != null) ListenHooks.BeforeAcceptWait();
                 WaitHandle[] wait = new WaitHandle[] { pending.AsyncWaitHandle, stop.WaitHandle };
                 int which = WaitHandle.WaitAny(wait);
-                if (which != 0)
+                if (which != 0 || stop.IsCancellationRequested)
                 {
                     try { listener.Stop(); } catch (Exception) { }
                     try { listener.EndAcceptTcpClient(pending); } catch (Exception) { }
