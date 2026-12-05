@@ -90,7 +90,7 @@ public class F6PrepareFailSkipTests
         Assert.Contains("crash_abs", slice);
     }
 
-    [Fact]
+    [WindowsJunctionFact]
     [Trait("OS", "Windows")]
     public void WindowsPePrepareFailIsNamedSkipOrBind()
     {
@@ -106,7 +106,36 @@ public class F6PrepareFailSkipTests
         }
         finally
         {
-            try { Directory.Delete(work, true); } catch (IOException) { }
+            try { DeleteWork(work); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    static void DeleteWork(string work)
+    {
+        RemoveReparsePoints(work);
+        if (Directory.Exists(work))
+            Directory.Delete(work, true);
+    }
+
+    static void RemoveReparsePoints(string dir)
+    {
+        if (!Directory.Exists(dir))
+            return;
+        FileAttributes self = File.GetAttributes(dir);
+        if ((self & FileAttributes.ReparsePoint) != 0)
+        {
+            Directory.Delete(dir);
+            return;
+        }
+        foreach (string child in Directory.GetDirectories(dir))
+        {
+            FileAttributes attr = File.GetAttributes(child);
+            if ((attr & FileAttributes.ReparsePoint) != 0)
+                Directory.Delete(child);
+            else
+                RemoveReparsePoints(child);
         }
     }
 
@@ -229,5 +258,84 @@ public class F6PrepareFailSkipTests
         for (int i = 0; i < buf.Length; i++)
             buf[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
         return buf;
+    }
+}
+
+public sealed class WindowsJunctionFactAttribute : FactAttribute
+{
+    public WindowsJunctionFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "Windows PE";
+            return;
+        }
+        string reason = JunctionBlockReason();
+        if (reason != null)
+            Skip = reason;
+    }
+
+    static string JunctionBlockReason()
+    {
+        string probe = Path.Combine(DualMode.FindRoot(), "data", "f6-junc-probe-" + Guid.NewGuid().ToString("N"));
+        string outside = probe + "-out";
+        try
+        {
+            Directory.CreateDirectory(probe);
+            Directory.CreateDirectory(outside);
+            string link = Path.Combine(probe, "data");
+            Process mklink = Process.Start(new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + link + "\" \"" + outside + "\"")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            mklink.WaitForExit(15000);
+            if (mklink.ExitCode == 0)
+                return null;
+            string err = (mklink.StandardError.ReadToEnd() + " " + mklink.StandardOutput.ReadToEnd()).Trim();
+            string volume = VolumeFormat(probe);
+            if (err.Length > 180)
+                err = err.Substring(0, 180);
+            if (string.Equals(volume, "exFAT", StringComparison.OrdinalIgnoreCase))
+                return "junction creation is not supported on exFAT";
+            if (err.Length == 0)
+                return "junction creation is not supported on this volume";
+            return "junction creation is not supported on this volume: " + err;
+        }
+        catch (IOException ex)
+        {
+            return "junction creation is not supported on this volume: " + ex.Message;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return "junction creation is not supported on this volume: " + ex.Message;
+        }
+        finally
+        {
+            try { RemoveProbe(probe); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { if (Directory.Exists(outside)) Directory.Delete(outside, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    static void RemoveProbe(string probe)
+    {
+        if (!Directory.Exists(probe))
+            return;
+        string link = Path.Combine(probe, "data");
+        if (Directory.Exists(link) && (File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0)
+            Directory.Delete(link);
+        Directory.Delete(probe, true);
+    }
+
+    static string VolumeFormat(string path)
+    {
+        string root = Path.GetPathRoot(Path.GetFullPath(path));
+        foreach (DriveInfo drive in DriveInfo.GetDrives())
+        {
+            if (string.Equals(drive.Name, root, StringComparison.OrdinalIgnoreCase))
+                return drive.DriveFormat;
+        }
+        return "";
     }
 }
