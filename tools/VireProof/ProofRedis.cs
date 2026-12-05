@@ -12,8 +12,8 @@ static class ProofRedis
 {
     public static int TlsStub(string pfxPath, string password, string expiredPfx, string expiredPassword)
     {
-        X509Certificate2 cert = X509CertificateLoader.LoadPkcs12FromFile(pfxPath, password);
-        X509Certificate2 expired = X509CertificateLoader.LoadPkcs12FromFile(expiredPfx, expiredPassword);
+        X509Certificate2 cert = ProofTls.LoadStubPfx(pfxPath, password);
+        X509Certificate2 expired = ProofTls.LoadStubPfx(expiredPfx, expiredPassword);
         TcpListener tls = Listen();
         TcpListener plain = Listen();
         TcpListener exp = Listen();

@@ -1,5 +1,4 @@
 tls_wrap_bad
-tls_checkhost
 tls_captr
 tls_nameptr
 tls_hs_start

@@ -20,6 +20,7 @@ static class CompilerStage
         "src/rt-tls-pe-blob.txt",
         "src/rt-tls-pe-pins.txt",
         "src/rt-tls-pe-fixes.txt",
+        "src/rt-tls-pe-names.txt",
         "src/rt-tls-elf-blob.txt",
         "src/rt-tls-elf-pins.txt",
         "src/rt-tls-elf-fixes.txt",

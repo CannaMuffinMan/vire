@@ -12,11 +12,15 @@ public class PgRedisTlsStubTests
         string root = DualMode.FindRoot();
         string pg = File.ReadAllText(Path.Combine(root, "tools", "pg-tls-prove-windows.ps1"));
         Assert.Contains("pg-tls-stub", pg);
+        Assert.Contains("pg-tls-verify-run.vire", pg);
+        Assert.Contains("empty-ca ", pg);
         Assert.Contains("Get-VireProofDll", pg);
         Assert.DoesNotContain("initdb.exe", pg);
         Assert.DoesNotContain("Set-MpPreference", pg);
         string rd = File.ReadAllText(Path.Combine(root, "tools", "redis-tls-prove-windows.ps1"));
         Assert.Contains("redis-tls-stub", rd);
+        Assert.Contains("redis-tls-verify-run.vire", rd);
+        Assert.Contains("empty-ca ", rd);
         Assert.Contains("Get-VireProofDll", rd);
         Assert.DoesNotContain("tls-cert-file", rd);
         string all = File.ReadAllText(Path.Combine(root, "tools", "couchstation-windows-all.ps1"));
@@ -134,6 +138,7 @@ public class PgRedisTlsStubTests
             Assert.True(verify.Code == 0, DualMode.Norm(verify.Out + " " + verify.Err));
             Assert.Contains("wrong-host ", DualMode.Norm(verify.Out));
             Assert.Contains("untrusted-ca ", DualMode.Norm(verify.Out));
+            Assert.Contains("empty-ca ", DualMode.Norm(verify.Out));
 
             string rpfx = Path.Combine(work, "data", "redis-tls.pfx");
             string rca = Path.Combine(work, "data", "redis-ca.pem");
@@ -219,6 +224,7 @@ public class PgRedisTlsStubTests
             Assert.True(verify.Code == 0, DualMode.Norm(verify.Out + " " + verify.Err));
             Assert.Contains("wrong-host ", DualMode.Norm(verify.Out));
             Assert.Contains("untrusted-ca ", DualMode.Norm(verify.Out));
+            Assert.Contains("empty-ca ", DualMode.Norm(verify.Out));
             Assert.Contains("expired-cert ", DualMode.Norm(verify.Out));
             string ng = File.ReadAllText(Path.Combine(root, "tests", "native", "redis-tls-neg.vire"));
             ng = ng.Replace("PLAIN_PORT_PLACEHOLDER", plain.ToString());

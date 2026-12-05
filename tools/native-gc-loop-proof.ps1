@@ -42,16 +42,25 @@ function Convert-HexToExe {
 }
 
 function Compile-Run {
-    param([string]$Name, [string]$Src)
-    $work = Join-Path $Root "data/native-gc-loop"
+    param(
+        [string]$Name,
+        [string]$Src,
+        [string]$Tree = $Root
+    )
+    $work = Join-Path $Tree "data/native-gc-loop"
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     $srcRel = "data/native-gc-loop/$Name.vire"
     $hexRel = "data/native-gc-loop/$Name.hex"
-    Copy-Item $Src (Join-Path $Root $srcRel) -Force
-    $code = Invoke-Vire compile-native.vire $srcRel $hexRel
-    if ($code -ne 0) { throw "compile $Name failed exit=$code" }
-    $exe = Join-Path $work "$Name.exe"
-    Convert-HexToExe (Join-Path $Root $hexRel) $exe
+    Copy-Item $Src (Join-Path $Tree $srcRel) -Force
+    Push-Location -LiteralPath $Tree
+    try {
+        $code = Invoke-Vire compile-native.vire $srcRel $hexRel
+        if ($code -ne 0) { throw "compile $Name at $Tree failed exit=$code" }
+        $exe = Join-Path $work "$Name.exe"
+        Convert-HexToExe (Join-Path $Tree $hexRel) $exe
+    } finally {
+        Pop-Location
+    }
     $got = ""
     $exit = 0
     try {
@@ -64,16 +73,26 @@ function Compile-Run {
     return @{ Exit = [int]$exit; Out = "$got".Trim(); Exe = $exe }
 }
 
-function Restore-RuntimeFrom {
-    param([string]$Sha)
-    git cat-file -e "$Sha^{commit}" 2>$null
+function Remove-PinTree {
+    param([string]$Dir)
+    if (-not $Dir) { return }
+    git worktree remove --force $Dir 2>$null | Out-Null
+    if (Test-Path -LiteralPath $Dir) { Remove-Item -Recurse -Force -LiteralPath $Dir }
+}
+
+function New-PinTree {
+    param([string]$Sha, [string]$Name)
+    git cat-file -e "$Sha^{commit}" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        git fetch --depth 1 origin $Sha
-        git cat-file -e "$Sha^{commit}" 2>$null
+        git fetch --depth 1 origin $Sha | Out-Null
+        git cat-file -e "$Sha^{commit}" 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "missing commit $Sha" }
     }
-    git checkout $Sha -- src/rt.vire src/rt-more.vire data/src/rt.vire data/src/rt-more.vire compile-native.vire data/compile-native.vire
-    if ($LASTEXITCODE -ne 0) { throw "checkout runtime from $Sha failed" }
+    $dir = Join-Path $Root ("data/fail-before-gc-" + $Name)
+    Remove-PinTree $dir
+    git worktree add --detach $dir $Sha | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "worktree add $Sha failed" }
+    return ,$dir
 }
 
 $Work = Join-Path $Root "data/native-gc-loop"
@@ -81,24 +100,27 @@ if (Test-Path $Work) { Remove-Item -Recurse -Force $Work }
 New-Item -ItemType Directory -Path $Work | Out-Null
 
 Write-Output "phase fail-before $BaseSha"
-Restore-RuntimeFrom $BaseSha
-$beforeGc = Compile-Run "gc-churn-before" (Join-Path $Root "tests/native/gc-churn.vire")
-Write-Output "before_gc exit=$($beforeGc.Exit) out=$($beforeGc.Out)"
-if ($beforeGc.Exit -eq 1 -and $beforeGc.Out.Contains("out of memory")) {
-    Write-Output "FAIL_BEFORE gc-churn OOM at $BaseSha"
-} else {
-    throw "fail-before gc-churn expected OOM, got exit=$($beforeGc.Exit) out=$($beforeGc.Out)"
-}
-$beforeSpin = Compile-Run "while-spin-before" (Join-Path $Root "tests/native/while-spin.vire")
-Write-Output "before_spin exit=$($beforeSpin.Exit) out=$($beforeSpin.Out)"
-if ($beforeSpin.Exit -eq 1 -and $beforeSpin.Out.Contains("while ran too long")) {
-    Write-Output "FAIL_BEFORE while-spin at $BaseSha"
-} else {
-    throw "fail-before while-spin expected while ran too long"
+$FailDir = New-PinTree $BaseSha "base"
+try {
+    $beforeGc = Compile-Run "gc-churn-before" (Join-Path $Root "tests/native/gc-churn.vire") $FailDir
+    Write-Output "before_gc exit=$($beforeGc.Exit) out=$($beforeGc.Out)"
+    if ($beforeGc.Exit -eq 1 -and $beforeGc.Out.Contains("out of memory")) {
+        Write-Output "FAIL_BEFORE gc-churn OOM at $BaseSha"
+    } else {
+        throw "fail-before gc-churn expected OOM, got exit=$($beforeGc.Exit) out=$($beforeGc.Out)"
+    }
+    $beforeSpin = Compile-Run "while-spin-before" (Join-Path $Root "tests/native/while-spin.vire") $FailDir
+    Write-Output "before_spin exit=$($beforeSpin.Exit) out=$($beforeSpin.Out)"
+    if ($beforeSpin.Exit -eq 1 -and $beforeSpin.Out.Contains("while ran too long")) {
+        Write-Output "FAIL_BEFORE while-spin at $BaseSha"
+    } else {
+        throw "fail-before while-spin expected while ran too long"
+    }
+} finally {
+    Remove-PinTree $FailDir
 }
 
 Write-Output "phase pass-after $AfterSha"
-Restore-RuntimeFrom $AfterSha
 $afterGc = Compile-Run "gc-churn-after" (Join-Path $Root "tests/native/gc-churn.vire")
 Write-Output "after_gc exit=$($afterGc.Exit) out=$($afterGc.Out)"
 if ($afterGc.Exit -ne 0 -or $afterGc.Out -ne "7") {
@@ -149,19 +171,22 @@ function Assert-TextcatClosed {
 
 $TextCrashSha = "37bf201c744f5e37e88463effb9d1c5e6e30d3b3"
 Write-Output "phase fail-before textcat $TextCrashSha"
-Restore-RuntimeFrom $TextCrashSha
-$catSrc = Join-Path $Work "gc-textcat-nearfull-before.vire"
-Set-TextcatKeep (Join-Path $Root "tests/native/gc-textcat-nearfull.vire") $catSrc 470
-$beforeCat = Compile-Run "textcat-before" $catSrc
-Write-Output "before_textcat exit=$($beforeCat.Exit) out=$($beforeCat.Out)"
-if ($beforeCat.Out.Contains("crash ") -or $beforeCat.Out.Contains("textcat corrupt")) {
-    Write-Output "FAIL_BEFORE textcat crash at $TextCrashSha keep=470"
-} else {
-    throw "fail-before textcat at $TextCrashSha expected crash, got exit=$($beforeCat.Exit) out=$($beforeCat.Out)"
+$TextDir = New-PinTree $TextCrashSha "textcat"
+try {
+    $catSrc = Join-Path $Work "gc-textcat-nearfull-before.vire"
+    Set-TextcatKeep (Join-Path $Root "tests/native/gc-textcat-nearfull.vire") $catSrc 470
+    $beforeCat = Compile-Run "textcat-before" $catSrc $TextDir
+    Write-Output "before_textcat exit=$($beforeCat.Exit) out=$($beforeCat.Out)"
+    if ($beforeCat.Out.Contains("crash ") -or $beforeCat.Out.Contains("textcat corrupt")) {
+        Write-Output "FAIL_BEFORE textcat crash at $TextCrashSha keep=470"
+    } else {
+        throw "fail-before textcat at $TextCrashSha expected crash, got exit=$($beforeCat.Exit) out=$($beforeCat.Out)"
+    }
+} finally {
+    Remove-PinTree $TextDir
 }
 
 Write-Output "phase pass-after textcat $AfterSha"
-Restore-RuntimeFrom $AfterSha
 for ($keep = 300; $keep -le 490; $keep++) {
     $src = Join-Path $Work "gc-textcat-$keep.vire"
     Set-TextcatKeep (Join-Path $Root "tests/native/gc-textcat-nearfull.vire") $src $keep
@@ -198,34 +223,37 @@ $StaleSha = "8f07846"
 # arena. The live crash at that commit is tah (has+add+to_text) writing past
 # the arena at rip memcpy_fwd (0x140003295 on 1811c07; bump ~0x1fff270).
 Write-Output "phase fail-before tah $StaleSha"
-Restore-RuntimeFrom $StaleSha
-$tahSrc = Join-Path $Work "gc-tah-nearfull-before.vire"
-Set-Keep (Join-Path $Root "tests/native/gc-tah-nearfull.vire") $tahSrc 470
-$beforeTah = Compile-Run "tah-before" $tahSrc
-Write-Output "before_tah exit=$($beforeTah.Exit) out=$($beforeTah.Out)"
-if ($beforeTah.Out.Contains("crash ") -or $beforeTah.Out.Contains("tah corrupt")) {
-    Write-Output "FAIL_BEFORE tah crash at $StaleSha keep=470"
-} else {
-    throw "fail-before tah at $StaleSha expected crash, got exit=$($beforeTah.Exit) out=$($beforeTah.Out)"
+$StaleDir = New-PinTree $StaleSha "tah"
+try {
+    $tahSrc = Join-Path $Work "gc-tah-nearfull-before.vire"
+    Set-Keep (Join-Path $Root "tests/native/gc-tah-nearfull.vire") $tahSrc 470
+    $beforeTah = Compile-Run "tah-before" $tahSrc $StaleDir
+    Write-Output "before_tah exit=$($beforeTah.Exit) out=$($beforeTah.Out)"
+    if ($beforeTah.Out.Contains("crash ") -or $beforeTah.Out.Contains("tah corrupt")) {
+        Write-Output "FAIL_BEFORE tah crash at $StaleSha keep=470"
+    } else {
+        throw "fail-before tah at $StaleSha expected crash, got exit=$($beforeTah.Exit) out=$($beforeTah.Out)"
+    }
+    $repSrc = Join-Path $Work "gc-replace-nearfull-before.vire"
+    Set-Keep (Join-Path $Root "tests/native/gc-replace-nearfull.vire") $repSrc 490
+    $beforeRep = Compile-Run "replace-before" $repSrc $StaleDir
+    Write-Output "before_replace exit=$($beforeRep.Exit) out=$($beforeRep.Out)"
+    Write-Output "FAIL_BEFORE replace not a crash oracle at $StaleSha keep=490 (from-space still mapped; live oracle is tah)"
+    $hexSrc = Join-Path $Work "gc-hex-nearfull-before.vire"
+    Set-Keep (Join-Path $Root "tests/native/gc-hex-nearfull.vire") $hexSrc 490
+    $beforeHex = Compile-Run "hex-before" $hexSrc $StaleDir
+    Write-Output "before_hex exit=$($beforeHex.Exit) out=$($beforeHex.Out)"
+    Write-Output "FAIL_BEFORE hex not a crash oracle at $StaleSha keep=490 (from-space still mapped; live oracle is tah)"
+    $argSrc = Join-Path $Work "gc-takearg-nearfull-before.vire"
+    Set-Keep (Join-Path $Root "tests/native/gc-takearg-nearfull.vire") $argSrc 490
+    $beforeArg = Compile-Run "takearg-before" $argSrc $StaleDir
+    Write-Output "before_take_arg exit=$($beforeArg.Exit) out=$($beforeArg.Out)"
+    Write-Output "FAIL_BEFORE take_arg not a crash oracle at $StaleSha keep=490 (from-space still mapped; live oracle is tah)"
+} finally {
+    Remove-PinTree $StaleDir
 }
-$repSrc = Join-Path $Work "gc-replace-nearfull-before.vire"
-Set-Keep (Join-Path $Root "tests/native/gc-replace-nearfull.vire") $repSrc 490
-$beforeRep = Compile-Run "replace-before" $repSrc
-Write-Output "before_replace exit=$($beforeRep.Exit) out=$($beforeRep.Out)"
-Write-Output "FAIL_BEFORE replace not a crash oracle at $StaleSha keep=490 (from-space still mapped; live oracle is tah)"
-$hexSrc = Join-Path $Work "gc-hex-nearfull-before.vire"
-Set-Keep (Join-Path $Root "tests/native/gc-hex-nearfull.vire") $hexSrc 490
-$beforeHex = Compile-Run "hex-before" $hexSrc
-Write-Output "before_hex exit=$($beforeHex.Exit) out=$($beforeHex.Out)"
-Write-Output "FAIL_BEFORE hex not a crash oracle at $StaleSha keep=490 (from-space still mapped; live oracle is tah)"
-$argSrc = Join-Path $Work "gc-takearg-nearfull-before.vire"
-Set-Keep (Join-Path $Root "tests/native/gc-takearg-nearfull.vire") $argSrc 490
-$beforeArg = Compile-Run "takearg-before" $argSrc
-Write-Output "before_take_arg exit=$($beforeArg.Exit) out=$($beforeArg.Out)"
-Write-Output "FAIL_BEFORE take_arg not a crash oracle at $StaleSha keep=490 (from-space still mapped; live oracle is tah)"
 
 Write-Output "phase pass-after replace/hex/take_arg $AfterSha"
-Restore-RuntimeFrom $AfterSha
 $kinds = @(
     @{ Name = "replace"; Src = "tests/native/gc-replace-nearfull.vire"; Kind = "replace" },
     @{ Name = "hex"; Src = "tests/native/gc-hex-nearfull.vire"; Kind = "hex" },

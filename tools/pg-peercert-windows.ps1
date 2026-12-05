@@ -39,6 +39,7 @@ if (Get-Variable -Name IsWindows -ErrorAction SilentlyContinue) {
 }
 
 $ProofDll = Get-VireProofDll
+$script:cngBefore = Snapshot-UserCngKeys
 $pfx = Join-Path $Data "pg-peercert.pfx"
 $cer = Join-Path $Data "pg-peercert.pem"
 $mitmPfx = Join-Path $Data "pg-peercert-mitm.pfx"
@@ -109,14 +110,14 @@ if (-not $OnWindows) {
 function Invoke-PePg([int]$Port, [string]$CaRel, [string]$Tag) {
     $guest = @"
 define main
-  let opened be pg_open_ssl with "127.0.0.1", $Port, "user", "db", "pencil", "verify-full", "localhost", "$CaRel"
+  let opened be pg_open_ssl with "127.0.0.1", $Port, "user", "db", "x", "verify-full", "localhost", "$CaRel"
   if (opened at "ok") == true
     say "ok"
     say opened at "conn" at "auth"
+    halt with 0
   end
-  if (opened at "ok") == false
-    say opened at "why"
-  end
+  say opened at "why"
+  halt with 1
 end
 "@
     $src = Join-Path $Data ("pg-peercert-" + $Tag + ".vire")
@@ -138,6 +139,9 @@ try {
     Write-Output "pg_tls_stub_honest 127.0.0.1:$port"
     $r = Invoke-PePg $port "data/pg-peercert.pem" "honest"
     Write-Output $r.Out
+    Write-Output "honest_pe_exit $($r.Code)"
+    Write-Output ("honest_pe_status_hex 0x{0:X8}" -f $r.Code)
+    if ($r.Out -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("honest_pe_schannel_status 0x" + $Matches[1]) }
     if ($r.Code -ne 0) { throw "honest PE exit $($r.Code)" }
     if ($r.Out -notmatch "ok") { throw "honest PE missing ok" }
     if ($r.Out -notmatch "scram-sha-256-plus") { throw "honest PE missing PLUS" }
@@ -186,5 +190,6 @@ try {
     try { if ($mitmProc -and -not $mitmProc.HasExited) { Stop-Process -Id $mitmProc.Id -Force } } catch { }
 }
 
+Forget-NewUserCngKeys $script:cngBefore "pg-peercert"
 Write-Output "PASS_AFTER at $AfterSha PE tls_peer_cert PLUS vs pg-tls-stub; MITM cert fail-closed; PE tls_end_point SHA-384/512"
 Write-Output "pg_peercert_windows pass"

@@ -261,7 +261,7 @@ define emitTlsWrapAccept with image, fixes, labels
 end
 
 define tlsElfNames
-  return ["tls_wrap_bad", "tls_checkhost", "tls_captr", "tls_nameptr", "tls_hs_start", "tls_conn_bad", "rt_connect", "iat_tcm", "tls_hs_fail", "iat_ctxnew", "tls_ctx", "iat_vernum", "tls_ver_fail", "iat_ctrl", "iat_setver", "tls_defca", "rt_check_path", "iat_loadca", "tls_ca_ok", "iat_defca", "iat_sslnew", "tls_ssl", "tcp_socks", "iat_setfd", "iat_sethost", "iat_sslcon", "iat_vfyres", "msg_tls_args", "rt_fail", "msg_tls_wrap", "msg_tls_hs", "msg_tls_ver", "tls_send_bad", "iat_sslwr", "msg_tls_send", "tls_recv_bad", "tls_recv_cap", "rt_alloc", "iat_sslrd", "msg_tls_recv", "tls_cls", "iat_sslshut", "iat_sslfree", "rt_close", "tls_listen_args", "iat_tsm", "iat_setopt", "iat_usecert", "tls_cert_fail", "iat_usekey", "iat_chkkey", "ws_tls_ptr", "rt_listen", "msg_tls_listen", "msg_tls_cert", "tls_peer_bad", "iat_peer", "iat_i2d", "tls_peer_free", "iat_xfree", "msg_tls_peer", "tls_rl_fail", "tls_rl_done", "tls_rl_long", "tls_ep_def", "tls_read_len", "tls_ep_try8", "tls_ep_nist", "tls_ep_384", "tls_ep_512", "tls_ep_kind", "tls_ep_do384", "tls_ep_do512", "iat_sha256", "tls_ep_hashed", "iat_sha384", "iat_sha512", "rt_tls_wrap", "rt_tls_connect", "rt_tls_send", "rt_tls_recv", "rt_tls_close", "rt_tls_listen", "rt_tls_peer_cert", "rt_tls_end_point"]
+  return ["tls_wrap_bad", "tls_captr", "tls_nameptr", "tls_hs_start", "tls_conn_bad", "rt_connect", "iat_tcm", "tls_hs_fail", "iat_ctxnew", "tls_ctx", "iat_vernum", "tls_ver_fail", "iat_ctrl", "iat_setver", "tls_defca", "rt_check_path", "iat_loadca", "tls_ca_ok", "iat_defca", "iat_sslnew", "tls_ssl", "tcp_socks", "iat_setfd", "iat_sethost", "iat_sslcon", "iat_vfyres", "msg_tls_args", "rt_fail", "msg_tls_wrap", "msg_tls_hs", "msg_tls_ver", "tls_send_bad", "iat_sslwr", "msg_tls_send", "tls_recv_bad", "tls_recv_cap", "rt_alloc", "iat_sslrd", "msg_tls_recv", "tls_cls", "iat_sslshut", "iat_sslfree", "rt_close", "tls_listen_args", "iat_tsm", "iat_setopt", "iat_usecert", "tls_cert_fail", "iat_usekey", "iat_chkkey", "ws_tls_ptr", "rt_listen", "msg_tls_listen", "msg_tls_cert", "tls_peer_bad", "iat_peer", "iat_i2d", "tls_peer_free", "iat_xfree", "msg_tls_peer", "tls_rl_fail", "tls_rl_done", "tls_rl_long", "tls_ep_def", "tls_read_len", "tls_ep_try8", "tls_ep_nist", "tls_ep_384", "tls_ep_512", "tls_ep_kind", "tls_ep_do384", "tls_ep_do512", "iat_sha256", "tls_ep_hashed", "iat_sha384", "iat_sha512", "rt_tls_wrap", "rt_tls_connect", "rt_tls_send", "rt_tls_recv", "rt_tls_close", "rt_tls_listen", "rt_tls_peer_cert", "rt_tls_end_point"]
 end
 
 define emitTlsGuest with image, fixes, labels
@@ -277,17 +277,36 @@ define emitTlsGuest with image, fixes, labels
 end
 
 define tlsPeNames
-  return ["tls_raw_saved", "iat_ac", "tls_ac_raw", "iat_rv", "tls_rv_raw", "iat_sd", "tls_sd_raw", "iat_cs", "tls_cs_raw", "tls_save_raw", "stub_ac_sch", "stub_rv_sch", "stub_sd_sch", "stub_cs_sch", "trf_fail", "iat_cf", "iat_sz", "trf_close", "rt_alloc", "iat_rf", "tls_fileptr", "tls_filesz", "iat_ch", "tls_readfile", "tlc_fail", "tls_dersz", "iat_c2b", "iat_ost", "tls_store", "iat_addc", "tpx_fail", "tls_pw", "tls_zero", "tls_keyptr", "tpx_blob", "tls_blob", "tls_blob8", "iat_pfx", "iat_find", "tls_cert", "tls_pacred", "tls_sch", "tls_server", "tfc_srv", "tls_proto", "tls_cflags", "tfc_set", "tls_sch4", "tls_sch8", "tls_sch44", "tls_sch72", "tls_sch16", "txt_unisp", "tls_cred", "tls_expiry", "iat_ach", "tfc_fail", "tls_outbuf", "tls_outbuf4", "tls_iobuf", "tls_outbuf8", "tls_outdesc", "tls_outdesc4", "tls_outdesc8", "tls_first", "tls_setup_out", "ths_next", "ths_cli0", "tls_hs_len", "ths_fresh", "tls_nameptr", "tls_ctxt", "tls_attr", "ths_asc0", "iat_isc", "ths_after", "iat_asc", "tls_inbuf", "tls_inbuf4", "tls_inbuf8", "tls_indesc", "tls_indesc4", "tls_indesc8", "ths_asc1", "tls_status", "ths_nosend", "tls_fd", "rt_net_sendall", "ths_fail", "ths_ok", "ths_append", "ths_again", "tls_sizes", "iat_qca", "tls_ready", "tls_ssl", "tls_copy", "tls_bufs", "tls_bufs4", "tls_bufs8", "tls_bufs16", "tls_bufs20", "tls_bufs24", "tls_sizes4", "tls_bufs32", "tls_bufs36", "tls_bufs40", "tls_bufs48", "tls_bufs52", "tls_bufs56", "tls_desc", "tls_desc4", "tls_desc8", "iat_enc", "tenc_fail", "tls_plain_len", "tdc_recv", "tls_plain", "tls_plain_off", "tdc_fail", "iat_dec", "tdc_inc", "tdc_take", "sac_fail", "tls_hs", "sac_bad", "srv_raw", "tls_dec", "ssd_raw", "tls_enc", "iat_dsc", "tls_wrap_bad", "tls_checkhost", "tls_captr", "tls_pe_after_tcp", "tls_conn_bad", "rt_connect", "tpc_noca", "rt_check_path", "tls_loadca", "tls_hs_fail", "tls_fillcred", "msg_tls_args", "rt_fail", "msg_tls_wrap", "msg_tls_hs", "msg_tls_ver", "tls_send_bad", "msg_tls_send", "tls_recv_bad", "tls_recv_cap", "msg_tls_recv", "iat_fch", "rt_close", "tls_listen_args", "tls_loadpfx", "tls_cert_fail", "tls_hook_io", "rt_listen", "msg_tls_listen", "msg_tls_cert", "tls_peer_bad", "tls_peerctx", "tls_peer_free", "iat_fct", "msg_tls_peer", "tls_rl_fail", "tls_rl_done", "tls_rl_long", "tls_ep_def", "tls_read_len", "tls_ep_try8", "tls_ep_nist", "tls_ep_384", "tls_ep_512", "tls_ep_kind", "tls_ep_alg384", "tls_ep_alg512", "tls_ep_hash", "iat_chc", "tpx_w", "rt_tls_wrap", "rt_tls_connect", "tls_ver_fail", "rt_tls_send", "rt_tls_recv", "rt_tls_close", "rt_tls_listen", "rt_tls_peer_cert", "rt_tls_end_point"]
+  let raw be read with "data/src/rt-tls-pe-names.txt"
+  let names be []
+  let start be 0
+  let i be 0
+  let n be length with raw
+  while i < n
+    if (raw at i) == "\n"
+      if i > start
+        push with names, (slice with raw, start, i)
+      end
+      let start be i + 1
+    end
+    let i be i + 1
+  end
+  if start < n
+    push with names, (slice with raw, start, n)
+  end
+  return names
 end
 
 define emitTlsPeGuest with image, fixes, labels
   ~ Packed SChannel emit (tools/pack-tls-pe.py from src/rt-tls-pe.vire) so gen1
-  ~ stays under the compiler list cap. Regen blobs after editing rt-tls-pe.vire.
+  ~ stays under the compiler list cap. Guest PE TLS bytes come from
+  ~ data/src/rt-tls-pe-blob.txt (read must stay in data/). pack writes src/
+  ~ and data/src; win-probe-u.ps1 regenerates both before compile.
   let base be length with image
   let names be tlsPeNames
   let image be emitHex with image, (read with "data/src/rt-tls-pe-blob.txt")
   applyPackedPins with labels, base, (read with "data/src/rt-tls-pe-pins.txt"), names
-  applyPackedFixes with fixes, base, (read with "data/src/rt-tls-pe-fixes.txt"), names
+  applyPackedFixesTail with fixes, base, (read with "data/src/rt-tls-pe-fixes.txt"), names
   return image
 end
 
@@ -338,9 +357,11 @@ define parkTls with image, labels
   end
   pin with labels, "tls_cred", image
   let image be emitU64 with image, 0
+  pin with labels, "tls_cred8", image
   let image be emitU64 with image, 0
   pin with labels, "tls_ctxt", image
   let image be emitU64 with image, 0
+  pin with labels, "tls_ctxt8", image
   let image be emitU64 with image, 0
   pin with labels, "tls_sch", image
   let image be emitU32 with image, 0
@@ -374,6 +395,14 @@ define parkTls with image, labels
   let image be emitU64 with image, 0
   pin with labels, "tls_pacred", image
   let image be emitU64 with image, 0
+  pin with labels, "tls_ep_raw", image
+  let image be emitU64 with image, 0
+  pin with labels, "tls_nkey", image
+  let image be emitU64 with image, 0
+  pin with labels, "tls_kspec", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_kfree", image
+  let image be emitU32 with image, 0
   pin with labels, "tls_keyptr", image
   let image be emitU64 with image, 0
   pin with labels, "tls_nameptr", image
@@ -394,6 +423,8 @@ define parkTls with image, labels
   pin with labels, "tls_first", image
   let image be emitU64 with image, 0
   pin with labels, "tls_hs_len", image
+  let image be emitU64 with image, 0
+  pin with labels, "tls_hs_n", image
   let image be emitU64 with image, 0
   pin with labels, "tls_ready", image
   let image be emitU64 with image, 0
@@ -417,11 +448,31 @@ define parkTls with image, labels
   let image be emitU32 with image, 0
   pin with labels, "tls_plain_off", image
   let image be emitU32 with image, 0
+  pin with labels, "tls_dec_have", image
+  let image be emitU32 with image, 0
   pin with labels, "tls_inbuf", image
   let image be emitU32 with image, 0
   pin with labels, "tls_inbuf4", image
   let image be emitU32 with image, 0
   pin with labels, "tls_inbuf8", image
+  let image be emitU64 with image, 0
+  pin with labels, "tls_inbuf16", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf20", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf24", image
+  let image be emitU64 with image, 0
+  pin with labels, "tls_inbuf32", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf36", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf40", image
+  let image be emitU64 with image, 0
+  pin with labels, "tls_inbuf48", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf52", image
+  let image be emitU32 with image, 0
+  pin with labels, "tls_inbuf56", image
   let image be emitU64 with image, 0
   pin with labels, "tls_outbuf", image
   let image be emitU32 with image, 0
@@ -445,6 +496,7 @@ define parkTls with image, labels
   let image be emitU32 with image, 0
   pin with labels, "tls_sizes4", image
   let image be emitU32 with image, 0
+  pin with labels, "tls_sizes8", image
   let image be emitU32 with image, 0
   let image be emitU32 with image, 0
   let image be emitU32 with image, 0
@@ -479,8 +531,39 @@ define parkTls with image, labels
   pin with labels, "tls_bufs56", image
   let image be emitU64 with image, 0
   pin with labels, "tls_pw", image
+  pin with labels, "tls_vfy", image
   let i be 0
-  while i < 520
+  while i < 208
+    let image be emitU8 with image, 0
+    let i be i + 1
+  end
+  pin with labels, "tls_pol", image
+  let i be 0
+  while i < 16
+    let image be emitU8 with image, 0
+    let i be i + 1
+  end
+  pin with labels, "tls_sslx", image
+  let i be 0
+  while i < 24
+    let image be emitU8 with image, 0
+    let i be i + 1
+  end
+  pin with labels, "tls_polst", image
+  let i be 0
+  while i < 32
+    let image be emitU8 with image, 0
+    let i be i + 1
+  end
+  pin with labels, "tls_wname", image
+  let i be 0
+  while i < 160
+    let image be emitU8 with image, 0
+    let i be i + 1
+  end
+  pin with labels, "tls_tdbg", image
+  let i be 0
+  while i < 80
     let image be emitU8 with image, 0
     let i be i + 1
   end

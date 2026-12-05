@@ -44,22 +44,35 @@ elif grep -q "PersistKeySet" "$tls"; then
 else
   echo "PASS host_pem_no_persistkeyset"
 fi
-if grep -F -q "65537" "$pe"; then
-  echo "PASS pe_pfx_virtual_isolation"
+pfx=$(awk '/^define emitTlsLoadPfx /,/^end$/' "$pe")
+if printf '%s\n' "$pfx" | grep -q "emitU32 with image, 32769" || printf '%s\n' "$pfx" | grep -q "emitU32 with image, 65537"; then
+  echo "FAIL pe_pfx_persist (want PFXImport dwFlags 0, not NO_PERSIST/VBS)"
+  fail=1
 else
-  echo "FAIL pe_pfx_virtual_isolation (want PKCS12_VIRTUAL_ISOLATION_KEY|CRYPT_EXPORTABLE=65537)"
+  echo "PASS pe_pfx_persist"
+fi
+if grep -F -q "tls_sch72" "$pe" && grep -F -q "tls_sch56" "$pe" && grep -q "emitU8 with image, 6" "$pe" && grep -F -q 'emitMovImm32At with image, fixes, "tls_sch", 4' "$pe"; then
+  echo "PASS pe_schannel_dwflags_offset72_ach_jz6"
+else
+  echo "FAIL pe_schannel_dwflags_offset72_ach_jz6"
   fail=1
 fi
-if grep -F -q "tls_sch44" "$pe" && grep -F -q "tls_sch44" "$ROOT/src/rt-tls.vire"; then
-  echo "PASS pe_schannel_dwflags_offset44"
+if grep -q "TryDeleteKeyFile" "$tls" && grep -q "return ImportPemThenPfx(certPem, keyPem);" "$tls"; then
+  echo "PASS host_pem_persist_and_delete"
 else
-  echo "FAIL pe_schannel_dwflags_offset44"
+  echo "FAIL host_pem_persist_and_delete"
   fail=1
 fi
-if grep -q "EphemeralKeySet" "$tls"; then
-  echo "PASS host_pem_ephemeralkeyset"
+if grep -F -q "85d2740ac6010048ffc1ffca75f6c3" "$pe" && ! grep -F -q "85d27409c6000048ffc1ffc975f7c3" "$pe"; then
+  echo "PASS pe_tls_zero_rcx"
 else
-  echo "FAIL host_pem_ephemeralkeyset"
+  echo "FAIL pe_tls_zero_rcx (want mov [rcx],0 / dec edx, not mov [rax],0 / dec ecx)"
+  fail=1
+fi
+if grep -q "CRYPT_STRING_BASE64_ANY" "$pe" && grep -F -q "emitRel with image, fixes, \"tls_plain\"" "$pe"; then
+  echo "PASS pe_pem_any_and_hs_outbuf"
+else
+  echo "FAIL pe_pem_any_and_hs_outbuf"
   fail=1
 fi
 if grep -q "SslStreamCertificateContext" "$tls" && ! grep -q "UserKeySet" "$tls"; then

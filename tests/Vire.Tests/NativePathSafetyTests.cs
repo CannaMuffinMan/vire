@@ -111,6 +111,7 @@ public class NativePathSafetyTests
         Assert.Contains("iat_cf", slice);
         Assert.Contains("crash_abs", slice);
         Assert.Contains("crash_ready", slice);
+        Assert.Contains("1547656284", slice);
         Assert.DoesNotContain("rt_bind_path", slice);
         Assert.DoesNotContain("crash_log_path", slice);
         Assert.Contains("72, 199, 68, 36, 32, 1, 0, 0, 0", slice);
@@ -160,6 +161,7 @@ public class NativePathSafetyTests
         string paths = File.ReadAllText(Path.Combine(root, "VirePaths.cs"));
         Assert.DoesNotContain("VIRE_TEST_TOCTOU_MS", paths);
         Assert.Contains("TestToctouDelayMs", paths);
+        Assert.Contains("TestToctouBetweenCheckAndOpen", paths);
         Assert.Contains("TryLinuxFdId", paths);
         Assert.Contains("TryLinuxPathId", paths);
         var info = new System.Diagnostics.ProcessStartInfo

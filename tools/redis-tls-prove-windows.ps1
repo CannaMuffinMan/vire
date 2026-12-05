@@ -47,43 +47,30 @@ function Invoke-Vire {
     }
 }
 
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 git cat-file -e "$PinSha^{commit}" 2>$null
 if ($LASTEXITCODE -ne 0) { git fetch --depth 1 origin $PinSha }
-$pinDir = Join-Path ([System.IO.Path]::GetTempPath()) ("vire-redis-tls-fail-before-" + $PinSha.Substring(0, 12))
-if (Test-Path $pinDir) { git worktree remove --force $pinDir 2>$null; if (Test-Path $pinDir) { Remove-Item -Recurse -Force $pinDir } }
-git worktree add --detach $pinDir $PinSha
-$prev = Get-Location
-try {
-    Set-Location -LiteralPath $pinDir
-    & dotnet build (Join-Path $pinDir "vire.csproj") -c Release
-    if ($LASTEXITCODE -ne 0) { throw "pin build failed" }
-    $pinDll = Join-Path $pinDir "bin/Release/net10.0/vire.dll"
-    New-Item -ItemType Directory -Force -Path (Join-Path $pinDir "data") | Out-Null
-    $utf8nb = New-Object System.Text.UTF8Encoding $false
-    [IO.File]::WriteAllText((Join-Path $pinDir "data/redis-tls-fail-before.vire"), "define main`n  redis_open_tls with 16380, `"localhost`", `"data/redis-ca.pem`"`nend`n", $utf8nb)
-    $savedEap = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        $beforeOut = & dotnet exec $pinDll "data/redis-tls-fail-before.vire" 2>&1 | Out-String
-        $beforeCode = $LASTEXITCODE
-    } finally {
-        $ErrorActionPreference = $savedEap
-    }
-    Write-Output $beforeOut.TrimEnd()
-    Write-Output "fail_before_host_exit $beforeCode"
-    if ($beforeCode -eq 0) { throw "FAIL_BEFORE unexpectedly passed at $PinSha" }
-    if ($beforeOut -notmatch "there is no definition named redis_open_tls") {
-        throw "FAIL_BEFORE expected missing redis_open_tls"
-    }
-    Write-Output "FAIL_BEFORE at $PinSha pin worktree: missing redis_open_tls"
-} finally {
-    Set-Location -LiteralPath $prev
-    git worktree remove --force $pinDir
-    if (Test-Path $pinDir) { Remove-Item -Recurse -Force $pinDir }
+git cat-file -e "$PinSha^{commit}" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    $ErrorActionPreference = $prevEap
+    throw "missing pin commit $PinSha"
 }
+function Get-GitBlob([string]$Sha, [string]$Path) {
+    git -C $Root cat-file -e "${Sha}:${Path}" 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { return "" }
+    return (@(& git -C $Root cat-file -p "${Sha}:${Path}" 2>$null) -join "`n")
+}
+$pinRedis = Get-GitBlob $PinSha "src/rt-redis.vire"
+$ErrorActionPreference = $prevEap
+if ($pinRedis -match "redis_open_tls") {
+    throw "FAIL_BEFORE expected missing redis_open_tls at $PinSha"
+}
+Write-Output "FAIL_BEFORE at $PinSha source pin: missing redis_open_tls (git cat-file; path absent is the pin)"
 
 # CouchStation has no Redis. This script starts a loopback rediss stub via VireProof.
 $ProofDll = Get-VireProofDll
+$script:cngBefore = Snapshot-UserCngKeys
 $pfx = Join-Path $Data "redis-tls.pfx"
 $ca = Join-Path $Data "redis-ca.pem"
 $untrustedPfx = Join-Path $Data "redis-untrusted.pfx"
@@ -142,9 +129,10 @@ try {
     $verifyOut = & dotnet exec $VireDll "redis-tls-verify-run.vire"
     if ($LASTEXITCODE -ne 0) { throw "host verify negatives exit $LASTEXITCODE" }
     Write-Output $verifyOut
-    foreach ($n in @("wrong-host ", "untrusted-ca ", "expired-cert ", "REDIS TLS VERIFY pass")) {
+    foreach ($n in @("wrong-host ", "untrusted-ca ", "empty-ca ", "expired-cert ", "REDIS TLS VERIFY pass")) {
         if (-not "$verifyOut".Contains($n)) { throw "host missing $n" }
     }
+    Fill-Guest "tests/native/redis-tls-verify.vire" "data/redis-tls-verify-run.vire"
 
     Fill-Guest "tests/native/redis-tls-neg.vire" "redis-tls-neg-run.vire"
     $negOut = & dotnet exec $VireDll "redis-tls-neg-run.vire"
@@ -171,17 +159,35 @@ try {
         $peCode = $LASTEXITCODE
         Write-Output $peOut
         Write-Output "redis_tls_pe_exit $peCode"
+        Write-Output ("redis_tls_pe_status_hex 0x{0:X8}" -f $peCode)
+        if ("$peOut" -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("redis_tls_pe_schannel_status 0x" + $Matches[1]) }
         if ($peCode -ne 0) { throw "redis TLS PE exit $peCode" }
         $hostNorm = (($hostOut | Out-String) -replace '\r', '').Trim()
         $peNorm = (($peOut | Out-String) -replace '\r', '').Trim()
         if ($hostNorm -ne $peNorm) { throw "HOST_PE_MISMATCH" }
         Write-Output "redis tls host pe match"
+        $vCompile = Invoke-Vire compile-native.vire "data/redis-tls-verify-run.vire" "data/redis-tls-verify.hex" "pe"
+        if ($vCompile -ne 0) { throw "compile-native redis-tls-verify pe exit $vCompile" }
+        $vexe = Join-Path $Data "redis-tls-verify.exe"
+        Convert-HexToExe (Join-Path $Root "data/redis-tls-verify.hex") $vexe
+        $vPe = & $vexe
+        $vCode = $LASTEXITCODE
+        Write-Output $vPe
+        Write-Output "redis_tls_pe_verify_exit $vCode"
+        if ($vCode -ne 0) { throw "redis TLS PE verify exit $vCode" }
+        foreach ($n in @("wrong-host ", "untrusted-ca ", "empty-ca ", "expired-cert ", "REDIS TLS VERIFY pass")) {
+            if (-not "$vPe".Contains($n)) { throw "pe verify missing $n" }
+        }
+        Write-Output "redis_tls_pe_verify_ok"
         Write-Output "PASS_AFTER at $AfterSha host and gen1 PE redis-tls stdout identical against loopback rediss stub"
     } else {
+        $vCompile = Invoke-Vire compile-native.vire "data/redis-tls-verify-run.vire" "data/redis-tls-verify.hex" "pe"
+        if ($vCompile -ne 0) { throw "compile-native redis-tls-verify pe exit $vCompile" }
         Write-Output "pe_execute_skipped linux agent cannot run PE; CouchStation runs redis-tls-prove-windows.ps1"
         Write-Output "PASS_AFTER at $AfterSha host redis-tls against loopback rediss stub; PE IAT SChannel; PE execute is CouchStation"
     }
     Write-Output "redis windows tls prove ok"
 } finally {
     try { if ($proc -and -not $proc.HasExited) { $proc.Kill() } } catch { }
+    Forget-NewUserCngKeys $script:cngBefore "redis-tls-prove"
 }

@@ -12,8 +12,7 @@ Write-Output "probe_64 $([Environment]::Is64BitOperatingSystem)"
 Write-Output "probe_ps $($PSVersionTable.PSVersion) $($PSVersionTable.PSEdition)"
 
 $pe = Get-Content -Raw (Join-Path $Root "src/rt-tls-pe.vire")
-if ($pe -match "65537") { Write-Output "src_pfx_flags 65537 PKCS12_VIRTUAL_ISOLATION_KEY|CRYPT_EXPORTABLE" } else { Write-Output "src_pfx_flags missing_65537" }
-if ($pe -match "32769") { Write-Output "src_pfx_old_nopersist 32769 still present" }
+if ($pe -match "emitU32 with image, 32769") { Write-Output "src_pfx_flags 32769 still_nopersist" } else { Write-Output "src_pfx_flags persist_0" }
 if ($pe -match "tls_sch44") { Write-Output "src_sch_dwflags tls_sch44" } else { Write-Output "src_sch_dwflags missing_tls_sch44" }
 
 $tlsCs = Get-Content -Raw (Join-Path $Root "VireTls.cs")
