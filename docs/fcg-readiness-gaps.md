@@ -97,35 +97,41 @@ The 13 FCG **runtime** capabilities (listen through proxy) are all implemented e
 
 ## 2. Gen1 PE size headroom
 
-Guarded cap. gen1 PE **≤ 999424**. Never raise it. `docs/SECURITY-FUZZING.md:37` and `ROLLUP.md` treat the compiler **image list** as already 999424. Extra `emitHex` statements then fail `list is too large` at `itemCap` 1e6 (`ROLLUP.md:365`).
+Guarded cap. gen1 PE **≤ 999424**. Never raise it. No workflow compares the file size to 999424. The compiler fails when a list hits itemCap 1000000 or hex hits textCap 2000000.
 
-Measured sizes on this inventory:
+Measured at SHA `53381573`. Job `native-selfhost-windows` `145586766648` on run `47492047999` printed `gen1_exe_bytes 994816`. A local `--compiler` `pe` build matched hex SHA `06167e8d7bab5c6dbf9ba73351515a9844c882e695cea497dc705845573efeba` (415677 steps, spread 0). Local ELF of the same compiler is 999424.
 
 | Figure | Bytes | Source |
 |---|---|---|
-| Cap | 999424 | product rule |
-| Older rollup gen1 EXE | 966656 | `ROLLUP.md:203` (headroom 33344) |
-| Later ELF/PE notes | 999424 | `ROLLUP.md:295` (at cap) |
-| Packed 3-param listen blob | 11865 | `src/rt-net-blob.txt` hex/2 |
+| Product file ceiling | 999424 | 244 × 4096 |
+| Windows gen1 PE file | 994816 | CI + local match |
+| PE file headroom | 4608 | 9 × 512 |
+| PE `SizeOfImage` | 999424 | header, already at ceiling |
+| `.text` raw | 868352 | 212 × 4096, remainder 0 |
+| Linux gen1 ELF file | 999424 | local `--compiler` `elf`, headroom 0 |
+| Packed 3-param listen blob | 11865 | `src/rt-net-blob.txt` hex/2. Not inside gen1 |
 | Packed r4 listen blob | 19267 | `src/rt-net-r4-blob.txt` |
 | Packed JSON blob | 10518 | `src/rt-net-json-blob.txt` |
 | Packed TLS ELF blob | 2396 | `src/rt-tls-elf-blob.txt` |
 | Packed TLS PE blob | 11422 | `src/rt-tls-pe-blob.txt` |
 
-This Linux agent did not reprint `gen1_exe_bytes` from job `native-selfhost-windows` on run `47492047999`. Treat current Windows gen1 as **at or near cap** (operator band 983040–994816, headroom about 4–16 KiB). Same-length blob patches add **0** to the list. New compiler statements do not fit.
+Packed guest blobs are read only when a guest needs that runtime (`src/rt-tls.vire:301`). Same-length blob patches add **0** to gen1. New statements in files `compile-native.vire` uses grow gen1 `.text`.
 
-**Compaction is the critical path** for any packed runtime change (listen drain, extra headers, getenv in the compiler image, more TLS). Guest programs compiled **by** gen1 (`guest-health.vire`) are a separate PE. They do not grow the compiler list. Prefer guest `.vire` plus existing builtins over packing new runtime into gen1.
+`.text` has no spare byte before the next 4096 page (`frame_base` pin). One new compiler code byte infers PE file 998912 (still under 999424) and `SizeOfImage` 1003520 (over the ceiling). A second `.text` page infers file 1003008 and fails both the ceiling and itemCap. ELF next file is 1003520. Hex would be 2007040, over textCap. `.data` has about 1024 virtual slack. Code does not use it.
 
-Byte **estimates** if a feature must live in the compiler image (inferred from existing blobs, not a new PE weigh-in):
+**Compaction is the critical path** for any new compiler statement. Guest programs compiled **by** gen1 (`guest-health.vire`) are a separate PE.
 
-| Feature | Est. packed bytes | Fits today? |
+Byte **estimates** for gen1 (file, not guest PE):
+
+| Feature | Est. gen1 file delta | Fits today? |
 |---|---|---|
-| Same-length reloc patch | 0 | yes |
-| Listen sock drain (two extra statements) | overflowed already | **no** without compaction |
-| Extra HTTP header table | 0.5–2 KiB | maybe, after compaction |
+| Same-length packed blob patch | 0 | yes |
+| One new compiler statement | +4096 file, `SizeOfImage` 1003520 | **no**. File might still fit. Virtual size does not |
+| Two extra statements (listen drain) | second `.text` page | **no** |
+| Extra HTTP header table in compiler | ≥ one page | **no** without compaction |
 | Guest-only route in `guest-*.vire` | 0 to gen1 | yes |
-| New TLS opcode | 2–12 KiB (see PE TLS blob) | **no** without compaction |
-| First-class `env` IAT (already present) | 0 if reuse `iat_ev` | yes as guest helper, not new emit |
+| New TLS opcode packed into gen1 | 2–12 KiB class | **no**. TLS blob is not in gen1 unless the compiler calls it |
+| First-class `env` IAT reuse | 0 if reuse `iat_ev` in a guest helper | yes as guest helper |
 
 ---
 
@@ -164,7 +170,7 @@ Windows-proof **yes** means CouchStation or `windows-latest` must run the named 
 - Must not touch. `src/rt-net*.txt`, `src/rt-tls-pe*`, `src/rt-ws.vire`, `Vire.cs`
 - Base. `cursor/vire-4h-rollup`
 - Serialize. **Before** any packed-runtime lane. After G1 freeze, other lanes may patch blobs at same length
-- Tests. FAIL_BEFORE at tip `list is too large` or `gen1_exe_bytes` == 999424 with no slack. PASS_AFTER `gen1_exe_bytes` printed and **< 999424** with slack ≥ 8 KiB, gen1 SHA = gen2 SHA, caps unchanged
+- Tests. FAIL_BEFORE at `53381573` PE file 994816, `SizeOfImage` 999424, ELF file 999424. PASS_AFTER PE and ELF files print `gen1_exe_bytes`, `SizeOfImage` stays ≤ 999424, one extra compiler statement still compiles, gen1 SHA = gen2 SHA, caps unchanged. Target slack enough for one 4096 `.text` page without `SizeOfImage` 1003520
 - Windows-proof. yes (`native-selfhost-windows`)
 
 #### G2. PE tls_listen CouchStation
@@ -376,7 +382,7 @@ Later, never in this public START set: `stripe`, AWS S3, Twilio, `@simplewebauth
 
 ## 6. What stays unproven
 
-- Exact `gen1_exe_bytes` on SHA `53381573` (CI log not extracted here).
+- Whether one inserted compiler statement actually yields PE file 998912. That page step is inferred from alignment, not recompiled.
 - CouchStation PE execute of TLS listen/wrap after later TLS merges (#168–#172).
 - Private contract markdown `fcgcpa-prod` `docs/vire-contracts/*.md` (not fetched file-by-file on this pass). In-tree `docs/fcg-contracts-missing.md` lists those paths.
 - Full ARM `dotnet test` (F2 filter only).
