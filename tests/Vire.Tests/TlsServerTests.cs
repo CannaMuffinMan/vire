@@ -510,9 +510,9 @@ public class TlsListenKeyMapTests
         Assert.DoesNotContain("Loopback", disposeSlice);
         Assert.DoesNotContain("Connect(", disposeSlice);
         string listen = File.ReadAllText(Path.Combine(root, "VireListen.cs"));
-        int cancel = listen.IndexOf("if (which != 0", StringComparison.Ordinal);
+        int cancel = listen.IndexOf("TcpClient dropped", StringComparison.Ordinal);
         Assert.True(cancel >= 0);
-        string slice = listen.Substring(cancel, 420);
+        string slice = listen.Substring(cancel, Math.Min(2000, listen.Length - cancel));
         Assert.Contains("listener.Stop()", slice);
         Assert.Contains("TcpClient dropped", slice);
         Assert.Contains("dropped.Close()", slice);

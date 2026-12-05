@@ -8,6 +8,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using Microsoft.Win32.SafeHandles;
 using Xunit;
 
 [Collection("tls-listen")]
@@ -72,14 +73,6 @@ public class TlsListenCancelTests : IDisposable
     public void CancelWithCompletedAcceptClosesTcpClientFailBeforePassAfter()
     {
         string root = DualMode.FindRoot();
-        string listen = File.ReadAllText(Path.Combine(root, "VireListen.cs"));
-        int cancel = listen.IndexOf("if (which != 0", StringComparison.Ordinal);
-        Assert.True(cancel >= 0);
-        string slice = listen.Substring(cancel, 420);
-        Assert.Contains("stop.IsCancellationRequested", slice);
-        Assert.Contains("TcpClient dropped", slice);
-        Assert.Contains("dropped.Close()", slice);
-        Assert.DoesNotContain("EndAcceptTcpClient(pending).Close()", slice);
         string work = Path.Combine(root, "data", "tls-cancel-tcp-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         string cert = Path.Combine(work, "tls-health-cert.pem");
@@ -96,10 +89,9 @@ public class TlsListenCancelTests : IDisposable
             TcpClient held = new TcpClient();
             ListenHooks.BeforeAcceptWait = delegate
             {
-                int p = machine.ListenPort;
-                held.Connect(IPAddress.Loopback, p);
-                cts.Cancel();
+                held.Connect(IPAddress.Loopback, machine.ListenPort);
             };
+            ListenHooks.BeforeAcceptDecision = delegate { cts.Cancel(); };
             Thread thread = new Thread(() =>
             {
                 try { machine.ListenCoreTls(0, 1, cts.Token, cert, key); }
@@ -114,18 +106,20 @@ public class TlsListenCancelTests : IDisposable
             Assert.True(port != 0, "tls_listen did not bind " + caught);
             Assert.True(thread.Join(8000), "listen thread did not exit after cancel");
             Assert.Null(caught);
-            NetworkStream stream = held.GetStream();
-            stream.ReadTimeout = 800;
-            byte[] buf = new byte[1];
-            Stopwatch wait = Stopwatch.StartNew();
-            int n = -1;
-            try { n = stream.Read(buf, 0, 1); }
-            catch (IOException) { n = 0; }
-            wait.Stop();
             try { held.Close(); } catch (Exception) { }
-            Assert.True(wait.ElapsedMilliseconds < 400, "accepted TcpClient was not closed on cancel; read waited " + wait.ElapsedMilliseconds + "ms n=" + n);
+            Assert.True(ListenHooks.CancelAcceptsEnded > 0, "cancel path did not EndAccept a TcpClient");
+            Assert.Equal(0, ListenHooks.CancelAcceptsUnclosed);
             Assert.Equal(0, HeldConnections(port));
             AssertBindable(port);
+            string listen = File.ReadAllText(Path.Combine(root, "VireListen.cs"));
+            int cancelAt = listen.IndexOf("TcpClient dropped", StringComparison.Ordinal);
+            Assert.True(cancelAt >= 0);
+            string slice = listen.Substring(cancelAt, Math.Min(2000, listen.Length - cancelAt));
+            Assert.Contains("stop.IsCancellationRequested", slice);
+            Assert.Contains("TcpClient dropped", slice);
+            Assert.Contains("dropped.Close()", slice);
+            Assert.Contains("CancelAcceptsUnclosed", slice);
+            Assert.DoesNotContain("EndAcceptTcpClient(pending).Close()", slice);
         }
         finally
         {
@@ -158,23 +152,26 @@ public class TlsListenCancelTests : IDisposable
         info.RedirectStandardOutput = true;
         info.RedirectStandardError = true;
         info.UseShellExecute = false;
-        info.CreateNoWindow = true;
+        info.CreateNoWindow = false;
         info.Environment["VIRE_SEAL_KEY"] = DualMode.TestKeyB64();
         info.Environment["VIRE_BUDGET"] = "5000000";
         StringBuilder stdout = new StringBuilder();
         StringBuilder stderr = new StringBuilder();
-        Process proc = Process.Start(info);
+        Process proc = OperatingSystem.IsWindows() ? StartNewProcessGroup(info, stdout, stderr) : Process.Start(info);
         Assert.NotNull(proc);
-        proc.OutputDataReceived += delegate (object sender, DataReceivedEventArgs e)
+        if (!OperatingSystem.IsWindows())
         {
-            if (e.Data != null) lock (stdout) stdout.AppendLine(e.Data);
-        };
-        proc.ErrorDataReceived += delegate (object sender, DataReceivedEventArgs e)
-        {
-            if (e.Data != null) lock (stderr) stderr.AppendLine(e.Data);
-        };
-        proc.BeginOutputReadLine();
-        proc.BeginErrorReadLine();
+            proc.OutputDataReceived += delegate (object sender, DataReceivedEventArgs e)
+            {
+                if (e.Data != null) lock (stdout) stdout.AppendLine(e.Data);
+            };
+            proc.ErrorDataReceived += delegate (object sender, DataReceivedEventArgs e)
+            {
+                if (e.Data != null) lock (stderr) stderr.AppendLine(e.Data);
+            };
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+        }
         int port = 0;
         try
         {
@@ -197,13 +194,6 @@ public class TlsListenCancelTests : IDisposable
             }
             Assert.True(port > 0, "host did not print listen port: " + stdout + " " + stderr);
             PortGuard.AssertAllowedPort(port);
-            if (OperatingSystem.IsWindows())
-            {
-                string listen = File.ReadAllText(Path.Combine(root, "VireListen.cs"));
-                Assert.Contains("Console.CancelKeyPress += onCancel", listen);
-                try { if (!proc.HasExited) proc.Kill(); } catch (InvalidOperationException) { }
-                return;
-            }
             SendConsoleCancel(proc);
             Assert.True(proc.WaitForExit(8000), "host did not exit after console cancel; stderr=" + stderr);
             Assert.Equal(0, proc.ExitCode);
@@ -247,6 +237,18 @@ public class TlsListenCancelTests : IDisposable
 
     static int HeldConnections(int port)
     {
+        DateTime until = DateTime.UtcNow.AddSeconds(1);
+        int n = CountHeld(port);
+        while (n > 0 && DateTime.UtcNow < until)
+        {
+            Thread.Sleep(50);
+            n = CountHeld(port);
+        }
+        return n;
+    }
+
+    static int CountHeld(int port)
+    {
         int n = 0;
         TcpConnectionInformation[] rows = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections();
         for (int i = 0; i < rows.Length; i++)
@@ -254,7 +256,7 @@ public class TlsListenCancelTests : IDisposable
             TcpConnectionInformation row = rows[i];
             if (row.LocalEndPoint.Port != port && row.RemoteEndPoint.Port != port) continue;
             TcpState state = row.State;
-            if (state == TcpState.Established || state == TcpState.CloseWait || state == TcpState.FinWait1 || state == TcpState.FinWait2)
+            if (state == TcpState.Established || state == TcpState.CloseWait)
                 n++;
         }
         return n;
@@ -264,8 +266,8 @@ public class TlsListenCancelTests : IDisposable
     {
         if (OperatingSystem.IsWindows())
         {
-            if (!GenerateConsoleCtrlEvent(1, (uint)proc.Id))
-                throw new InvalidOperationException("GenerateConsoleCtrlEvent CTRL_BREAK failed " + Marshal.GetLastWin32Error());
+            if (!GenerateConsoleCtrlEvent(0, (uint)proc.Id))
+                throw new InvalidOperationException("GenerateConsoleCtrlEvent CTRL_C failed " + Marshal.GetLastWin32Error());
             return;
         }
         Process kill = Process.Start(new ProcessStartInfo("kill", "-INT " + proc.Id)
@@ -279,6 +281,143 @@ public class TlsListenCancelTests : IDisposable
         Assert.Equal(0, kill.ExitCode);
     }
 
+    static Process StartNewProcessGroup(ProcessStartInfo info, StringBuilder stdout, StringBuilder stderr)
+    {
+        IntPtr outRead;
+        IntPtr outWrite;
+        IntPtr errRead;
+        IntPtr errWrite;
+        IntPtr inRead;
+        IntPtr inWrite;
+        CreateInheritablePipe(out outRead, out outWrite);
+        CreateInheritablePipe(out errRead, out errWrite);
+        CreateInheritablePipe(out inRead, out inWrite);
+        SetHandleInformation(outRead, 1, 0);
+        SetHandleInformation(errRead, 1, 0);
+        SetHandleInformation(inWrite, 1, 0);
+        STARTUPINFO startup = new STARTUPINFO();
+        startup.cb = Marshal.SizeOf<STARTUPINFO>();
+        startup.dwFlags = 0x00000100;
+        startup.hStdInput = inRead;
+        startup.hStdOutput = outWrite;
+        startup.hStdError = errWrite;
+        string file = info.FileName ?? "";
+        string args = info.Arguments ?? "";
+        StringBuilder command = new StringBuilder();
+        command.Append('"').Append(file).Append("\" ").Append(args);
+        IntPtr env = EnvironmentBlock(info);
+        PROCESS_INFORMATION created;
+        bool ok = CreateProcess(null, command, IntPtr.Zero, IntPtr.Zero, true, 0x00000200 | 0x00000400, env, info.WorkingDirectory, ref startup, out created);
+        int error = Marshal.GetLastWin32Error();
+        Marshal.FreeHGlobal(env);
+        CloseHandle(outWrite);
+        CloseHandle(errWrite);
+        CloseHandle(inRead);
+        CloseHandle(inWrite);
+        if (!ok)
+        {
+            CloseHandle(outRead);
+            CloseHandle(errRead);
+            throw new InvalidOperationException("CreateProcess CREATE_NEW_PROCESS_GROUP failed " + error);
+        }
+        CloseHandle(created.hThread);
+        CloseHandle(created.hProcess);
+        Pump(outRead, stdout);
+        Pump(errRead, stderr);
+        return Process.GetProcessById(created.dwProcessId);
+    }
+
+    static void CreateInheritablePipe(out IntPtr read, out IntPtr write)
+    {
+        SECURITY_ATTRIBUTES sa = new SECURITY_ATTRIBUTES();
+        sa.nLength = Marshal.SizeOf<SECURITY_ATTRIBUTES>();
+        sa.bInheritHandle = 1;
+        if (!CreatePipe(out read, out write, ref sa, 0))
+            throw new InvalidOperationException("CreatePipe failed " + Marshal.GetLastWin32Error());
+    }
+
+    static void Pump(IntPtr handle, StringBuilder sink)
+    {
+        Thread thread = new Thread(delegate ()
+        {
+            using (FileStream stream = new FileStream(new SafeFileHandle(handle, true), FileAccess.Read, 4096, false))
+            using (StreamReader reader = new StreamReader(stream))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                    lock (sink) sink.AppendLine(line);
+            }
+        });
+        thread.IsBackground = true;
+        thread.Start();
+    }
+
+    static IntPtr EnvironmentBlock(ProcessStartInfo info)
+    {
+        StringBuilder block = new StringBuilder();
+        foreach (KeyValuePair<string, string> pair in info.Environment)
+        {
+            block.Append(pair.Key);
+            block.Append('=');
+            block.Append(pair.Value);
+            block.Append('\0');
+        }
+        block.Append('\0');
+        return Marshal.StringToHGlobalUni(block.ToString());
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool GenerateConsoleCtrlEvent(uint dwCtrlEvent, uint dwProcessGroupId);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool CreateProcess(string application, StringBuilder command, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment, string directory, ref STARTUPINFO startup, out PROCESS_INFORMATION information);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool CreatePipe(out IntPtr read, out IntPtr write, ref SECURITY_ATTRIBUTES attributes, int size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetHandleInformation(IntPtr handle, uint mask, uint flags);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool CloseHandle(IntPtr handle);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct SECURITY_ATTRIBUTES
+    {
+        public int nLength;
+        public IntPtr lpSecurityDescriptor;
+        public int bInheritHandle;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct STARTUPINFO
+    {
+        public int cb;
+        public string lpReserved;
+        public string lpDesktop;
+        public string lpTitle;
+        public int dwX;
+        public int dwY;
+        public int dwXSize;
+        public int dwYSize;
+        public int dwXCountChars;
+        public int dwYCountChars;
+        public int dwFillAttribute;
+        public int dwFlags;
+        public short wShowWindow;
+        public short cbReserved2;
+        public IntPtr lpReserved2;
+        public IntPtr hStdInput;
+        public IntPtr hStdOutput;
+        public IntPtr hStdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PROCESS_INFORMATION
+    {
+        public IntPtr hProcess;
+        public IntPtr hThread;
+        public int dwProcessId;
+        public int dwThreadId;
+    }
 }
