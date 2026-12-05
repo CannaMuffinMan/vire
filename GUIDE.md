@@ -13,11 +13,11 @@ Vire has four runtimes.
 | Interpreter | .NET. Not native. `dotnet build` builds this interpreter. `dotnet run` runs it. CI job `publish` in `.github/workflows/check.yml` publishes `vire` and `vire.exe`. |
 | Native Windows x64 PE | Native gen1 from `src/pe.vire`. The file is `data/gen1.exe`. Job `native-selfhost-windows` in `.github/workflows/check.yml` runs `tools/native-selfhost-handoff.ps1`. |
 | Native Linux ELF | Native gen1 from `src/elf.vire`. The file is `data/gen1.elf`. Job `native-elf-linux` in `.github/workflows/native-elf.yml` runs `tools/native-elf-selfhost.sh`. |
-| VC bytecode | Sealed `VC2` file with magic `VIRE-VC2`. Not a PE or an ELF. Section 14 describes the seal. Job `selfhost` in `.github/workflows/check.yml` runs `tools/selfhost-check.sh`. That script checks sealed `.vc` stages. It does not check native PE or native ELF. |
+| VC bytecode | Sealed `VC2` file with magic `VIRE-VC2`. Not a PE or an ELF. Section 14 describes the seal. Job `selfhost` in `.github/workflows/check.yml` runs `tools/selfhost-check.sh`. That script checks sealed `.vc` stages. |
 
-Linux PE is unsupported. `tools/native-elf-selfhost.sh` does not call Wine, QEMU, or Unicorn. Windows CI executes the Windows x64 PE in job `native-selfhost-windows` in `.github/workflows/check.yml`. WSL does not run that job.
+Linux PE is unsupported. Job `native-selfhost-windows` in `.github/workflows/check.yml` runs on `windows-latest`.
 
-`tools/native-selfhost-handoff.ps1` and `tools/native-elf-selfhost.sh` call `dotnet exec` on the interpreter to write `data/gen1.hex`. `tools/native-selfhost-handoff.ps1` then writes `data/gen1.exe`. `tools/native-elf-selfhost.sh` then writes `data/gen1.elf`. `data/gen1.exe` and `data/gen1.elf` are the native programs.
+`tools/native-selfhost-handoff.ps1` and `tools/native-elf-selfhost.sh` call `dotnet exec` on the interpreter to write `data/gen1.hex`. `tools/native-selfhost-handoff.ps1` then writes `data/gen1.exe`. `tools/native-elf-selfhost.sh` then writes `data/gen1.elf`.
 
 ## 1. What a program is
 
