@@ -81,11 +81,18 @@ assert_closed() {
     echo "$name leaked fixture plaintext"
     exit 1
   fi
-  local label got
-  for label in "TAG TAMPER" "NONCE TAMPER" "CT TAMPER"; do
-    got="$(printf '%s\n' "$out" | grep -F "${label} REJECT" || true)"
-    if [[ "$got" != "${label} REJECT authentication failed" ]]; then
-      echo "$name tamper line want '${label} REJECT authentication failed' got '${got}'"
+  local line got
+  for line in \
+    "PLAINTEXT BLOB REJECT authentication failed" \
+    "TAG STRIPPED REJECT authentication failed" \
+    "CT TAMPER REJECT authentication failed" \
+    "TAG TAMPER REJECT authentication failed" \
+    "NONCE TAMPER REJECT authentication failed" \
+    "TRUNCATED BLOB REJECT truncated blob"
+  do
+    got="$(printf '%s\n' "$out" | grep -x -F "$line" || true)"
+    if [[ "$got" != "$line" ]]; then
+      echo "$name missing exact line '$line'"
       exit 1
     fi
   done
@@ -156,5 +163,5 @@ if [[ "$HOST_NORM" != "$ELF_NORM" ]]; then
   echo "HOST_ELF_MISMATCH"
   exit 1
 fi
-echo "PASS_AFTER at $AFTER_SHA host and gen1 ELF vault seal/open match; tag, nonce, and ciphertext tamper fail closed"
+echo "PASS_AFTER at $AFTER_SHA host and gen1 ELF roundtrip; plaintext, tag-stripped, flipped ct, flipped tag, and truncated blobs fail closed"
 echo "rebuild vault diff ok"

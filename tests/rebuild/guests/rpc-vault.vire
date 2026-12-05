@@ -67,17 +67,45 @@ define need_text with doc, name
   end
 end
 
-define reject_open with tag, got
+define reject_open with tag, got, why
   if (got at 0) == "bad"
     if (length with got) == 2
-      if (got at 1) == "authentication failed"
-        say tag + " REJECT authentication failed"
-        return 0
+      if (got at 1) == why
+        if why == "authentication failed"
+          say tag + " REJECT authentication failed"
+          return 0
+        end
+        if why == "truncated blob"
+          say tag + " REJECT truncated blob"
+          return 0
+        end
       end
     end
   end
   say tag + " FAIL closed"
   return 1
+end
+
+define cat_blob with ct, tag
+  let blob be aesCopyN with ct
+  let i be 0
+  let n be length with tag
+  while i < n
+    push with blob, (tag at i)
+    let i be i + 1
+  end
+  return blob
+end
+
+define open_blob with key, nonce, aad, blob
+  let n be length with blob
+  if n < 16
+    return ["bad", "truncated blob"]
+  end
+  let split be n - 16
+  let ct be slice with blob, 0, split
+  let tag be slice with blob, split, n
+  return aes_gcm_open with key, nonce, ct, aad, tag
 end
 
 define main
@@ -120,9 +148,10 @@ define main
   end
   let ct be sealed at 1
   let tag be sealed at 2
-  let opened be aes_gcm_open with key, nonce, ct, aad, tag
+  let blob be cat_blob with ct, tag
+  let opened be open_blob with key, nonce, aad, blob
   if (opened at 0) != "ok"
-    say "open FAIL " + (opened at 1)
+    say "open FAIL closed"
     let fails be fails + 1
   end
   if (opened at 0) == "ok"
@@ -134,27 +163,50 @@ define main
       let fails be fails + 1
     end
   end
-  let badTag be aesCopyN with tag
-  put (aesXor8 with (badTag at 0), 1) into badTag at 0
-  let tampTag be aes_gcm_open with key, nonce, ct, aad, badTag
-  let nfail be reject_open with "TAG TAMPER", tampTag
-  let fails be fails + nfail
-  let badNonce be aesCopyN with nonce
-  put (aesXor8 with (badNonce at 0), 1) into badNonce at 0
-  let tampNonce be aes_gcm_open with key, badNonce, ct, aad, tag
-  let nfail be reject_open with "NONCE TAMPER", tampNonce
-  let fails be fails + nfail
-  if (length with ct) < 1
+  if (length with pt) < 16
+    say "PLAINTEXT BLOB FAIL closed"
+    let fails be fails + 1
+  end
+  if (length with pt) >= 16
+    let plainGot be open_blob with key, nonce, aad, pt
+    let nfail be reject_open with "PLAINTEXT BLOB", plainGot, "authentication failed"
+    let fails be fails + nfail
+  end
+  if (length with ct) < 16
+    say "TAG STRIPPED FAIL closed"
+    let fails be fails + 1
+  end
+  if (length with ct) >= 16
+    let stripped be open_blob with key, nonce, aad, ct
+    let nfail be reject_open with "TAG STRIPPED", stripped, "authentication failed"
+    let fails be fails + nfail
+  end
+  if (length with blob) < 1
     say "CT TAMPER FAIL closed"
     let fails be fails + 1
   end
-  if (length with ct) >= 1
-    let badCt be aesCopyN with ct
-    put (aesXor8 with (badCt at 0), 1) into badCt at 0
-    let tampCt be aes_gcm_open with key, nonce, badCt, aad, tag
-    let nfail be reject_open with "CT TAMPER", tampCt
+  if (length with blob) >= 1
+    let badCtBlob be aesCopyN with blob
+    put (aesXor8 with (badCtBlob at 0), 1) into badCtBlob at 0
+    let ctGot be open_blob with key, nonce, aad, badCtBlob
+    let nfail be reject_open with "CT TAMPER", ctGot, "authentication failed"
     let fails be fails + nfail
   end
+  let badTagBlob be aesCopyN with blob
+  let last be (length with badTagBlob) - 1
+  put (aesXor8 with (badTagBlob at last), 1) into badTagBlob at last
+  let tagGot be open_blob with key, nonce, aad, badTagBlob
+  let nfail be reject_open with "TAG TAMPER", tagGot, "authentication failed"
+  let fails be fails + nfail
+  let badNonce be aesCopyN with nonce
+  put (aesXor8 with (badNonce at 0), 1) into badNonce at 0
+  let nonceTamp be aes_gcm_open with key, badNonce, ct, aad, tag
+  let nfail be reject_open with "NONCE TAMPER", nonceTamp, "authentication failed"
+  let fails be fails + nfail
+  let short be slice with blob, 0, 15
+  let truncGot be open_blob with key, nonce, aad, short
+  let nfail be reject_open with "TRUNCATED BLOB", truncGot, "truncated blob"
+  let fails be fails + nfail
   if fails == 0
     say "VAULT GUEST PASS"
   end
