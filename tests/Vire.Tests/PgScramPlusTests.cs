@@ -260,8 +260,13 @@ public class PgScramPlusTests
                         n = ssl.Read(buf, 0, buf.Length);
                         byte[] sasl = AuthSasl("SCRAM-SHA-256-PLUS", "SCRAM-SHA-256");
                         ssl.Write(sasl, 0, sasl.Length);
-                        n = ssl.Read(buf, 0, buf.Length);
-                        if (n > 0) captured = Encoding.Latin1.GetString(buf, 0, n);
+                        DateTime until = DateTime.UtcNow.AddSeconds(5);
+                        while (DateTime.UtcNow < until && captured.IndexOf("SCRAM-SHA-256-PLUS", StringComparison.Ordinal) < 0)
+                        {
+                            n = ssl.Read(buf, 0, buf.Length);
+                            if (n <= 0) break;
+                            captured = captured + Encoding.Latin1.GetString(buf, 0, n);
+                        }
                         int rAt = captured.IndexOf(",r=", StringComparison.Ordinal);
                         if (rAt < 0) return;
                         string cn = captured.Substring(rAt + 3).TrimEnd('\0');
@@ -432,15 +437,15 @@ public class PgScramPlusTests
         san.AddDnsName("localhost");
         san.AddIpAddress(IPAddress.Loopback);
         req.CertificateExtensions.Add(san.Build());
-        using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+        using (X509Certificate2 minted = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
         {
             string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-            byte[] pfx = cert.Export(X509ContentType.Pfx, password);
+            byte[] pfx = minted.Export(X509ContentType.Pfx, password);
             try { return VireTls.LoadPkcs12ForListen(pfx, password); }
             finally
             {
                 CryptographicOperations.ZeroMemory(pfx);
-                VireTls.ReleaseListenCertificate(cert);
+                VireTls.ReleaseListenCertificate(minted);
             }
         }
     }

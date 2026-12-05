@@ -23,6 +23,7 @@ public class CompilerStageTests
         AssertSame(root, Path.Combine("src", "rt-tls-pe-blob.txt"), Path.Combine("data", "src", "rt-tls-pe-blob.txt"));
         AssertSame(root, Path.Combine("src", "rt-tls-pe-pins.txt"), Path.Combine("data", "src", "rt-tls-pe-pins.txt"));
         AssertSame(root, Path.Combine("src", "rt-tls-pe-fixes.txt"), Path.Combine("data", "src", "rt-tls-pe-fixes.txt"));
+        AssertSame(root, Path.Combine("src", "rt-tls-pe-names.txt"), Path.Combine("data", "src", "rt-tls-pe-names.txt"));
         AssertSame(root, Path.Combine("src", "rt-tls-elf-blob.txt"), Path.Combine("data", "src", "rt-tls-elf-blob.txt"));
         AssertSame(root, Path.Combine("src", "rt-tls-elf-pins.txt"), Path.Combine("data", "src", "rt-tls-elf-pins.txt"));
         AssertSame(root, Path.Combine("src", "rt-tls-elf-fixes.txt"), Path.Combine("data", "src", "rt-tls-elf-fixes.txt"));

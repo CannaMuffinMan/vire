@@ -209,7 +209,10 @@ try {
     $env:VIRE_BUDGET = $null
     & dotnet exec $VireDll --compiler compile-native.vire data/writer.vire data/writer.hex | Write-Host
     if ($LASTEXITCODE -ne 0) { throw "base writer compile" }
-} finally { Pop-Location }
+} finally {
+    Pop-Location
+    $env:VIRE_BUDGET = "5000000"
+}
 Convert-HexToExe (Join-Path $baseTree "data/writer.hex") (Join-Path $Work "writer-base.exe")
 $baseMore = [string](& git show "${BaseSha}:src/rt-more.vire")
 if ($baseMore.Contains("iat_mv")) {
@@ -281,10 +284,10 @@ function Invoke-FuzzJson([int]$Seed, [int]$Iters) {
             for ($i = 0; $i -lt $buf.Length; $i++) { $buf[$i] = [char]$rng.Next(1, 127) }
             $raw = -join $buf
         }
-        [IO.File]::WriteAllText((Join-Path $Root "data\fuzz-in.txt"), $raw)
+        [IO.File]::WriteAllText((Join-Path $Work "data\fuzz-in.txt"), $raw)
         $hostOut = & dotnet exec $VireDll "data/native-security/jsonfuzz.vire" 2>&1 | Out-String
         $hostCode = $LASTEXITCODE
-        $pe = Start-Process -FilePath (Join-Path $Work "jsonfuzz.exe") -WorkingDirectory $Root -Wait -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $Work "j.out") -RedirectStandardError (Join-Path $Work "j.err")
+        $pe = Start-Process -FilePath (Join-Path $Work "jsonfuzz.exe") -WorkingDirectory $Work -Wait -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $Work "j.out") -RedirectStandardError (Join-Path $Work "j.err")
         if ($pe.ExitCode -eq -1073741819) { throw "JSON PE AV on seed $Seed iter $n" }
         $peOut = if (Test-Path (Join-Path $Work "j.out")) { Get-Content -Raw (Join-Path $Work "j.out") } else { "" }
         $hostOk = ($hostOut -match "(?m)^OK") -or ($hostOut.Trim().StartsWith("OK"))
@@ -324,9 +327,9 @@ function Invoke-FuzzPg([int]$Seed, [int]$Iters) {
     for ($n = 0; $n -lt $Iters; $n++) {
         $chars = New-Object char[] ($rng.Next(0, 64))
         for ($i = 0; $i -lt $chars.Length; $i++) { $chars[$i] = [char]$rng.Next(1, 127) }
-        [IO.File]::WriteAllText((Join-Path $Root "data\fuzz-in.txt"), (-join $chars))
+        [IO.File]::WriteAllText((Join-Path $Work "data\fuzz-in.txt"), (-join $chars))
         $null = & dotnet exec $VireDll "data/native-security/pgfuzz.vire" 2>&1
-        $pe = Start-Process -FilePath (Join-Path $Work "pgfuzz.exe") -WorkingDirectory $Root -Wait -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $Work "p.out") -RedirectStandardError (Join-Path $Work "p.err")
+        $pe = Start-Process -FilePath (Join-Path $Work "pgfuzz.exe") -WorkingDirectory $Work -Wait -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $Work "p.out") -RedirectStandardError (Join-Path $Work "p.err")
         if ($pe.ExitCode -eq -1073741819) { throw "PG PE AV iter $n" }
     }
     Write-Host "fuzz_pg seed=$Seed iters=$Iters"

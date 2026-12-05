@@ -1,3 +1,30 @@
+function Snapshot-UserCngKeys {
+    $d = Join-Path $env:APPDATA "Microsoft\Crypto\Keys"
+    $h = @{}
+    if (Test-Path -LiteralPath $d) {
+        Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | ForEach-Object { $h[$_.Name] = $true }
+    }
+    return $h
+}
+
+function Forget-NewUserCngKeys($before, $item) {
+    if ($null -eq $before) { return }
+    if (-not $item) { $item = "item" }
+    $d = Join-Path $env:APPDATA "Microsoft\Crypto\Keys"
+    if (-not (Test-Path -LiteralPath $d)) { return }
+    Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | ForEach-Object {
+        if (-not $before.ContainsKey($_.Name)) {
+            $n = $_.Length
+            try {
+                Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop
+                Write-Output ("KEY_CLEANUP item=" + $item + " file=" + $_.Name + " bytes=" + $n)
+            } catch {
+                Write-Output ("KEY_CLEANUP_FAIL item=" + $item + " file=" + $_.Name + " bytes=" + $n)
+            }
+        }
+    }
+}
+
 function Write-VireHostInfo {
     Write-Output ("os " + [System.Runtime.InteropServices.RuntimeInformation]::OSDescription)
     Write-Output ("framework " + [System.Runtime.InteropServices.RuntimeInformation]::FrameworkDescription)

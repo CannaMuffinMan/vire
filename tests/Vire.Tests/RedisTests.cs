@@ -11,6 +11,7 @@ public class RedisTests
         Assert.Contains("rediss://", lib);
         Assert.Contains("redis_open_tls", lib);
         Assert.Contains("redis_open_rediss", lib);
+        Assert.Contains("tls_wrap", lib);
         Assert.Contains("tls_connect", lib);
         Assert.Contains("tls_send", lib);
         Assert.Contains("redis_auth_tls", lib);
@@ -28,6 +29,8 @@ public class RedisTests
         Assert.Contains("127.0.0.1", tlsPs);
         Assert.Contains("f085dff6770513cfc9660f1a712967e177cf5b50", tlsPs);
         Assert.Contains("redis-tls-stub", tlsPs);
+        Assert.Contains("redis-tls-verify-run.vire", tlsPs);
+        Assert.Contains("empty-ca ", tlsPs);
         Assert.Contains("tls-port", tlsPs);
         Assert.DoesNotContain("Set-MpPreference", tlsPs);
         string tlsSh = File.ReadAllText(Path.Combine(root, "tools", "redis-tls-prove-linux.sh"));

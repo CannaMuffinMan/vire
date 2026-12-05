@@ -244,6 +244,7 @@ public class HarnessTests
         Regex charMethod = new Regex(@"\[char\]\d+\.", RegexOptions.CultureInvariant);
         Regex coalesce = new Regex(@"\?\?");
         Regex memberNull = new Regex(@"\?\.\w");
+        Regex processStartTypo = new Regex(@"\[System\.Diagnostics\.ProcessStart\(");
         List<string> bad = new List<string>();
         foreach (string path in files)
         {
@@ -251,6 +252,8 @@ public class HarnessTests
             string rel = path.Substring(root.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             if (charMethod.IsMatch(text))
                 bad.Add(rel + " [char]N.Method() is not Windows PowerShell 5.1");
+            if (processStartTypo.IsMatch(text))
+                bad.Add(rel + " Process::Start missing colons");
             if (Path.GetFileName(path) == "check-ps51-parse.ps1") continue;
             if (coalesce.IsMatch(text))
                 bad.Add(rel + " coalesce");

@@ -177,7 +177,7 @@ if [[ "$verify_code" != "0" ]]; then
   echo "host verify negatives exit $verify_code"
   exit 1
 fi
-for n in "wrong-host " "untrusted-ca " "PG TLS VERIFY pass"; do
+for n in "wrong-host " "untrusted-ca " "empty-ca " "PG TLS VERIFY pass"; do
   if ! grep -Fq "$n" <<<"$verify_out"; then
     echo "host missing $n"
     exit 1
