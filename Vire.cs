@@ -383,7 +383,7 @@ sealed class Machine
         "round", "pick", "clear", "hash", "digest", "hmac", "hex", "chr", "seal", "run", "sources", "args", "bytes", "listen", "halt", "foreign", "build", "idiv", "extend", "shl8",
         "connect", "send", "recv", "close", "resolve",
         "tls_connect", "tls_wrap", "tls_listen", "tls_send", "tls_recv", "tls_close", "tls_peer_cert", "tls_end_point",
-        "start", "wait", "result", "linux"
+        "start", "wait", "result", "linux", "getenv"
     });
 
     public Machine(Dictionary<string, Func> funcs, string root)
@@ -932,6 +932,12 @@ sealed class Machine
         if (name == "now") return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         if (name == "ticks") return ClockTicks();
         if (name == "linux") return OperatingSystem.IsLinux();
+        if (name == "getenv")
+        {
+            string key = args[0] as string;
+            if (key == null) throw new VireError("getenv needs text", line, col);
+            return Environment.GetEnvironmentVariable(key) ?? "";
+        }
         if (name == "fetch")
         {
             string url = args[0] as string;
