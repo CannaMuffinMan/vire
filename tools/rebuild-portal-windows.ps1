@@ -1,5 +1,3 @@
-# Compile rpc/dev/dashboard guests to native and match Linux portal JSON contracts.
-# Linux ELF is not Windows PE proof. CouchStation must compile with pe.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
@@ -217,13 +215,10 @@ try {
     Stop-OwnedProcessTree $hostDevSt.Id
     Stop-OwnedProcessTree $natDevSt.Id
 
-    if ($OnWindows) {
-        Write-Host ("PASS_AFTER at " + $AfterSha + " host-vs-PE portal JSON")
-    } else {
-        Write-Host ("LINUX_ELF_NOT_PE pass_after_sha " + $AfterSha)
-        Write-Host "CouchStation PE proof: powershell -NoProfile -ExecutionPolicy Bypass -File tools/rebuild-portal-windows.ps1"
-        Write-Host ("PASS_AFTER at " + $AfterSha + " host-vs-native portal JSON (ELF, not PE)")
+    if (-not $OnWindows) {
+        throw ("LINUX_ELF_NOT_PE sha=" + $AfterSha + " (PASS_AFTER is Windows PE only)")
     }
+    Write-Host ("PASS_AFTER at " + $AfterSha + " host-vs-PE portal JSON")
 } finally {
     Stop-AllOwnedTrees
 }
