@@ -1,6 +1,6 @@
 # fcgbds-dashboard-go blocked (no stubs)
 
-TODO(VIRE-FINISH-NOW): remaining dashboard-go routes/headers stay off host listen.
+Remaining dashboard-go routes/headers stay off host listen.
 
 - static HTML from the private Next export (`dist-sandbox.json` is public sandbox HTML, parse_only)
 - Go `Location: /obs-transparency` on `/obs` (guest body is JSON `status` 307)

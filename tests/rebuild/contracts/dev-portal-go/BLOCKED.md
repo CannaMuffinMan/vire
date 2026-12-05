@@ -1,6 +1,6 @@
 # dev-portal-go blocked (no stubs)
 
-TODO(VIRE-FINISH-NOW): remaining cookie/JWT/proxy/static routes stay private or wait for a guest argv.
+Remaining cookie/JWT/proxy/static routes stay private or wait for a guest argv.
 
 - cookie page gate HTML when `DEV_PORTAL_DIST` is a private Next export
 - JWT session POST success Set-Cookie wire bytes

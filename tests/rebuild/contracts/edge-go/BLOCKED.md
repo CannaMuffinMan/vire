@@ -1,6 +1,6 @@
 # edge-go blocked (no stubs)
 
-TODO(VIRE-FINISH-NOW): remaining Host-map/maintenance/payments behaviors stay off this public tree.
+Remaining Host-map/maintenance/payments behaviors stay off this public tree.
 
 - reverse-proxy `Host` map to `*.railway.internal`
 - `Location` rewrite, `X-Forwarded-Host` / `X-Forwarded-Proto`

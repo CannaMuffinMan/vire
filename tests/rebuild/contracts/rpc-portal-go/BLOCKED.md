@@ -1,6 +1,6 @@
 # rpc-portal-go blocked (no stubs)
 
-TODO(VIRE-FINISH-NOW): remaining routes stay out of host listen until a later guest lane.
+Remaining routes stay out of host listen until a later guest lane.
 
 - GET `/api/holdings` with a live node (outbound HTTP, wallet rows, `updatedAt`)
 - GET `/api/rpc` with `FCGBC_BASE_URL` set (outbound JSON-RPC)
