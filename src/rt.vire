@@ -1080,6 +1080,16 @@ define parkRuntime with image, labels
   let image be emitU64 with image, 29
   let image be emitList with image, [100, 101, 102, 105, 110, 105, 116, 105, 111, 110, 115, 32, 99, 97, 108, 108, 101, 100, 32, 116, 111, 111, 32, 100, 101, 101, 112, 108, 121]
   let image be emitU8 with image, 0
+  ~ intern_tab is immutable char cells. Park it before frame_base so PE
+  ~ .text (0x60000020) and ELF RX cover it. RW .data starts at frame_base.
+  pin with labels, "intern_tab", image
+  let internI be 0
+  while internI < 128
+    let image be emitU64 with image, 1
+    let image be emitU8 with image, internI
+    let image be emitList with image, [0, 0, 0, 0, 0, 0, 0]
+    let internI be internI + 1
+  end
   let image be alignTo with image, 4096
   pin with labels, "frame_base", image
   let image be emitU64 with image, 0
@@ -1130,14 +1140,6 @@ define parkRuntime with image, labels
   while absI < 1024
     let image be emitU8 with image, 0
     let absI be absI + 1
-  end
-  pin with labels, "intern_tab", image
-  let internI be 0
-  while internI < 128
-    let image be emitU64 with image, 1
-    let image be emitU8 with image, internI
-    let image be emitList with image, [0, 0, 0, 0, 0, 0, 0]
-    let internI be internI + 1
   end
   pin with labels, "written", image
   let image be emitU64 with image, 0
