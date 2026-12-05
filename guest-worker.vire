@@ -1,8 +1,8 @@
-~ Native worker-go skeleton (no HTTP). Env cases are argv KEY=VALUE
-~ because guests have no getenv. Lines match Go stderr; Vire say is stdout.
-~ Contract: tests/rebuild/contracts/worker-go.json
-
 define envGet with key
+  let fromEnv be getenv with key
+  if fromEnv != ""
+    return fromEnv
+  end
   let needle be key + "="
   let n be length with args
   let i be 0
