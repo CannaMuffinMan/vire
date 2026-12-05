@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Host compile-native + Unicorn: gc-kind-stress and gc-churn.
-# gc-churn needs a high insn cap; bump after a successful collection is << 32MB.
-# SHARD_INDEX / SHARD_TOTAL select a disjoint subset of the 52 cases (default 0/1 = all).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
