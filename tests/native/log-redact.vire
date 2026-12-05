@@ -15,6 +15,10 @@ define main
     say "missing msg"
     halt with 1
   end
+  if (find with line, "probe token=***") < 0
+    say "missing redacted probe"
+    halt with 1
+  end
   if (find with line, token) >= 0
     say "token leaked"
     halt with 1
