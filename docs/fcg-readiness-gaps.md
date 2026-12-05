@@ -6,7 +6,7 @@ Snapshot of `cursor/vire-4h-rollup` HEAD at this PR. Caps stay arena **33554432*
 
 Private `CannaMuffinMan/fcgcpa-prod` **was readable** on this token (`AGENTS.md`, `api/prisma/schema.prisma`). Prisma `datasource` is PostgreSQL via `DATABASE_URL`. Node `api/` is the write path. `api-go/` is a non-deployed sidecar. Do not copy secrets, dist HTML, or live handler bodies into this public repo.
 
-In flight (do not duplicate): [PR #178](https://github.com/CannaMuffinMan/vire/pull/178) (`src/rt-net.vire` catch-frame restore), [PR #176](https://github.com/CannaMuffinMan/vire/pull/176) (auth tests), [PR #158](https://github.com/CannaMuffinMan/vire/pull/158) (this rollup into `cursor/vire-cleanup-integration`), draft [PR #142](https://github.com/CannaMuffinMan/vire/pull/142), draft [PR #135](https://github.com/CannaMuffinMan/vire/pull/135). Plan [PR #43](https://github.com/CannaMuffinMan/vire/pull/43) still holds S1-S8 / L5 wording.
+In flight (do not duplicate): [PR #178](https://github.com/CannaMuffinMan/vire/pull/178) (269 files: `src/rt-net.vire`, `src/rt-ws.vire`, `src/rt-more.vire`, `data/src/` copies, `VireTls.cs`, `IlCov.cs`, `tools/win-probe-w.ps1`, fuzz corpus), [PR #176](https://github.com/CannaMuffinMan/vire/pull/176) (`tests/Vire.Tests/NativeChainAuthTests.cs` only), [PR #158](https://github.com/CannaMuffinMan/vire/pull/158) (this rollup into `cursor/vire-cleanup-integration`, 759 files), draft [PR #142](https://github.com/CannaMuffinMan/vire/pull/142) (152 files onto `windows-pe-proof-fixes`), draft [PR #135](https://github.com/CannaMuffinMan/vire/pull/135) (331 files onto `native-compiler`). Plan [PR #43](https://github.com/CannaMuffinMan/vire/pull/43) is `docs/finish-line-plan.md` and `docs/finish-line-dispatch.md` only.
 
 Status keys:
 
@@ -76,14 +76,14 @@ Do not treat 6656 bytes on #178 as license to add DNS+signals+headers in one PE.
 
 ## 3. Lane map
 
-Base for every new lane is **`cursor/vire-4h-rollup`** unless the row says it serializes. Lanes do not share writable files. `#178` owns `src/rt-net.vire` and `data/src/rt-net.vire` until it lands.
+Base for every new lane is **`cursor/vire-4h-rollup`** unless the row says it serializes. Lanes do not share writable files. Until #178 lands it owns `src/rt-net.vire`, `src/rt-ws.vire`, `src/rt-more.vire`, matching `data/src/` copies, `VireTls.cs`, `IlCov.cs`, and `tools/win-probe-w.ps1`. Until #176 lands it owns `tests/Vire.Tests/NativeChainAuthTests.cs`.
 
 Rank is critical-path order. **S** = serialize. **P** = parallel.
 
 | # | Rank | Title | Writes | Must not touch | Windows PE | Acceptance |
 |---|---|---|---|---|---|---|
-| L1 | 1 S | Compact gen1 under 999424 and itemCap | `compile-native.vire`, `src/asm.vire`, `src/pe.vire`, `data/src/pe.vire`, `data/src/asm.vire` if staged | `src/rt-net.vire`, packed r4 blobs, `Vire.cs` | yes | Fail-before: HEAD gen1 **999424** and `list is too large` on a 2-stmt emit (repro from `ROLLUP.md`). Pass-after: `tools/native-elf-selfhost.sh` gen1=gen2 ×3 and `gen1_exe_bytes` **<= 983040** (leave >=16KiB). Caps grep unchanged. |
-| L2 | 2 S after L1+#178 | PE `tls_listen` execute | `src/rt-tls-pe.vire`, `tools/tls-schannel-windows.ps1` (drop TODO) | `src/rt-net.vire`, `src/pe.vire` unless L1 landed | **yes** | Fail-before: script exit 1 (CouchStation 50f01259). Pass-after: `tools/tls-schannel-windows.ps1` GET `/health` TLS 1.2, TLS 1.0 fail, plaintext fail. Linux ELF already green. |
+| L1 | 1 S | Compact gen1 under 999424 and itemCap | `compile-native.vire`, `src/asm.vire`, `src/pe.vire`, `data/src/pe.vire`, `data/src/asm.vire` if staged | #178 files (`rt-net`, `rt-ws`, `rt-more`, `VireTls.cs`), packed r4 blobs, `Vire.cs` | yes | Fail-before: HEAD gen1 **999424** and `list is too large` on a 2-stmt emit (repro from `ROLLUP.md`). Pass-after: `tools/native-elf-selfhost.sh` gen1=gen2 ×3 and `gen1_exe_bytes` **<= 983040** (leave >=16KiB). Caps grep unchanged. |
+| L2 | 2 S after L1+#178 | PE `tls_listen` execute | `src/rt-tls-pe.vire`, `tools/tls-schannel-windows.ps1` (drop TODO) | #178 files, `src/pe.vire` unless L1 landed | **yes** | Fail-before: script exit 1 (CouchStation 50f01259). Pass-after: `tools/tls-schannel-windows.ps1` GET `/health` TLS 1.2, TLS 1.0 fail, plaintext fail. Linux ELF already green. |
 | L3 | 2 S after L1, parallel L2 | PE `tls_wrap` PONG | `src/rt-tls-pe.vire` only if L2 is not in flight; else wait. Prefer `tools/pg-redis-tls-windows.ps1` + `tools/VireProof/ProofTls.cs` harness-only if blob unchanged | L2 files if L2 open. `src/rt-pg.vire` | **yes** | Fail-before: `PE tls_wrap ping missing PONG`. Pass-after: script prints PONG, hostname verify on, empty CA fail. |
 | L4 | 3 P | S6 clean-machine recipe | `tools/native-clean-machine.sh`, `tools/native-clean-machine.ps1`, `docs/native-clean-machine.md` | README until L5, any `src/` | no (script can invoke PE on Windows) | Fail-before: no script, `command -v dotnet` still required after gen1 exists. Pass-after: PATH without dotnet, `./data/gen1` (ELF) compiles hello. Windows sibling uses `gen1.exe`. |
 | L5 | 3 P | S8 docs split | `GUIDE.md` § runtime table only if L4 owns new doc; this lane `README.md` | `GUIDE.md` if split: **serialize README vs GUIDE** as L5a README, L5b GUIDE | no | Fail-before: README implies `dotnet` is native. Pass-after: names interpreter vs gen1 PE vs ELF vs VC bytecode. |
@@ -93,8 +93,8 @@ Rank is critical-path order. **S** = serialize. **P** = parallel.
 | L7 | 4 P after L1 | Guest `getenv` builtin | `Vire.cs` env builtin, `Compiled.cs`, `src/rt-linux.vire` already has scan, new `src/rt-env.vire` | `compile-native.vire` until L1 done. `guest-worker.vire` in L8 | yes | Fail-before: `guest-worker.vire` cannot see real env. Pass-after: guest prints length of `FCG_API_TOKEN` fixture (not the value). Missing key empty. |
 | L8 | 4 P | Worker env uses getenv once L7 lands | `guest-worker.vire`, `tests/rebuild/contracts/worker-go.json` | `src/` | no | Fail-before: argv-only. Pass-after: `PAYMENTS_ENABLED=true` as env (not argv) exits 1 with the Go line. |
 | L9 | 5 P | DNS PE adapters (after L1) | `src/rt-dns.vire`, `docs/native-dns.md` | `src/pe.vire` **serialize with L1**. If L1 open, this lane waits. | **yes** | Fail-before: PE only `data/vire-dns`. Pass-after: `tools/native-dns-windows.ps1` without fixture file still hits loopback stub via 127.0.0.1:53 **or** documents adapters still blocked. Do not add non-loopback connect. |
-| L10 | 5 P | SIGTERM listen drain | new `src/rt-signal.vire`, `tests/rebuild/guests/signal-listen.vire`, `tools/signal-listen-linux.sh` | `src/pe.vire` (IAT) serialize L1. `src/rt-net.vire` serialize #178 | yes later | Fail-before: kill -TERM leaves process or RST. Pass-after: 10 GETs then TERM, last response complete, exit 0. |
-| L11 | 5 P | Structured log helper | new `src/rt-log.vire`, `tests/native/log-redact.vire` | `src/rt-net.vire` | no | Fail-before: token in stdout. Pass-after: JSON line `level`/`msg`, env token redacted. |
+| L10 | 5 P | SIGTERM listen drain | new `src/rt-signal.vire`, `tests/rebuild/guests/signal-listen.vire`, `tools/signal-listen-linux.sh` | `src/pe.vire` (IAT) serialize L1. #178 `rt-net`/`rt-ws`/`rt-more` | yes later | Fail-before: kill -TERM leaves process or RST. Pass-after: 10 GETs then TERM, last response complete, exit 0. |
+| L11 | 5 P | Structured log helper | new `src/rt-log.vire`, `tests/native/log-redact.vire` | #178 files | no | Fail-before: token in stdout. Pass-after: JSON line `level`/`msg`, env token redacted. |
 | L12 | 5 P | Portal PE twins (stub today) | `tools/rebuild-portal-windows.ps1` only | guests, contracts | **yes** | Fail-before: script `exit 1` (`docs/FINISH-LIST.md`). Pass-after: host vs PE on existing portal JSON. |
 | L13 | 5 P | FCGBDS worker PE | `tools/rebuild-fcgbds-worker-windows.ps1`, `tools/rebuild-fcgbds-heartbeat-windows.ps1` | `guest-fcgbds.vire` unless header terminator needs a **new** guest file | **yes** | Fail-before: PE unproven (`tests/rebuild/FCGBDS-WORKER.md`). Pass-after: heartbeat `sessionId` host==PE. |
 | L14 | 6 P | rpc-portal missing fixtures | `tests/rebuild/contracts/rpc-portal-go/*.json` **new files only**, `tests/rebuild/contracts/rpc-portal-go/BLOCKED.md` | `src/`, other services' contracts | no | Copy from private `docs/vire-contracts/rpc-portal-go.md`. No secrets. Fail-before: holdings/rpc/dev vault rows missing. Pass-after: JSON exists and harness lists them. Implementation is a later guest lane. |
@@ -104,7 +104,7 @@ Rank is critical-path order. **S** = serialize. **P** = parallel.
 | L18 | 6 P | Record Prisma SQL contracts | new `tests/rebuild/contracts/pg/` markdown+JSON from schema names only | `src/rt-pg.vire` | no | Fail-before: no SQL fixtures. Pass-after: `SELECT 1` plus named tables from `api/prisma/schema.prisma` without row data. |
 | L19 | 7 P after L1+#178 | Extra listen headers | `src/rt-net.vire` packed overlay **after #178 merges**, `VireListen.cs` | compaction files | yes | Fail-before: capabilities Cache-Control is `no-store`. Pass-after: allowlisted extra names from a **new** contract file only. |
 | L20 | 7 P | Guest clock for `ts` | new `src/rt-clock.vire`, sidecar health guest **copy** `tests/rebuild/guests/fcgbds-go-clock.vire` | existing `guest-fcgbds.vire` if #153 owns it. Use a new guest file. | no | Fail-before: `"now"` / omitted `ts`. Pass-after: RFC3339 parses, not compared equal to Go. |
-| L21 | 8 P | F5 residual TOCTOU document or widen | `FINDINGS-LEDGER.md`, `tools/native-sec-linux-toctou.sh` | `src/rt-more.vire` if a code fix, **serialize vs any path IAT lane** | yes if code | Fail-before: documented window. Pass-after: recipe 0 outside hits or an explicit residual sentence. No cap raise. |
+| L21 | 8 P | F5 residual TOCTOU document or widen | `FINDINGS-LEDGER.md`, `tools/native-sec-linux-toctou.sh` | `src/rt-more.vire` (#178). Code fix waits for #178. | yes if code | Fail-before: documented window. Pass-after: recipe 0 outside hits or an explicit residual sentence. No cap raise. |
 | L22 | 8 P | F4 intern in `.data` | `FINDINGS-LEDGER.md` plus test in `tests/Vire.Tests/` new file | `src/pe.vire` serialize L1 | yes | Fail-before: intern in RW. Pass-after: copy-before-NUL still holds; W^X probe. |
 | L23 | 8 P | F6 prepare-fail skip | `tests/Vire.Tests/` new file, `tools/native-sec-windows.ps1` **if #178 not using it** | VEH in `src/rt.vire` serialize | yes | Fail-before: junctioned `data\` skips log. Pass-after: named skip or bind success. |
 | L24 | 9 P | AES vault **guest** against fixture JSON | `tests/rebuild/guests/rpc-vault.vire`, `tools/rebuild-vault-diff.sh` | `src/rt-aes.vire` | no | Fail-before: no vault guest. Pass-after: seal/open roundtrip on fixture key. Admin password stays out of this public repo. |
@@ -113,7 +113,7 @@ Rank is critical-path order. **S** = serialize. **P** = parallel.
 **Serialize clusters**
 
 1. L1 (`compile-native` / `asm` / `pe`) then L9/L10 IAT then stop.
-2. #178 then L19 `rt-net`.
+2. #178 then L19 `rt-net`. Do not edit `src/rt-more.vire` or `src/rt-ws.vire` while #178 is open.
 3. L2 then L3 if both edit `rt-tls-pe.vire` (one writer).
 4. L7 then L8.
 5. Do not start L24 product vault until L14 fixtures exist.
@@ -122,13 +122,17 @@ Rank is critical-path order. **S** = serialize. **P** = parallel.
 
 ## 4. Loose ends (`TODO` / `FIXME` / `XXX` / `HACK`)
 
-Grep of `src/`, `tools/`, `tests/` on this SHA. `FIXME` and `XXX` as markers: none. `HACKED` is the F5/F7 outside-write probe string, not a TODO.
+Grep of `src/`, `tools/`, `tests/` on this SHA found **26** pattern hits. There is no `FIXME`. Seven lines are live `TODO(VIRE-FINISH-NOW)` markers. The rest are `mktemp` `XXXXXX` templates, JSON `\uXXXX` comments, the fixture string `HACKED`, or tests that require the marker to stay absent. A case-insensitive extra hit is the Python list `todo` in `tools/patch-rt-net-r4-dns.py` (about lines 218-234). That is a variable, not a marker.
 
 | File:line | Text | Class |
 |---|---|---|
 | `tools/tls-schannel-windows.ps1:1` | `TODO(VIRE-FINISH-NOW)` PE tls_listen exit 1 | **fix-now** (L2) |
 | `tools/pg-redis-tls-windows.ps1:1` | `TODO(VIRE-FINISH-NOW)` PE tls_wrap ping missing PONG | **fix-now** (L3) |
-| `tools/pg-scram-plus-prove.sh:34` | greps historical PLUS TODO on a **pin** SHA | **obsolete** as product TODO. Keep as FAIL_BEFORE pin. |
+| `tools/pg-scram-plus-prove.sh:15,34,35` | `mktemp` `XXXXXX` plus FAIL_BEFORE pin of PLUS TODO at `6693e0e` | **obsolete** as product TODO. Keep the pin. |
+| `tools/pg-prove-linux.sh:16` | `mktemp` `XXXXXX` | **obsolete** |
+| `tools/pg-tls-prove-linux.sh:17` | `mktemp` `XXXXXX` | **obsolete** |
+| `tools/redis-tls-prove-linux.sh:17` | `mktemp` `XXXXXX` | **obsolete** |
+| `src/rt-json.vire:10` | comment `\uXXXX` | **obsolete** |
 | `tests/rebuild/contracts/rpc-portal-go/BLOCKED.md:3` | remaining routes | **issue** (L14). FINISH-LIST calls the in-tree goldens **done**. |
 | `tests/rebuild/contracts/edge-go/BLOCKED.md:3` | Host-map / maintenance / payments | **issue** (L15) |
 | `tests/rebuild/contracts/dev-portal-go/BLOCKED.md:3` | cookie/JWT/proxy/static remainder | **issue** (L16) |
