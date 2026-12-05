@@ -84,8 +84,12 @@ Item "build-tests" {
 
 Item "native-pe-query-only-400" {
     $VireDll = Get-VireDll $Root
-    $src = "tests/native/listen-recv0.vire"
-    if (-not (Test-Path (Join-Path $Root $src))) { throw "missing listen-recv0.vire" }
+    $guest = Join-Path $Root "tests/native/listen-recv0.vire"
+    if (-not (Test-Path $guest)) { throw "missing listen-recv0.vire" }
+    $stage = Join-Path $Root "data/native-listen-recv0"
+    New-Item -ItemType Directory -Force -Path $stage | Out-Null
+    Copy-Item $guest (Join-Path $stage "listen-recv0.vire") -Force
+    $src = "data/native-listen-recv0/listen-recv0.vire"
     $outPath = Join-Path $Root "data/win-probe-w-listen.exe"
     Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel $src -HexRel "data/win-probe-w-listen.hex" -OutPath $outPath -Pe
     $plog = Join-Path $Root "data/win-probe-w-listen.out"
@@ -121,7 +125,12 @@ Item "native-pe-query-only-400" {
 
 Item "native-pe-ws-route-500" {
     $VireDll = Get-VireDll $Root
-    $src = "tests/rebuild/guests/listen-ws.vire"
+    $guest = Join-Path $Root "tests/rebuild/guests/listen-ws.vire"
+    if (-not (Test-Path $guest)) { throw "missing listen-ws.vire" }
+    $stage = Join-Path $Root "data/native-listen-ws"
+    New-Item -ItemType Directory -Force -Path $stage | Out-Null
+    Copy-Item $guest (Join-Path $stage "listen-ws.vire") -Force
+    $src = "data/native-listen-ws/listen-ws.vire"
     $outPath = Join-Path $Root "data/win-probe-w-ws.exe"
     Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel $src -HexRel "data/win-probe-w-ws.hex" -OutPath $outPath -Pe
     $plog = Join-Path $Root "data/win-probe-w-ws.out"

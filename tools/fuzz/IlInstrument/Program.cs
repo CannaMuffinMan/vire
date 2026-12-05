@@ -147,6 +147,7 @@ static class Program
                 MethodInfo mi = methods[j];
                 if (mi.DeclaringType != t) continue;
                 if (mi.IsGenericMethod) continue;
+                if ((mi.Attributes & System.Reflection.MethodAttributes.PinvokeImpl) != 0) continue;
                 ParameterInfo[] ps = mi.GetParameters();
                 object[] argv = new object[ps.Length];
                 for (int k = 0; k < ps.Length; k++)
