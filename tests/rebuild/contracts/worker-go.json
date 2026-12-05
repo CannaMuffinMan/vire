@@ -2,13 +2,31 @@
   "id": "worker-go",
   "source": "Derived from source, not live: worker-go/main.go and jobs.go. No HTTP. Env names only.",
   "stream_note": "Go writes these lines to stderr. Vire say writes stdout. The harness concatenates stdout+stderr and compares lines.",
-  "env_note": "Guest reads getenv. PAYMENTS_ENABLED=true as a process environment variable, not argv, exits 1 with the Go line. Argv KEY=VALUE supplies a key when getenv is empty.",
+  "env_note": "PAYMENTS_ENABLED comes only from getenv. PAYMENTS_ENABLED=true in the process environment, with no argv, exits 1 with the Go line. Argv PAYMENTS_ENABLED=true leaves payments off. Other keys still take argv KEY=VALUE when getenv is empty.",
   "cases": [
     {
       "name": "payments_truthy",
-      "args": ["PAYMENTS_ENABLED=1"],
+      "args": [],
+      "env": {"PAYMENTS_ENABLED": "true"},
       "exit": 1,
       "stderr_lines": ["PAYMENTS_ENABLED must stay false"]
+    },
+    {
+      "name": "payments_argv_ignored",
+      "args": ["PAYMENTS_ENABLED=true"],
+      "exit": 0,
+      "stderr_lines": [
+        "worker-go registered jobs disabled",
+        "registered aggregation disabled",
+        "registered security-monitoring disabled",
+        "registered fcgbds-cleanup disabled",
+        "registered bds-auto-ingest disabled",
+        "registered governance-timer disabled",
+        "registered archiver disabled",
+        "registered backups disabled",
+        "registered blockchain-node disabled",
+        "disabled"
+      ]
     },
     {
       "name": "default_disabled",

@@ -3,6 +3,9 @@ define envGet with key
   if fromEnv != ""
     return fromEnv
   end
+  if key == "PAYMENTS_ENABLED"
+    return ""
+  end
   let needle be key + "="
   let n be length with args
   let i be 0

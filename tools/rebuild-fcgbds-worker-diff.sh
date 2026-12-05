@@ -309,7 +309,7 @@ run_worker() {
   local label="$1"
   shift
   python3 - "$CONTRACT_WORKER" "$label" "$@" <<'PY'
-import json, subprocess, sys
+import json, os, subprocess, sys
 from pathlib import Path
 doc = json.loads(Path(sys.argv[1]).read_text())
 label = sys.argv[2]
@@ -317,7 +317,11 @@ cmd = sys.argv[3:]
 mismatches = []
 for case in doc["cases"]:
     args = cmd + list(case.get("args") or [])
-    p = subprocess.run(args, capture_output=True, text=True)
+    env = os.environ.copy()
+    env.pop("PAYMENTS_ENABLED", None)
+    for key, value in (case.get("env") or {}).items():
+        env[str(key)] = str(value)
+    p = subprocess.run(args, capture_output=True, text=True, env=env)
     stream = (p.stdout or "") + (p.stderr or "")
     lines = [ln.rstrip("\r") for ln in stream.splitlines() if ln.strip()]
     want = case["stderr_lines"]
