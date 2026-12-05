@@ -14,8 +14,9 @@ Write-Host ("PASS_AFTER expect " + $AfterSha)
 Assert-VireCaps $Root
 
 $SelfText = Get-Content -Raw -LiteralPath $PSCommandPath
-if ($SelfText -notmatch "Assert-HttpContract") {
-    throw "self-check: script is still a stub (no Assert-HttpContract)"
+$callNeedle = "Assert-HttpContract" + " -Port"
+if (-not $SelfText.Contains($callNeedle)) {
+    throw "self-check: script is still a stub (no contract call)"
 }
 $stubTodo = "TODO" + "(VIRE-FINISH-NOW)"
 if ($SelfText.Contains($stubTodo)) {
