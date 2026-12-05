@@ -12,7 +12,9 @@ static class ProofNet
 
     public static int DnsStub(string mapPath)
     {
-        using (UdpClient udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+        bool writeMap = mapPath != "127.0.0.1:53";
+        int bindPort = writeMap ? 0 : 53;
+        using (UdpClient udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, bindPort)))
         {
             // Win32 reports ICMP port-unreachable on a connected UDP socket as
             // WSAECONNRESET and, by default, the next Receive throws. One closed
@@ -23,13 +25,18 @@ static class ProofNet
                 catch (SocketException) { }
             }
             int port = ((IPEndPoint)udp.Client.LocalEndPoint).Port;
-            byte[] map = Encoding.ASCII.GetBytes("127.0.0.1 " + port + "\n");
-            string tmp = mapPath + ".tmp." + port;
-            File.WriteAllBytes(tmp, map);
-            File.Move(tmp, mapPath, true);
-            // Keep a shared read handle (not write) so PE CreateFileA FILE_SHARE_READ
-            // can still open data/vire-dns and exercise dns_ns_scan / rbx.
-            using (FileStream hold = new FileStream(mapPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            FileStream hold = null;
+            if (writeMap)
+            {
+                byte[] map = Encoding.ASCII.GetBytes("127.0.0.1 " + port + "\n");
+                string tmp = mapPath + ".tmp." + port;
+                File.WriteAllBytes(tmp, map);
+                File.Move(tmp, mapPath, true);
+                // Keep a shared read handle (not write) so PE CreateFileA FILE_SHARE_READ
+                // can still open data/vire-dns and exercise dns_ns_scan / rbx.
+                hold = new FileStream(mapPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            }
+            try
             {
                 Console.WriteLine("dns_stub 127.0.0.1:" + port);
                 Console.Out.Flush();
@@ -57,6 +64,10 @@ static class ProofNet
                     Buffer.BlockCopy(rr, 0, ans, req.Length, rr.Length);
                     udp.Send(ans, ans.Length, ep);
                 }
+            }
+            finally
+            {
+                if (hold != null) hold.Dispose();
             }
         }
         return 0;
