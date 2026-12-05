@@ -13,10 +13,28 @@ unset DOTNET_ROOT || true
 AFTER_SHA="$(git rev-parse HEAD)"
 echo "pass_after_sha $AFTER_SHA"
 
+PYTHON3="$(command -v python3)"
+TR="$(command -v tr)"
+RM="$(command -v rm)"
+if [[ -z "$PYTHON3" || ! -x "$PYTHON3" ]]; then
+  echo "python3 not found before PATH strip" >&2
+  exit 1
+fi
+if [[ -z "$TR" || ! -x "$TR" ]]; then
+  echo "tr not found before PATH strip" >&2
+  exit 1
+fi
+if [[ -z "$RM" || ! -x "$RM" ]]; then
+  echo "rm not found before PATH strip" >&2
+  exit 1
+fi
+
 hex_to_bin() {
-  python3 - "$1" "$2" <<'PY'
-import pathlib, sys
-pathlib.Path(sys.argv[2]).write_bytes(bytes.fromhex(pathlib.Path(sys.argv[1]).read_text().strip()))
+  "$PYTHON3" - "$1" "$2" <<'PY'
+import os, pathlib, sys
+out = pathlib.Path(sys.argv[2])
+out.write_bytes(bytes.fromhex(pathlib.Path(sys.argv[1]).read_text().strip()))
+os.chmod(out, 0o755)
 PY
 }
 
@@ -53,7 +71,7 @@ mkdir -p "$ROOT/data"
 cp "$ROOT/guest-hello.vire" "$ROOT/data/guest-hello.vire"
 
 WORKDIR="$(mktemp -d)"
-cleanup() { rm -rf "$WORKDIR"; }
+cleanup() { "$RM" -rf "$WORKDIR"; }
 trap cleanup EXIT
 
 mkdir -p "$WORKDIR/data/src"
@@ -75,7 +93,7 @@ if command -v dotnet >/dev/null 2>&1; then
 fi
 echo "dotnet_on_path no"
 
-python3 - "$WORKDIR/data/gen1" <<'PY'
+"$PYTHON3" - "$WORKDIR/data/gen1" <<'PY'
 from pathlib import Path
 import sys
 b = Path(sys.argv[1]).read_bytes()
@@ -86,11 +104,9 @@ print("gen1_exe_bytes", len(b))
 PY
 
 cd "$WORKDIR"
-rm -f data/clean-hello.hex data/clean-hello.elf
 ./data/gen1 data/guest-hello.vire data/clean-hello.hex
 hex_to_bin data/clean-hello.hex data/clean-hello.elf
-chmod +x data/clean-hello.elf
-HELLO="$(./data/clean-hello.elf | tr -d '\r')"
+HELLO="$(./data/clean-hello.elf | "$TR" -d '\r')"
 CODE=${PIPESTATUS[0]}
 echo "$HELLO"
 echo "clean_hello_exit $CODE"
@@ -101,9 +117,8 @@ fi
 echo "step_clean_hello ok"
 
 if [[ "${VIRE_CLEAN_MACHINE_REBUILD:-}" == "1" ]]; then
-  rm -f data/clean-gen2.hex
   ./data/gen1 data/compile-native.vire data/clean-gen2.hex
-  python3 - <<'PY'
+  "$PYTHON3" - <<'PY'
 from pathlib import Path
 p = Path("data/clean-gen2.hex")
 text = p.read_text().strip()
