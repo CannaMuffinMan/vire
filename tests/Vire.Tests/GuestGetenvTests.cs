@@ -161,6 +161,66 @@ public class GuestGetenvTests
         }
     }
 
+    [Fact]
+    public void NameOver4095HostReturnsValueAndNativeHalts()
+    {
+        string root = DualMode.FindRoot();
+        string name = new string('n', 4096);
+        string prev = Environment.GetEnvironmentVariable(name);
+        Environment.SetEnvironmentVariable(name, "ok");
+        try
+        {
+            string src = "define main\n  say (getenv with \"" + name + "\")\nend\n";
+            string work = Path.Combine(root, "data", "native-getenv", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(work);
+            try
+            {
+                File.WriteAllText(Path.Combine(work, "getenv-name.vire"), src);
+                string rel = Rel(work, root) + "/getenv-name.vire";
+                DualMode.Proc host = DualMode.RunVire(root, new string[] { rel }, root);
+                Assert.Equal(0, host.Code);
+                Assert.Equal("ok\n", DualMode.Norm(host.Out));
+                if (!OperatingSystem.IsLinux())
+                    return;
+                string hexRel = Rel(work, root) + "/getenv-name.hex";
+                DualMode.Proc compiled = DualMode.RunVire(root, new string[] { "compile-native.vire", rel, hexRel, "elf" }, root);
+                Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+                string hex = File.ReadAllText(Path.Combine(work, "getenv-name.hex")).Trim();
+                byte[] elf = new byte[hex.Length / 2];
+                for (int i = 0; i < elf.Length; i++)
+                    elf[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+                string elfPath = Path.Combine(work, "getenv-name.elf");
+                File.WriteAllBytes(elfPath, elf);
+                Process chmod = Process.Start(new ProcessStartInfo("chmod", "+x \"" + elfPath + "\"") { UseShellExecute = false });
+                chmod.WaitForExit();
+                ProcessStartInfo ninfo = new ProcessStartInfo(elfPath)
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    WorkingDirectory = root
+                };
+                ninfo.Environment[name] = "ok";
+                Process nat = Process.Start(ninfo);
+                string nout = nat.StandardOutput.ReadToEnd();
+                string nerr = nat.StandardError.ReadToEnd();
+                nat.WaitForExit();
+                string seen = DualMode.Norm(nout + nerr);
+                Assert.NotEqual(0, nat.ExitCode);
+                Assert.Contains("getenv name too large", seen);
+                Assert.DoesNotContain("ok", DualMode.Norm(nout));
+            }
+            finally
+            {
+                try { Directory.Delete(work, true); } catch (IOException) { }
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, prev);
+        }
+    }
+
     static string Rel(string path, string root)
     {
         return Path.GetRelativePath(root, path).Replace('\\', '/');
