@@ -1,5 +1,4 @@
-~ Guest getenv: GetEnvironmentVariableA / ELF envp scan via iat_ev.
-~ Missing or oversize values are empty text. Never prints a secret.
+~ Guest getenv via iat_ev (GetEnvironmentVariableA / ELF envp). Missing key is empty.
 
 define emitEnv with image, fixes, labels
   pin with labels, "rt_getenv", image
