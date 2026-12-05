@@ -77,14 +77,19 @@ static class VireListen
             while (!stop.IsCancellationRequested)
             {
                 if (ListenHooks.BeforeBeginAccept != null) ListenHooks.BeforeBeginAccept();
-                IAsyncResult pending = listener.BeginAcceptTcpClient(null, null);
+                IAsyncResult pending;
+                try { pending = listener.BeginAcceptTcpClient(null, null); }
+                catch (ObjectDisposedException) { break; }
+                catch (InvalidOperationException) { break; }
                 if (ListenHooks.BeforeAcceptWait != null) ListenHooks.BeforeAcceptWait();
                 WaitHandle[] wait = new WaitHandle[] { pending.AsyncWaitHandle, stop.WaitHandle };
                 int which = WaitHandle.WaitAny(wait);
                 if (which != 0 || stop.IsCancellationRequested)
                 {
                     try { listener.Stop(); } catch (Exception) { }
-                    try { listener.EndAcceptTcpClient(pending); } catch (Exception) { }
+                    TcpClient dropped = null;
+                    try { dropped = listener.EndAcceptTcpClient(pending); } catch (Exception) { }
+                    try { if (dropped != null) dropped.Close(); } catch (Exception) { }
                     break;
                 }
                 TcpClient client;
