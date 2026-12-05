@@ -1891,6 +1891,9 @@ define main
     end
   end
   let gen be {"image": opened at "image", "labels": opened at "labels", "fixes": opened at "fixes", "pool": [], "j": 0, "s": 0, "breaks": [], "counters": [], "c": 0, "bad": false, "why": "", "byName": byName}
+  if not wantElf
+    put (emitPeClockUnix with (gen at "image"), (gen at "fixes"), (gen at "labels")) into gen at "image"
+  end
   let i be 0
   let hasRoute be false
   let routeNparams be 0
