@@ -114,11 +114,12 @@ function Invoke-FixtureSelfhost([string]$Dir) {
 }
 
 Assert-Fixture
-$more = Get-Content -Raw (Join-Path $Root "src/rt-more.vire")
-if ($more -notmatch 'rt_gc_mark_pin') { throw "HEAD rt-more missing pin mark" }
-if ($more -notmatch 'rt_gc_fwd_one') { throw "HEAD rt-more missing pin-aware compact" }
-if ($more -notmatch 'emitKindHdr') { throw "HEAD rt-more missing header kind" }
-if ($more -notmatch 'try_zero_loop') { throw "HEAD rt-more missing payload zero" }
+$more = Get-Content -Raw (Join-Path $Root "src/rt-more-emit.vire")
+$loader = Get-Content -Raw (Join-Path $Root "src/rt-more.vire")
+if ($more -notmatch 'rt_gc_mark_pin') { throw "HEAD rt-more-emit missing pin mark" }
+if ($more -notmatch 'rt_gc_fwd_one') { throw "HEAD rt-more-emit missing pin-aware compact" }
+if ($loader -notmatch 'emitKindHdr') { throw "HEAD rt-more missing header kind" }
+if ($more -notmatch 'try_zero_loop') { throw "HEAD rt-more-emit missing payload zero" }
 
 git cat-file -t $FailSha 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) { git fetch origin $FailSha 2>&1 | Out-Host }

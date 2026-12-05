@@ -33,7 +33,11 @@ static class CompilerStage
         "src/rt-net-json-fixes.txt",
         "src/rt-net-r4-blob.txt",
         "src/rt-net-r4-pins.txt",
-        "src/rt-net-r4-fixes.txt"
+        "src/rt-net-r4-fixes.txt",
+        "src/rt-more-blob.txt",
+        "src/rt-more-pins.txt",
+        "src/rt-more-fixes.txt",
+        "src/rt-more-names.txt"
     };
 
     public static void CopyToData(string root)

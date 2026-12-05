@@ -43,7 +43,7 @@ public class NativePathSafetyTests
     [Fact]
     public void NativePathWalkRefusesReparseAndCallsCheckFromRead()
     {
-        string more = File.ReadAllText(Path.Combine(Root(), "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(Root(), "src", "rt-more-emit.vire"));
         string rt = File.ReadAllText(Path.Combine(Root(), "src", "rt.vire"));
         Assert.Contains("path_walk", more);
         Assert.Contains("iat_ga", more);
@@ -141,7 +141,7 @@ public class NativePathSafetyTests
     {
         string root = Root();
         string pe = File.ReadAllText(Path.Combine(root, "src", "pe.vire"));
-        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more-emit.vire"));
         string native = File.ReadAllText(Path.Combine(root, "compile-native.vire"));
         Assert.DoesNotContain("\"Sleep\"", pe);
         Assert.DoesNotContain("iat_sl", pe);
