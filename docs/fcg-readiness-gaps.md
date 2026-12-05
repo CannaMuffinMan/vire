@@ -64,20 +64,20 @@ Status keys. PROVEN = host + native ELF (if any) + a named Windows job or CouchS
 | S6 clean-machine gen1 recipe | MISSING | PR #43 S6. No `tools/native-clean-machine.*` on this tree | PATH without `dotnet` after gen1 exists |
 | S7 host compile perf | PARTIAL | PR #43 local 420s at 25363 steps vs CI ~170k in ~6 min | Diagnose. Do not raise 5e6 |
 | S8 docs split interpreter vs PE | PARTIAL | `GUIDE.md:5` still `.NET` first. `NATIVE-COMPILER.md` names PE | README/GUIDE honesty |
-| Native HTTP listen/route | PARTIAL | `Vire.cs:383` `listen`; `src/rt-net.vire`; `guest-health.vire`; `native-net` workflow; `docs/REBUILD-MY-STACK.md:14` | Packed listen drain / WS wall. Do not duplicate PR #178 (`src/rt-net.vire`, `src/rt-ws.vire`). Query-only 400 is ELF+host (`docs/SECURITY-FUZZING.md:37`). Native listen is loopback only |
-| TLS client wrap | PARTIAL | `docs/native-tls.md:27` `tls_wrap`; ELF `tools/native-elf-tls.sh`; PE `tools/pg-redis-tls-windows.ps1:1` TODO | CouchStation PE wrap ping |
-| TLS listen | PARTIAL | Host `tests/Vire.Tests/TlsServerTests.cs`; ELF `tools/native-elf-tls.sh`; PE `tools/tls-schannel-windows.ps1:1` TODO | PE `tls_listen` exit 1 at SHA `50f01259` |
-| Postgres + SCRAM | PARTIAL | `src/rt-pg.vire:3`; `check.yml` `native-pg-windows`; PLUS `tools/pg-scram-plus-prove.sh`; `docs/FINISH-LIST.md:24` | Live `tls-unique` when `cbind_name` already set. PE TLS stub vs real PG16 |
-| JSON | PROVEN | `src/rt-json.vire`; packed `src/rt-net-json-blob.txt` 10518 bytes; workflow `native-json` | Large string bodies vs 32MB arena (`docs/REBUILD-MY-STACK.md:71`) |
+| Native HTTP listen/route | PARTIAL | Loopback GET `/health` is in CI: `native-net.yml` `native-net-windows` (`guest-health.vire`), ELF `rebuild-health-diff.sh` on `native-elf.yml`. Packed `rt_listen` at `src/rt-net-unpacked.vire:71`. Host public bind needs `VIRE_BIND=public` and a 16-char token (`VireListen.cs:45-52`) | Packed listen drain / WS wall. Do not duplicate PR #178 (`src/rt-net.vire`, `src/rt-ws.vire`). Native guests do not bind `0.0.0.0` |
+| TLS client wrap | PARTIAL | Host and ELF stub: `PgRedisTlsStubTests` in Ubuntu `dotnet test`. PE `tools/pg-redis-tls-windows.ps1:1` TODO | CouchStation PE wrap ping. `tools/native-elf-tls.sh` is not a workflow step |
+| TLS listen | PARTIAL | Host `TlsServerTests.HealthOverHttpsMatchesContract`. PE execute tests skip unless Windows (`TlsSchannelTests` ~1926). `native-windows` filter does not include that test | PE `tls_listen` exit 1 at SHA `50f01259`. `docs/native-tls.md:22` still pending CouchStation |
+| Postgres + SCRAM | PARTIAL | Protocol in `src/rt-pg.vire:1-13`. PLUS vectors `PgScramPlusTests`. `pg_max_iter` returns 8192 (`src/rt-pg.vire:93-94`) | Job `native-pg-windows` is named PostgreSQL 16. The script header is VireProof `pg-stub`, no PostgreSQL install. `tools/pg-prove-linux.sh` is not in a workflow. Live `tls-unique` stay fail-closed (`docs/FINISH-LIST.md:24`) |
+| JSON | PROVEN | `src/rt-json.vire` `json_decode` cap 1000000 (`:605`); workflow `native-json` | `guest-chain.vire:4-5` still says native parse of about 16KB of string payload is not valid. 64 times 512KB exceeds the 32MB arena |
 | SHA-256 | PROVEN | `src/rt-crypto.vire`; workflow `crypto.yml`; `crypto-prove.vire` | 1M **byte-list** skipped (list 100000) |
 | HMAC / JWT HS256 / PBKDF2 | PROVEN (host+ELF contracts) | `docs/REBUILD-MY-STACK.md:25-28`; `src/portal-jwt.vire`; `session-prove.vire`; `pbkdf2-prove.vire` | PE portal twins still in-flight (`docs/FINISH-LIST.md:19`) |
 | bcrypt | PARTIAL | `src/rt-kdf.vire:4` `bcrypt_verify` | No Node `bcrypt` 6.x golden in this repo |
 | Env / secrets | PARTIAL | Native `GetEnvironmentVariableA` for `FCG_API_TOKEN` (`src/rt-net.vire:101`). Host builtins list has no `env` (`Vire.cs:377-387`). Worker uses argv `KEY=VALUE` (`tests/rebuild/FCGBDS-WORKER.md:22`) | First-class guest `env`. Secret log audit |
 | File IO + sandbox | PROVEN | `read`/`write` builtins; F7 sentence in `FINDINGS-LEDGER.md`; `native-security` workflow | Residual host handle-vs-path (`FINDINGS-LEDGER.md:29`) |
-| Process spawn | PARTIAL | Host `start`/`wait`/`result` (`Vire.cs:386`). Native process model is the PE itself | Guest job runner for worker-go |
-| Signals / listen cancel | PARTIAL | PR #172 U44 “stop the listener on cancel” on this SHA. Packed fini drain blocked by 999424 (`ROLLUP.md:365`) | POST 400 RST vs drain. PR #178 owns WS/net packed files |
-| Logging | PARTIAL | `say` is stdout (`Vire.cs:1524`). Native crash to stdout (F6) | Structured logs. No clock (`now` reserved) |
-| Redis | PARTIAL | `check.yml` `native-redis-windows`; TLS stub `native-redis-tls-windows` | PE execute CouchStation. `rediss` vs stub |
+| Process spawn | PARTIAL | Host `start`/`wait`/`result` are in-process threads (`Vire.cs:777-779`). `run` loads another `.vire` in the same process. Native `rt_halt` is `ExitProcess` | No OS process spawn. Guest job runner for worker-go |
+| Signals / listen cancel | PARTIAL | PR #172 U44 stop listener on cancel. Packed fini drain blocked by 999424 (`ROLLUP.md:365`) | No `sigaction` / `SIGTERM` under `src/`. POST 400 RST vs drain. PR #178 owns WS/net packed files |
+| Logging | PARTIAL | `say` is `rt_say` stdout (`src/rt.vire:676`). Crash filter writes under `data\` | No stderr builtin. Worker Go uses stderr (`FCGBDS-WORKER.md:22`) |
+| Redis | PARTIAL | `native-redis-windows` runs `redis-prove-windows.ps1` and throws if `redis-server` is missing. TLS job is the stub (`redis-tls-prove-windows.ps1`) | No Linux workflow starts `redis-server`. `rediss` PE execute is CouchStation |
 | DNS | PARTIAL | `docs/native-dns.md`; `src/rt-dns.vire`; PE uses `data/vire-dns` not `GetAdaptersAddresses` | Real adapter DNS is later |
 | Cookies / Set-Cookie | PARTIAL | `docs/REBUILD-MY-STACK.md:27`; `src/portal-jwt.vire` | Exact Set-Cookie bytes stay in private Go (`docs/fcg-contracts-missing.md:45`) |
 | HTTP proxy / upstream | PARTIAL | Edge/dev-portal guests; HTTPS public target blocked (`docs/fcg-contracts-missing.md:44`) | Host-map, TLS upstream |
@@ -88,6 +88,10 @@ Status keys. PROVEN = host + native ELF (if any) + a named Windows job or CouchS
 | In-tree FCG API/sites | PARTIAL | `api/fcgcpa.vire`; `sites/landing/site.vire`; `sites/cpa/app.vire`; health/chain guests | HTML string emit is not Next.js. Shop/PoR/OAuth clients unread as product code |
 | Portal/edge/dashboard goldens | PARTIAL | `docs/fcg-contracts-missing.md`; Linux guests. `tools/rebuild-portal-windows.ps1` no longer `exit 1` at start but FINISH-LIST still marks PE twins in-flight | Missing private routes. No dedicated CI job name for portal PE |
 | FCGBDS worker | PARTIAL | `guest-fcgbds.vire`; PR #153 heartbeat. `tests/rebuild/FCGBDS-WORKER.md:15` | TTL clock, 0.0.0.0, PE proof |
+
+CI job titles can disagree with the peer. `native-pg-windows` says PostgreSQL 16. `tools/pg-prove-windows.ps1` says `pg-stub`. `docs/REBUILD-MY-STACK.md` around ranks 8 to 11 still says Postgres/Redis have no TLS and DNS is missing. The code has `tls_wrap`, `rediss://`, and `src/rt-dns.vire`. Status in this table follows the code and the script headers.
+
+The 13 FCG **runtime** capabilities (listen through proxy) are all implemented enough to be PROVEN or PARTIAL. None of those 13 are MISSING. S6 is a packaging recipe, not a builtin.
 
 ---
 
