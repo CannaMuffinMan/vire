@@ -6,7 +6,22 @@ Recipe: `bash tools/s7-steps.sh`. Fail-before pin is rollup SHA `53381573e16a94f
 
 ## What the number is
 
-`--compiler` prints `vire: total_steps=N` on stderr. `N` is `budget.Steps`, one count per 64 interpreter `Step` calls (`Budget.StepBatch`). Heartbeats every 2 s wall print `still running steps=`. `tools/s7-steps.sh` divides `N` by process wall seconds. It does not raise a timeout. `VIRE_BUDGET` is unset so host compiler budget is `CompilerStepCap` 50000000. The gate is still measured `N <= 5000000`.
+`--compiler` prints `vire: total_steps=N` on stderr. `N` is `budget.Steps`, one count per 64 interpreter `Step` calls (`Budget.StepBatch`). Heartbeats every 2 s wall print `still running steps=`. `tools/s7-steps.sh` divides `N` by process wall seconds. It does not raise a timeout and does not change `CompilerStepCap`. `VIRE_BUDGET` stays unset. The step gate is `0 < N <= 5000000`. `N == 0` fails.
+
+## Image gate
+
+`s7gate.reject` is the only accept function. `PASS_AFTER` runs only after it accepts the compiler image.
+
+| Check | Rule |
+|---|---|
+| Magic | `image[:4] == b"\x7fELF"` or `image[:2] == b"MZ"` |
+| Steps | `0 < total_steps <= 5000000` |
+| Probe size | `4096 <= bytes <= 999424` |
+| S7 size | `900000 <= bytes <= 999424` |
+
+Probe floor 4096 is one page. The measured probe image is 53248 bytes, so a 2-byte `MZ` or a 4-byte ELF header fails. S7 floor 900000 is the compiler-image floor. The measured compiler image on this SHA is 999424. The gaps note names a historical PE band starting at 983040. 900000 is above a hello-sized image and 99424 bytes under the 999424 cap, so a later L1 shrink inside that gap still passes. A compiler image under 900000 is not a pass. Change the floor in `tools/s7-steps.sh` and in this table together.
+
+The script's first Python block feeds `total_steps` 0, `total_steps` 5000001, a 4-byte ELF, a 2-byte `MZ`, a non-ELF buffer, and an image of 999428 bytes. Each must be rejected before `dotnet` runs.
 
 ## Fail-before
 
@@ -33,7 +48,9 @@ S7 job is host `--compiler` compile of `data/compile-native.vire` (gen1 image). 
 | Pre-commit working tree | 20.532 | 362526 | 17656.957 |
 | `36598e22` | 20.394 | 362526 | 17776.198 |
 
-Primary number: **17776.198 steps/s** (one run at the commit, second run of the same job). Step count matches. Image 999424 bytes (ELF on Linux), 0 bytes under the 999424 policy cap. stdout contains `compiled`, exit 0. Heartbeats 10. `total_pending` 23201673. `step_batch` 64.
+Primary number: **17776.198 steps/s** at `36598e22` (one run at that commit, second run of the same job). Step count matches. Image 999424 bytes (ELF on Linux), 0 bytes under the 999424 policy cap. stdout contains `compiled`, exit 0. Heartbeats 10. `total_pending` 23201673. `step_batch` 64.
+
+Gate re-run on the same tree after `s7gate.reject` (negatives first, then the real compiles). `total_steps` still 362526. Wall 20.731 s, **17486.813 steps/s**. Probe median 7005.723 steps/s (range 6195.034 to 7319.531, 4330 steps, median wall 0.618 s). Image 999424, floor 900000, magic ELF. The three S7 walls (20.394, 20.532, 20.731) sit inside about 0.4 s. Same step count, so the spread is wall noise.
 
 Heartbeats at the commit advanced every 2 s (`32132`, `68296`, `103148`, … `357185`). That is a live interpreter, not a stuck wait.
 
