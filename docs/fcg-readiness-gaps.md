@@ -51,17 +51,22 @@ PR #43 L5 is the FCG-in-tree inventory lane. This file's L5/L5a/L5b is the S8 RE
 
 ## 2. Gen1 PE size headroom
 
-Policy cap is **999424** bytes (`ROLLUP.md`, `docs/SECURITY-FUZZING.md`). `src/pe.vire` computes `imageSize` in 4096-byte pages (`src/pe.vire:731-742`) and does not encode 999424. The cap is the measured gen1 file, plus compiler `itemCap` 1e6 on the image list.
+Policy cap is **999424** bytes (`ROLLUP.md`, `docs/SECURITY-FUZZING.md`). No `.vire`, `.cs`, or workflow file contains the digits 999424. `src/pe.vire:731-742` stores page-rounded `imageSize` at PE offset 208. A larger gen1 still **passes** these jobs until a check is added. `tools/native-elf-selfhost.sh:28` prints `wc -c` of `data/gen1.elf` and does not compare it to the cap.
 
-| Measurement | Bytes | Headroom vs 999424 | Source |
+CI [run 47492048046](https://github.com/CannaMuffinMan/vire/actions/runs/47492048046) (`native-elf` on PR #158, tree of rollup `53381573`):
+
+| File | Bytes | Headroom vs 999424 | How |
 |---|---|---|---|
-| 4h-rollup Linux gen1 ELF (repeated in `ROLLUP.md`) | 999424 | **0** | `ROLLUP.md` (hash `e48deeda…` and later 999424 reprints) |
-| Same tree, drain emit attempt | overflow | negative (itemCap) | Two extra `emit*` statements, `list is too large` at r4 `emitHex` (`ROLLUP.md`) |
-| Historical PE band named in the ask | 983040 to 994816 | 4608 to 16384 | Operator range. Matches older CouchStation prints. |
-| PR #178 CouchStation PE | 992768 | 6656 | PR #178 body. ELF gen1 987136. |
-| Query-only 400 | kept 999424 | 0 | `docs/SECURITY-FUZZING.md` (no blob patch) |
+| `data/gen1.elf` | 999424 | **0** | Job `native-elf-linux` `gen1_exe_bytes 999424`. SHA-256 `6e8bab25803b368124e0f3e86cb854c66fcafdc5af575c8618d83014c0f0b734` matched gen2 three times. |
+| `data/win-gen1.exe` | 994816 | 4608 | Job `native-elf-windows-hello` `win_gen1_exe_bytes 994816` (`tools/native-elf-win-hello.ps1:45-48`). |
+| Compiler `itemCap` remainder | 576 | n/a | 1000000 minus 999424. Treats file size as list length. CI did not print list length. |
+| Drain emit on this tree | overflow | negative | `src/rt-net.vire:147-148` and `ROLLUP.md:365`. Two extra `emit*` statements, `list is too large` at r4 `emitHex`. |
+| PR #178 other branch | ELF 987136, PE 992768 | 12288 / 6656 | PR body at `8674a37`. Not rollup CI. |
+| Query-only 400 | kept 999424 | 0 | `docs/SECURITY-FUZZING.md:37` (no blob patch) |
 
-**Compaction is the critical path.** At 999424, even a same-length packed rewrite can AV (r4 fini at `bd59324`, reverted). A two-statement listen drain cannot land. New IAT, getenv builtin, extra listen headers, or DNS `iphlpapi` will not compile into gen1 until the image list shrinks.
+**Compaction is the critical path.** Linux gen1 is at the policy cap. PE on this SHA has 4608 bytes. A same-length packed rewrite can still AV (r4 fini at `bd59324`, reverted). A two-statement listen drain cannot land. New IAT, getenv, extra headers, or DNS `iphlpapi` will not compile into gen1 until the image list shrinks.
+
+`docs/native-limits.md:11-13` points at arena and step lines that have moved. Live arena mapping is `src/rt.vire:21`. Alloc and GC ends also use 33554432 in `src/rt-more.vire` (`:166`, `:398`, `:412`, `:582`, `:660`). Guest step cap is `Vire.cs:3210` `ProgramStepCap = 5000000`. `Vire.cs:3211` `CompilerStepCap = 50000000` is the host compiler budget. Do not treat it as a guest raise.
 
 Byte estimates if a feature is added **after** compaction (inferred, not measured):
 
@@ -155,14 +160,14 @@ Grep of `src/`, `tools/`, `tests/` on this SHA found **26** pattern hits. There 
 
 Two different jobs. **VC bytecode** is `check.yml` job `selfhost`. **Native ELF gen1=gen2** is `native-elf.yml` job `native-elf-linux` last step. FCG native work needs the ELF job. VC does not replace it.
 
-GitHub `runs-on: ubuntu-latest` is Ubuntu 24.04 as of this writing. WSL2 Ubuntu 24.04 matches. No Wine, no QEMU, no Unicorn in the ELF selfhost script. TLS guests later need distro `libssl.so.3` (`docs/native-tls.md`). Hello/selfhost ELFs are static syscalls.
+GitHub `runs-on: ubuntu-latest` on 5 Dec 2026 for `native-elf-linux` logged `Image: ubuntu-26.04` (`ubuntu26/20261129.15`). WSL2 Ubuntu 26.04 matches that runner. The ELF job does not install Wine, QEMU, or Unicorn. TLS guests later need distro `libssl.so.3` (`docs/native-tls.md`). Hello and selfhost ELFs are static syscalls. The VC `selfhost` job does `python3 -m pip install --user -q unicorn` inside `tools/native-sec-emu-check.sh` and `tools/native-gc-kind-check.sh`.
 
 ### Native ELF job (mirror `native-elf.yml` `native-elf-linux`)
 
 Expected wall time: up to **90 minutes** (workflow `timeout-minutes: 90`). Selfhost alone is usually several minutes after `dotnet build`.
 
 ```bash
-# WSL2 Ubuntu 24.04, repo root
+# WSL2 Ubuntu 26.04 to match GHA ubuntu-latest on 2026-12-05, repo root
 sudo apt-get update
 sudo apt-get install -y python3 git
 # .NET 10 SDK (same major as actions/setup-dotnet 10.0.x)
