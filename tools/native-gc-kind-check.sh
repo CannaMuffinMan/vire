@@ -82,9 +82,6 @@ echo "SHARD ${SHARD_INDEX}/${SHARD_TOTAL} cases (${#SHARD_CASES[@]} of ${#CASES[
 echo CASE_LIST_BEGIN
 printf '%s\n' "${SHARD_CASES[@]}"
 echo CASE_LIST_END
-if [[ -n "${CASE_LIST_PATH:-}" ]]; then
-  printf '%s\n' "${SHARD_CASES[@]}" >"$CASE_LIST_PATH"
-fi
 if [[ "$LIST_ONLY" == 1 ]]; then
   exit 0
 fi
@@ -279,5 +276,8 @@ run_one() {
 
 for id in "${SHARD_CASES[@]}"; do
   run_one "$id"
+  if [[ -n "${CASE_LIST_PATH:-}" ]]; then
+    printf '%s\n' "$id" >>"$CASE_LIST_PATH"
+  fi
 done
 echo "native gc-kind check ok"

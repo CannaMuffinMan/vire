@@ -57,6 +57,9 @@ public class HarnessTests
         Assert.Contains("bash tools/native-gc-kind-check.sh", yml);
         Assert.Contains("--verify-union", yml);
         Assert.Contains("SHARD_TOTAL: \"6\"", yml);
+        Assert.Contains("needs: selfhost-gc-kind", yml);
+        Assert.Contains("needs.selfhost-gc-kind.result", yml);
+        Assert.Contains("if: ${{ always() && !cancelled() }}", yml);
         Assert.Contains("bash tools/gen1-size-cap.sh", yml);
         Assert.Contains("pwsh -File tools/gen1-size-cap.ps1", yml);
         Assert.Contains("999424", File.ReadAllText(Path.Combine(root, "tools", "gen1-size-cap.sh")));
