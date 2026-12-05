@@ -1,12 +1,13 @@
 # fcgbds-dashboard-go blocked (no stubs)
 
-TODO(VIRE-FINISH-NOW): prove remaining dashboard-go routes/headers listed below on host and native without raising caps.
+TODO(VIRE-FINISH-NOW): remaining dashboard-go routes/headers stay off host listen.
 
-- static HTML and 307 `/obs` when Dist is set
+- static HTML from the private Next export (`dist-sandbox.json` is public sandbox HTML, parse_only)
+- Go `Location: /obs-transparency` on `/obs` (guest body is JSON `status` 307)
 - optional Upstream HTTP (main leaves nil; no live fetch)
 - `X-FCGBDS-Fallback` / `X-FCGBDS-Wall` headers
-- stream `Cache-Control: public, max-age=3`
+- stream `Cache-Control: public, max-age=3` (native is `no-store`)
 - Go `Content-Type: application/json; charset=utf-8`
-- HTTP 405 mapping (another agent). Per-route JSON does not include GET 405 cases.
+- GET 405 mapping (another agent)
 - upstream 429 on tilt (nil-Upstream 502 is `api-stream-wall-tilt.json`)
 - WebSockets, TLS, Postgres, Redis, Railway, Stripe
