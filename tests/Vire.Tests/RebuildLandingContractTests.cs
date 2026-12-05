@@ -76,5 +76,9 @@ public class RebuildLandingContractTests
 
         string windows = File.ReadAllText(Path.Combine(root, "tools", "rebuild-fcgcpa-windows.ps1"));
         Assert.Contains("landing-go.vire", windows);
+        Assert.Contains("Filter \"*.vire\"", windows);
+        Assert.Contains("[void]$genArgs.Add(\"pe\")", windows);
+        Assert.Contains("FCG_BLOCK_TOKEN", windows);
+        Assert.Contains("missing MZ", windows);
     }
 }

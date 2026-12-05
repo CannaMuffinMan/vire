@@ -1,0 +1,6 @@
+define main
+  say ([1, 2] at 0)
+  say (text with 8)
+  say (4 + 8)
+  say (8 + 8)
+end

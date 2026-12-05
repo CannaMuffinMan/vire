@@ -112,7 +112,8 @@ sealed class CompiledMachine
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
         X509Certificate2 cert = VireTls.LoadPemPair(certPath, keyPath, line, 1);
-        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert);
+        try { VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert); }
+        finally { VireTls.ReleaseListenCertificate(cert); }
     }
 
     public object Call(string name, List<object> args, int line, int col)
@@ -1047,7 +1048,8 @@ sealed class CompiledMachine
             if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line, col);
             int tlsPort = Machine.RequirePort(args[0], line);
             X509Certificate2 cert = VireTls.LoadPemPair(Safe(args[1], line, col), Safe(args[2], line, col), line, col);
-            VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert);
+            try { VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert); }
+            finally { VireTls.ReleaseListenCertificate(cert); }
             return null;
         }
         if (name == "tls_send")
@@ -1064,6 +1066,16 @@ sealed class CompiledMachine
         {
             if (args.Count != 1) throw new VireError("tls_close takes 1 values, got " + args.Count, line, col);
             return VireTls.CloseHandle(args[0], tcp, line, col);
+        }
+        if (name == "tls_peer_cert")
+        {
+            if (args.Count != 1) throw new VireError("tls_peer_cert takes 1 values, got " + args.Count, line, col);
+            return VireTls.PeerCert(args[0], tcp, line, col);
+        }
+        if (name == "tls_end_point")
+        {
+            if (args.Count != 1) throw new VireError("tls_end_point takes 1 values, got " + args.Count, line, col);
+            return VireTls.EndPoint(args[0], line, col);
         }
         if (name == "line")
         {
@@ -1147,9 +1159,6 @@ sealed class CompiledMachine
             termOps.Clear();
             return 0;
         }
-        if (name == "serve")
-            // TODO(VIRE-FINISH-NOW): drop the serve name once guests no longer call it
-            throw new VireError("serve was removed; use listen", line, col);
         throw new VireError("compiled builtin missing: " + name, line, col);
     }
 

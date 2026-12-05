@@ -1,0 +1,7 @@
+define main
+  say (0 + 4)
+  say (1 * 2)
+  say (8 + 6)
+  say (text with 4)
+  say (2 + 5)
+end

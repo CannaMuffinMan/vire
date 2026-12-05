@@ -73,6 +73,7 @@ static class VireListen
         Console.Out.Flush();
         try
         {
+            using (stop.Register(delegate { try { listener.Stop(); } catch (Exception) { } }))
             while (!stop.IsCancellationRequested)
             {
                 IAsyncResult pending = listener.BeginAcceptTcpClient(null, null);
@@ -80,7 +81,8 @@ static class VireListen
                 int which = WaitHandle.WaitAny(wait);
                 if (which != 0)
                 {
-                    try { listener.EndAcceptTcpClient(pending).Close(); } catch (Exception) { }
+                    try { listener.Stop(); } catch (Exception) { }
+                    try { listener.EndAcceptTcpClient(pending); } catch (Exception) { }
                     break;
                 }
                 TcpClient client;
@@ -141,6 +143,7 @@ static class VireListen
         finally
         {
             try { listener.Stop(); } catch (Exception) { }
+            try { if (tlsCert != null) VireTls.ReleaseListenCertificate(tlsCert); } catch (Exception) { }
         }
     }
 
@@ -211,6 +214,8 @@ static class VireListen
     static void AnswerApi(TcpClient client, int line, string token, string writeSecret, bool publish, CancellationToken stop, string root, RouteCall route, Func<object, string> show, X509Certificate2 tlsCert)
     {
         Stream stream = client.GetStream();
+        try
+        {
         if (tlsCert != null)
         {
             try { stream = VireTls.WrapServer(stream, tlsCert, line); }
@@ -370,6 +375,15 @@ static class VireListen
         }
         if (fcgbc) extra = extra + FcgbcCors(head);
         SendApi(stream, code, text, extra);
+        }
+        finally
+        {
+            if (stream != null && !(stream is NetworkStream))
+            {
+                try { stream.Dispose(); } catch (Exception) { }
+                try { VireTls.DeleteHandshakeAppearedKeys(); } catch (Exception) { }
+            }
+        }
     }
 
     static bool FcgbcHttp()

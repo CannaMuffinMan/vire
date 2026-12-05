@@ -1,0 +1,6 @@
+define main
+  say (text with 2)
+  say "t7"
+  say 1
+  say "a" + "b"
+end

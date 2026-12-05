@@ -22,6 +22,14 @@ public class HarnessTests
         Assert.Contains("<TargetFramework>net10.0-windows</TargetFramework>", windows);
         Assert.Contains("WINDOWS", windows);
         Assert.Contains("UseWindowsForms", windows);
+        Assert.Contains("<Compile Include=\"..\\*.cs\" />", windows);
+        foreach (string path in Directory.GetFiles(root, "*.cs"))
+        {
+            string name = Path.GetFileName(path);
+            Assert.True(
+                windows.Contains("..\\*.cs") || windows.Contains("..\\" + name),
+                "windows project must compile " + name);
+        }
     }
 
     [Fact]
@@ -205,7 +213,93 @@ public class HarnessTests
         Assert.Contains("WaitForExit", all);
         Assert.Contains("wall timeout", all);
         Assert.Contains("g1.exe", all);
+        Assert.Contains("FAILING_COMMAND", all);
+        Assert.Contains("Get-ProofTail", all);
+        Assert.Contains("check-ps51-parse.ps1", all);
+        Assert.Contains("ps51-parse", all);
+        Assert.Contains("Get-UserKeysSnapshot", all);
+        Assert.Contains("Remove-UserKeyDelta", all);
+        Assert.Contains("Get-UserKeyPaths", hostInfo);
+        int buildAt = all.IndexOf("Run-Proof \"dotnet-build\"", StringComparison.Ordinal);
+        int probeAt = all.IndexOf("Run-Proof \"win-probe-t\"", StringComparison.Ordinal);
+        Assert.True(buildAt >= 0 && probeAt > buildAt, "win-probe-t must run after dotnet-build");
+        Assert.DoesNotContain("[char]96.ToString()", all);
+        Assert.Contains("([string][char]96)", all);
+        Assert.Contains("native-loopback-proof.ps1", all);
+        Assert.Contains("Compile-VireNative", all);
+        Assert.DoesNotContain("$bytes[$i] =", all);
+        Assert.Contains("Convert-VireHexToFile", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains("SetValue", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains(".Replace('\"', '\"\"')", hostInfo);
         Assert.DoesNotContain("python3", File.ReadAllText(Path.Combine(root, "tools", "rebuild-chain-limits-windows.ps1")));
+    }
+
+    [Fact]
+    public void ToolsPs1ParseOnWindowsPowerShell51()
+    {
+        string root = FindRoot();
+        string tools = Path.Combine(root, "tools");
+        List<string> files = new List<string>(Directory.GetFiles(tools, "*.ps1", SearchOption.AllDirectories));
+        Assert.True(files.Count >= 20, "expected tools/*.ps1");
+        Regex charMethod = new Regex(@"\[char\]\d+\.", RegexOptions.CultureInvariant);
+        Regex coalesce = new Regex(@"\?\?");
+        Regex memberNull = new Regex(@"\?\.\w");
+        Regex processStartTypo = new Regex(@"\[System\.Diagnostics\.ProcessStart\(");
+        List<string> bad = new List<string>();
+        foreach (string path in files)
+        {
+            string text = File.ReadAllText(path);
+            string rel = path.Substring(root.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (charMethod.IsMatch(text))
+                bad.Add(rel + " [char]N.Method() is not Windows PowerShell 5.1");
+            if (processStartTypo.IsMatch(text))
+                bad.Add(rel + " Process::Start missing colons");
+            if (Path.GetFileName(path) == "check-ps51-parse.ps1") continue;
+            if (coalesce.IsMatch(text))
+                bad.Add(rel + " coalesce");
+            if (memberNull.IsMatch(text))
+                bad.Add(rel + " null-cond");
+            if (text.IndexOf("-Parallel", StringComparison.Ordinal) >= 0)
+                bad.Add(rel + " foreach-parallel");
+        }
+        string pwsh = null;
+        foreach (string name in new string[] { "pwsh", "powershell" })
+        {
+            try
+            {
+                ProcessStartInfo ping = new ProcessStartInfo();
+                ping.FileName = name;
+                ping.Arguments = "-NoProfile -Command \"exit 0\"";
+                ping.RedirectStandardOutput = true;
+                ping.RedirectStandardError = true;
+                ping.UseShellExecute = false;
+                Process pingProc = Process.Start(ping);
+                if (pingProc != null)
+                {
+                    pingProc.WaitForExit(5000);
+                    if (pingProc.ExitCode == 0) pwsh = name;
+                }
+            }
+            catch (Exception) { }
+            if (pwsh != null) break;
+        }
+        if (pwsh != null)
+        {
+            ProcessStartInfo info = new ProcessStartInfo();
+            info.FileName = pwsh;
+            info.Arguments = "-NoProfile -File " + Path.Combine(root, "tools", "check-ps51-parse.ps1");
+            info.RedirectStandardOutput = true;
+            info.RedirectStandardError = true;
+            info.UseShellExecute = false;
+            info.WorkingDirectory = root;
+            Process p = Process.Start(info);
+            string o = p.StandardOutput.ReadToEnd();
+            string e = p.StandardError.ReadToEnd();
+            p.WaitForExit(60000);
+            if (p.ExitCode != 0)
+                bad.Add("Parser.ParseFile " + o + e);
+        }
+        Assert.True(bad.Count == 0, string.Join("; ", bad));
     }
 
     [Fact]

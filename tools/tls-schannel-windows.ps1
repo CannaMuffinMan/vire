@@ -60,6 +60,7 @@ if ($oldTls -notmatch "emitTlsPeRefuse") {
 Write-Output "FAIL_BEFORE at $BaseSha native PE tls_* fail-closed (emitTlsPeRefuse)"
 
 $ProofDll = Get-VireProofDll
+$script:cngKeysBefore = Snapshot-UserCngKeys
 $pfx = Join-Path $Data "tls-health.pfx"
 $cer = Join-Path $Data "tls-health-cert.pem"
 & dotnet exec $ProofDll write-pfx $pfx $cer "x"
@@ -95,8 +96,18 @@ $psi.UseShellExecute = $false
 $proc = [System.Diagnostics.Process]::Start($psi)
 $line = $null
 $deadline = [DateTime]::UtcNow.AddSeconds(20)
+try {
 while ([DateTime]::UtcNow -lt $deadline) {
-    if ($proc.HasExited) { throw "PE tls_listen exited $($proc.ExitCode) $($proc.StandardError.ReadToEnd())" }
+    if ($proc.HasExited) {
+        $err = $proc.StandardError.ReadToEnd()
+        $so = $proc.StandardOutput.ReadToEnd()
+        Write-Output $so
+        Write-Output ("tls_listen_pe_stderr " + (($err -replace '\s+', ' ').Trim()))
+        Write-Output "tls_listen_pe_exit $($proc.ExitCode)"
+        Write-Output ("tls_listen_pe_status_hex 0x{0:X8}" -f $proc.ExitCode)
+        if ("$so$err" -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("tls_listen_pe_schannel_status 0x" + $Matches[1]) }
+        throw "PE tls_listen exited $($proc.ExitCode) $err"
+    }
     if ($proc.StandardOutput.Peek() -ge 0) {
         $line = $proc.StandardOutput.ReadLine()
         if ($line -match "listening on 127.0.0.1:(\d+)") {
@@ -120,26 +131,18 @@ Write-Output "pe_health_contract_ok"
 if ($LASTEXITCODE -ne 0) { throw "tls10-fail failed" }
 Write-Output "pe_tls10_fail_closed"
 
-$cli = @"
-define main
-  let h be tls_connect with "127.0.0.1", $port, "localhost", "data/tls-health-cert.pem"
-  tls_send with h, "GET /health HTTP/1.1``r``nHost: localhost``r``nConnection: close``r``n``r``n"
-  let got be tls_recv with h, 400
-  tls_close with h
-  say got
-end
-"@
-Set-Content -Path (Join-Path $Data "tls-pe-client.vire") -Value $cli.Replace('`r','\r').Replace('`n','\n')
-# Guest source uses real CR? Use explicit escapes in vire string:
+# Vire string literals need the two-char escapes \r\n. A here-string `r`n is a raw CR/LF and the compiler reports broken string.
 Set-Content -Path (Join-Path $Data "tls-pe-client.vire") -Value @"
 define main
   let h be tls_connect with "127.0.0.1", $port, "localhost", "data/tls-health-cert.pem"
-  tls_send with h, "GET /health HTTP/1.1`r`nHost: localhost`r`nConnection: close`r`n`r`n"
+  tls_send with h, "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
   let got be tls_recv with h, 400
   tls_close with h
   say got
 end
 "@
+$cliSrc = Get-Content -Raw (Join-Path $Data "tls-pe-client.vire")
+if ($cliSrc -notmatch 'tls_send with h, "GET /health HTTP/1.1\\r\\nHost') { throw "tls-pe-client.vire missing Vire \\r\\n escapes" }
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
 $code = Invoke-Vire "compile-native.vire" "data/tls-pe-client.vire" "data/tls-pe-client.hex" "pe"
 if ($code -ne 0) { throw "PE tls_connect compile failed" }
@@ -177,8 +180,14 @@ $env:VIRE_BUDGET = "5000000"
 $ut = & (Join-Path $Data "tls-pe-untrusted.exe") 2>&1 | Out-String
 if ($LASTEXITCODE -eq 0) { throw "untrusted CA must fail closed" }
 Write-Output "pe_untrusted_ca_fail_closed"
-
-try { $proc.Kill() } catch { }
+} finally {
+    try { $proc.Kill() } catch { }
+    try { $null = $proc.WaitForExit(5000) } catch { }
+    $peErr = ""
+    try { $peErr = $proc.StandardError.ReadToEnd() } catch { }
+    Write-Output ("tls_listen_pe_stderr " + (($peErr -replace '\s+', ' ').Trim()))
+}
+Forget-NewUserCngKeys $script:cngKeysBefore "tls-schannel"
 Write-Output "PASS_AFTER at $AfterSha PE SChannel client GET /health; hostname mismatch and untrusted CA fail closed; TLS1.0 refused; contract matches"
 Write-Output "tls_schannel_windows ok"
 Write-Output "WINDOWS_PROOF ran on CouchStation"

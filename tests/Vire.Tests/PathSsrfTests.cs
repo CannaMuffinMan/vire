@@ -337,21 +337,10 @@ public class PathSsrfTests
         try
         {
             string checkedPath = VirePaths.DataOrSite(dir, rel, line);
-            Thread.Sleep(20);
+            Assert.Contains("note.txt", checkedPath);
             SwapWritableParent(dir, data, outside);
             string live = Path.GetFullPath(Path.Combine(data, "note.txt"));
-            DateTime liveUntil = DateTime.UtcNow.AddSeconds(2);
-            while (DateTime.UtcNow < liveUntil)
-            {
-                try
-                {
-                    if (File.Exists(live)) break;
-                }
-                catch (DirectoryNotFoundException) { }
-                Thread.Sleep(20);
-            }
-            if (!File.Exists(live))
-                throw new IOException("junction did not expose " + live);
+            Assert.True(File.Exists(live), "swap did not expose " + live);
             File.AppendAllText(live, "PWN");
             Assert.True(
                 File.Exists(Path.Combine(data, "marker-outside-only")),
@@ -362,33 +351,28 @@ public class PathSsrfTests
             File.WriteAllText(Path.Combine(data, "note.txt"), "SECRET-KEEP-ME-LONG");
             File.WriteAllText(Path.Combine(outside, "note.txt"), "OUTSIDE-KEEP");
             File.WriteAllText(Path.Combine(outside, "marker-outside-only"), "X");
-            VirePaths.TestToctouDelayMs = 80;
+            Action savedHook = VirePaths.TestToctouBetweenCheckAndOpen;
+            VirePaths.TestToctouBetweenCheckAndOpen = delegate
+            {
+                SwapWritableParent(dir, data, outside);
+            };
             try
             {
-                Thread racer = new Thread(() =>
-                {
-                    Thread.Sleep(20);
-                    try { SwapWritableParent(dir, data, outside); } catch { }
-                });
-                racer.IsBackground = true;
-                racer.Start();
                 try
                 {
                     VirePaths.AppendAllTextInside(Path.Combine(dir, "data", "note.txt"), "PWN", dir, line, 1);
                 }
                 catch (VireError) { }
-                racer.Join(2000);
                 string marked = File.Exists(Path.Combine(data, "marker-outside-only"))
                     ? Path.Combine(data, "note.txt")
                     : Path.Combine(outside, "note.txt");
-                if (File.Exists(Path.Combine(Path.GetDirectoryName(marked), "marker-outside-only")) &&
-                    File.Exists(marked))
-                    Assert.DoesNotContain("PWN", File.ReadAllText(marked));
+                Assert.True(File.Exists(marked), "pass-after lost " + marked);
+                Assert.DoesNotContain("PWN", File.ReadAllText(marked));
                 Console.WriteLine("host_toctou_linux_pass_after outside_has_PWN=false");
             }
             finally
             {
-                VirePaths.TestToctouDelayMs = 0;
+                VirePaths.TestToctouBetweenCheckAndOpen = savedHook;
             }
         }
         finally

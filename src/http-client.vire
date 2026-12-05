@@ -387,7 +387,21 @@ define http_recv_head with h
       if (length with got) > 16384
         return {"bad": true, "why": "headers", "raw": got}
       end
-      return {"bad": false, "raw": got}
+      let endAt be find with got, "\r\n\r\n"
+      let scanned be http_scan with (slice with got, 0, endAt)
+      let waitBody be 0
+      if not (scanned at "bad")
+        let cl be scanned at "cl"
+        let have be (length with got) - endAt - 4
+        if cl > 0
+          if have < cl
+            let waitBody be 1
+          end
+        end
+      end
+      if waitBody == 0
+        return {"bad": false, "raw": got}
+      end
     end
     if (length with got) > 16384
       return {"bad": true, "why": "headers", "raw": got}

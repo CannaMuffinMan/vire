@@ -1,0 +1,3 @@
+define main
+  say 11
+end

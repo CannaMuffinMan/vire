@@ -1,4 +1,4 @@
-~ Host-only verify-full negatives (wrong hostname, untrusted CA). Native ELF keeps a single SSL*.
+~ verify-full negatives (wrong hostname, untrusted CA, empty CA). Host + PE. Native ELF keeps a single SSL*.
 
 define fail with why
   say "FAIL " + why
@@ -20,5 +20,10 @@ define main
     fail with "untrusted ca missed"
   end
   say "untrusted-ca " + (badca at "why")
+  let emptyca be pg_open_ssl with "127.0.0.1", port, user, db, secret, "verify-full", "localhost", ""
+  if (emptyca at "ok") == true
+    fail with "empty ca missed"
+  end
+  say "empty-ca " + (emptyca at "why")
   say "PG TLS VERIFY pass"
 end

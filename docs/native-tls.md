@@ -19,7 +19,7 @@ Linux has no SChannel. The kernel does not perform the handshake.
 | Minimum version | `OpenSSL_version_num() >= 0x30000000` (3.0.0). Below that, `tls_connect` fail-closes. Loading `libssl.so.3` already requires the OPENSSL_3.0 ELF version. |
 | Not used for non-TLS | If a program never calls `tls_*`, the image has no INTERP and no DT_NEEDED. |
 
-Windows native PE: `openTlsPeImage` SChannel via a fixed `secur32.dll` + `crypt32.dll` IAT (`AcquireCredentialsHandleA`, `InitializeSecurityContextA` / `AcceptSecurityContext`, `EncryptMessage` / `DecryptMessage`). TLS 1.2|1.3 only (`SP_PROT_TLS1_2_* | SP_PROT_TLS1_3_*`). Client verification is on (`SCH_CRED_AUTO_CRED_VALIDATION`, `pszTargetName` = `name`). No `SCH_CRED_NO_SERVERNAME_CHECK`, no `SCH_CRED_MANUAL_CRED_VALIDATION`, no `SCH_CRED_IGNORE_NO_REVOCATION_CHECK`. Empty `ca` uses the system store; a non-empty `ca` is a sandboxed PEM loaded into an in-memory root store. Server cert is a sandboxed PFX (`tls_listen` cert path); `key` is the PFX password (empty allowed). Host `SslStream` still runs on both OS. Windows PE execute proofs: `tools/tls-schannel-windows.ps1` and `tools/pg-redis-tls-windows.ps1` (PENDING unless CouchStation ran them).
+Windows native PE: `openTlsPeImage` SChannel via a fixed `secur32.dll` + `crypt32.dll` IAT (`AcquireCredentialsHandleA`, `InitializeSecurityContextA` / `AcceptSecurityContext`, `EncryptMessage` / `DecryptMessage`). Legacy `SCHANNEL_CRED` (v4) enables TLS 1.2 only on the server (`SP_PROT_TLS1_2_SERVER`). Client uses `SCH_CRED_MANUAL_CRED_VALIDATION` plus a post-handshake exclusive-root chain (`hExclusiveRoot` = the provided CA PEM store) and `CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL)` with `pszTargetName` on every ISC. Empty `ca` fail-closes. `VIRE_TLS_TRACE=1` prints ASC rounds to stderr. Host `SslStream` still runs on both OS. Windows PE execute proofs: `tools/tls-schannel-windows.ps1` and `tools/pg-redis-tls-windows.ps1` (PENDING unless CouchStation ran them).
 
 ## Guest API
 
@@ -42,7 +42,7 @@ tls_listen with port, cert, key   ~ host SslStream; Linux ELF PEM; Windows PE sa
 
 | Rule | Status |
 |---|---|
-| Certificate validation on by default | Host: `SslClientAuthenticationOptions` with custom root or system roots. Native ELF: `SSL_CTX_set_verify(SSL_VERIFY_PEER)`, `SSL_set1_host`, `SSL_get_verify_result == 0`. Native PE: SChannel auto validation + `pszTargetName`. |
+| Certificate validation on by default | Host: `SslClientAuthenticationOptions` with custom root or system roots. Native ELF: `SSL_CTX_set_verify(SSL_VERIFY_PEER)`, `SSL_set1_host`, `SSL_get_verify_result == 0`. Native PE: `SCH_CRED_MANUAL_CRED_VALIDATION` + exclusive-root `CertGetCertificateChain` / `CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL)` + `pszTargetName` on every ISC. |
 | No protocol downgrade | Host: `Tls12 \| Tls13`. Native: min TLS1.2 / max TLS1.3 via `SSL_CTX_ctrl`. |
 | No insecure flags by default | No skip-verify, no `SSL_VERIFY_NONE`. |
 | Path sandbox | CA/cert/key files: `data/` or `site/` only. Empty CA = system store, not an arbitrary libc `open`. |
@@ -65,7 +65,7 @@ Do not implement SQL on this branch. `#95` owns the native database client. Desi
 - Native ELF: `tools/native-elf-tls.sh` (`tls_connect` ping; `tls_listen` `/health`; negatives fail-closed).
 - Windows host: `tools/tls-server-windows.ps1` (SslStream `/health`).
 - Windows PE SChannel: `tools/tls-schannel-windows.ps1` (PENDING CouchStation).
-- Windows PE Postgres/Redis TLS: `tools/pg-redis-tls-windows.ps1` (PENDING CouchStation; loopback test servers only).
+- Windows PE Postgres/Redis TLS: `tools/pg-tls-prove-windows.ps1` and `tools/redis-tls-prove-windows.ps1` start `vire-proof pg-tls-stub` / `redis-tls-stub` on loopback (no PostgreSQL 16 or redis-server on CouchStation). Combined wrap ping: `tools/pg-redis-tls-windows.ps1`. PE execute is CouchStation-only.
 
 ## Shared files
 

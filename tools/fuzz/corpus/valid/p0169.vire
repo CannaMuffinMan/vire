@@ -1,0 +1,5 @@
+define main
+  say (8 + 7)
+  say ([1, 2] at 0)
+  say (1 * 2)
+end
