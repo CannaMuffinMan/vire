@@ -225,6 +225,7 @@ define openImage
   let image be alignTo with image, 16
   let image be alignTo with image, 4096
   let image be emitRuntime with image, fixes, labels
+  let image be emitPeClockUnix with image, fixes, labels
   return {"image": image, "labels": labels, "fixes": fixes, "hints": hints, "ilts": ilts, "iats": iats, "impSize": 40, "net": false}
 end
 
@@ -256,6 +257,7 @@ define openNetImage
   let image be alignTo with image, 16
   let image be alignTo with image, 4096
   let image be emitRuntime with image, fixes, labels
+  let image be emitPeClockUnix with image, fixes, labels
   let hints be []
   let ilts be []
   let iats be []
@@ -319,6 +321,7 @@ define openTlsPeImage
   let image be alignTo with image, 16
   let image be alignTo with image, 4096
   let image be emitRuntime with image, fixes, labels
+  let image be emitPeClockUnix with image, fixes, labels
   let hints be []
   let ilts be []
   let iats be []

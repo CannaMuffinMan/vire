@@ -382,7 +382,6 @@ define parseAtom with state, func
       noteNeed with state, nm
       return ["call", nm, args]
     end
-    noteNeed with state, nm
     return ["name", nm]
   end
   if k == "("
@@ -719,14 +718,11 @@ define noteNeed with state, nm
   if nm == "json" or nm == "parse"
     put true into state at "needJson"
   end
-  if nm == "clock_unix"
-    put true into state at "needClock"
-  end
   return true
 end
 
 define parseProgram with scanned
-  let state be {"ks": scanned at "ks", "ss": scanned at "ss", "ns": scanned at "ns", "i": 0, "bad": false, "why": "", "needNet": false, "needJson": false, "needWs": false, "needTls": false, "needClock": false}
+  let state be {"ks": scanned at "ks", "ss": scanned at "ss", "ns": scanned at "ns", "i": 0, "bad": false, "why": "", "needNet": false, "needJson": false, "needWs": false, "needTls": false}
   let funcs be []
   let uses be []
   let needs be []
@@ -772,7 +768,7 @@ define parseProgram with scanned
       push with funcs, func
     end
   end
-  return {"bad": state at "bad", "why": state at "why", "funcs": funcs, "uses": uses, "needs": needs, "needNet": state at "needNet", "needJson": state at "needJson", "needWs": state at "needWs", "needTls": state at "needTls", "needClock": state at "needClock"}
+  return {"bad": state at "bad", "why": state at "why", "funcs": funcs, "uses": uses, "needs": needs, "needNet": state at "needNet", "needJson": state at "needJson", "needWs": state at "needWs", "needTls": state at "needTls"}
 end
 
 define normPath with path
@@ -1011,7 +1007,7 @@ define loadUnit with path, folder, seen
     let missing be true
   end
   if missing
-    return {"bad": true, "why": ("could not read " + (baseName with path)), "funcs": [], "needNet": false, "needJson": false, "needWs": false, "needTls": false, "needClock": false}
+    return {"bad": true, "why": ("could not read " + (baseName with path)), "funcs": [], "needNet": false, "needJson": false, "needWs": false, "needTls": false}
   end
   return loadText with path, source, folder, seen
 end
@@ -1043,7 +1039,6 @@ define loadText with path, source, folder, seen
   let needJson be parsed at "needJson"
   let needWs be parsed at "needWs"
   let needTls be parsed at "needTls"
-  let needClock be parsed at "needClock"
   let ui be 0
   while ui < (length with uses)
     let rel be uses at ui
@@ -1079,9 +1074,6 @@ define loadText with path, source, folder, seen
     end
     if extra at "needTls"
       let needTls be true
-    end
-    if extra at "needClock"
-      let needClock be true
     end
     let ui be ui + 1
   end
@@ -1150,13 +1142,10 @@ define loadText with path, source, folder, seen
     if extra at "needTls"
       let needTls be true
     end
-    if extra at "needClock"
-      let needClock be true
-    end
     let ni be ni + 1
   end
   put 0 into seen at key
-  return {"bad": false, "why": "", "funcs": funcs, "needNet": needNet, "needJson": needJson, "needWs": needWs, "needTls": needTls, "needClock": needClock}
+  return {"bad": false, "why": "", "funcs": funcs, "needNet": needNet, "needJson": needJson, "needWs": needWs, "needTls": needTls}
 end
 
 define emitOp with gen, bytes
@@ -1178,7 +1167,7 @@ define emitFix with gen, name
   if (begins with name, "rt_net") or (begins with name, "rt_json") or (begins with name, "rt_ws") or (begins with name, "rt_tls")
     let later be true
   end
-  if name == "rt_listen" or name == "rt_connect" or name == "rt_send" or name == "rt_recv" or name == "rt_close" or name == "rt_parse" or name == "rt_ws_listen" or name == "rt_resolve" or name == "rt_clock_unix"
+  if name == "rt_listen" or name == "rt_connect" or name == "rt_send" or name == "rt_recv" or name == "rt_close" or name == "rt_parse" or name == "rt_ws_listen" or name == "rt_resolve"
     let later be true
   end
   if (begins with name, "rt_") and (later == false)
@@ -1874,7 +1863,7 @@ define main
     say "compile failed"
     halt with 1
   end
-  let hits be {"net": loaded at "needNet", "json": loaded at "needJson", "ws": loaded at "needWs", "tls": loaded at "needTls", "clock": loaded at "needClock"}
+  let hits be {"net": loaded at "needNet", "json": loaded at "needJson", "ws": loaded at "needWs", "tls": loaded at "needTls"}
   say "needs-ok"
   let wantElf be linux
   if (length with files) > 2
@@ -1942,14 +1931,6 @@ define main
   end
   if hits at "tls"
     put (emitTlsRuntime with (gen at "image"), (gen at "fixes"), (gen at "labels"), wantElf) into gen at "image"
-  end
-  if hits at "clock"
-    if wantElf
-      put (emitElfClockUnix with (gen at "image"), (gen at "fixes"), (gen at "labels")) into gen at "image"
-    end
-    if not wantElf
-      put (emitPeClockUnix with (gen at "image"), (gen at "fixes"), (gen at "labels")) into gen at "image"
-    end
   end
   put (parkRuntime with (gen at "image"), (gen at "labels")) into gen at "image"
   ~ Pool strings must follow frame_base so they land in RW .data, not RX .text.

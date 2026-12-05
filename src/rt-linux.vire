@@ -89,6 +89,7 @@ define emitLinuxRtLinux with image, fixes, labels
   let image be emitHex with image, "e8"
   let image be emitRel with image, fixes, "rt_push_bool"
   let image be emitHex with image, "c9c3"
+  let image be emitElfClockUnix with image, fixes, labels
   return image
 end
 
