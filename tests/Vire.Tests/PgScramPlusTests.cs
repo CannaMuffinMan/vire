@@ -222,8 +222,10 @@ public class PgScramPlusTests
     {
         using RSA rsa = RSA.Create(2048);
         using RSA mitm = RSA.Create(2048);
-        using X509Certificate2 honestCert = MakeLocalCert(rsa);
-        using X509Certificate2 mitmCert = MakeLocalCert(mitm);
+        X509Certificate2 honestCert = MakeLocalCert(rsa);
+        X509Certificate2 mitmCert = MakeLocalCert(mitm);
+        try
+        {
         X509Certificate2 presented = honest ? honestCert : mitmCert;
         byte[] honestEp = SHA256.HashData(honestCert.RawData);
         byte[] presentedEp = SHA256.HashData(presented.RawData);
@@ -258,8 +260,13 @@ public class PgScramPlusTests
                         n = ssl.Read(buf, 0, buf.Length);
                         byte[] sasl = AuthSasl("SCRAM-SHA-256-PLUS", "SCRAM-SHA-256");
                         ssl.Write(sasl, 0, sasl.Length);
-                        n = ssl.Read(buf, 0, buf.Length);
-                        if (n > 0) captured = Encoding.Latin1.GetString(buf, 0, n);
+                        DateTime until = DateTime.UtcNow.AddSeconds(5);
+                        while (DateTime.UtcNow < until && captured.IndexOf("SCRAM-SHA-256-PLUS", StringComparison.Ordinal) < 0)
+                        {
+                            n = ssl.Read(buf, 0, buf.Length);
+                            if (n <= 0) break;
+                            captured = captured + Encoding.Latin1.GetString(buf, 0, n);
+                        }
                         int rAt = captured.IndexOf(",r=", StringComparison.Ordinal);
                         if (rAt < 0) return;
                         string cn = captured.Substring(rAt + 3).TrimEnd('\0');
@@ -347,6 +354,12 @@ public class PgScramPlusTests
             try { File.Delete(Path.Combine(DualMode.FindRoot(), "pg-scram-plus-tls-run.vire")); } catch (Exception) { }
             try { File.Delete(Path.Combine(DualMode.FindRoot(), "data", "pg-scram-plus-ca.pem")); } catch (Exception) { }
         }
+        }
+        finally
+        {
+            VireTls.ReleaseListenCertificate(honestCert);
+            VireTls.ReleaseListenCertificate(mitmCert);
+        }
     }
 
     static byte[] AuthContinue(string payload)
@@ -424,12 +437,16 @@ public class PgScramPlusTests
         san.AddDnsName("localhost");
         san.AddIpAddress(IPAddress.Loopback);
         req.CertificateExtensions.Add(san.Build());
-        using (X509Certificate2 cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
+        using (X509Certificate2 minted = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
         {
             string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-            byte[] pfx = cert.Export(X509ContentType.Pfx, password);
+            byte[] pfx = minted.Export(X509ContentType.Pfx, password);
             try { return VireTls.LoadPkcs12ForListen(pfx, password); }
-            finally { CryptographicOperations.ZeroMemory(pfx); }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(pfx);
+                VireTls.ReleaseListenCertificate(minted);
+            }
         }
     }
 }

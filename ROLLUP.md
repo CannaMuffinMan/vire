@@ -37,6 +37,9 @@ This branch is not a merge unit. Land the source PRs, then this rollup only as a
 | #169 | `797c073` (`cursor/vire-4h-win-harness-r3-6dee`) | Round 3 lane Q. PS 5.1 Compile-VireNative binding, PE guest env, `win-probe-q.ps1`. Clean merge. |
 | #170 | `8d144a5` (`cursor/vire-4h-win-tls-r3-005b`) | Round 3 lane S. PE PFX virtual isolation, SChannel dwFlags offset 44, WinTlsProbe. Clean merge. |
 | #171 | `615cc38` (`cursor/vire-4h-pe-dns-r3-6961`) | Round 3 lane R2 last. One `leave` then pops (`c9 59 5f 5e 5b` + 5×`90` + `c3`); packed has no frame; `dns_skip` mask on **edx**. Clean merge (no blob conflict). |
+| #175 | `64f033b` (`cursor/vire-r4-harness-b48f`) | Round 4 lane T. Proof logs, PS 5.1 `SetValue` hex decode, `win-probe-t.ps1`, `setup-linux-toolchains.sh`. Couchy verified win-probe-t at `7d3d976`. `64f033b` drops banner lines only. |
+| #174 | `3be96d7` (`cursor/vire-r4-fuzz-0010`) | Round 4 lane W. Fuzz campaign, 500 host==ELF, query-only request line 400 (`c0a90bd`). Clean merge onto `42b2d23`. |
+| #176 | `93db5b6` (`cursor/r4-lane-v-pe-fails-faa2`) | Round 4 lane V plus stacked #173. Fail-fast no-bearer POST `/block` 401. Conflicts: `tools/couchstation-windows-all.ps1`, `tools/native-host-info.ps1`. Not folded: #172. |
 
 ## Overlaps (#155 vs #146 / #147)
 
@@ -295,3 +298,70 @@ Linux on the combined tip:
 Caps unchanged: arena 33554432, list 100000, steps 5000000, itemCap 1e6.
 
 Then `tools/couchstation-windows-all.ps1` (unset `VIRE_BUDGET` / `FCG_API_TOKEN`).
+
+## Round 4: #175 folded
+
+Normal merge of `64f033b` after round 3. #175 is still open on GitHub. Do not merge it through GitHub.
+
+Couchy at `7d3d976`: win-probe-t 7/7 PASS (json-map and parse-array compile plus run, proof-log shape).
+
+Linux after `bash tools/setup-linux-toolchains.sh`:
+
+- selfhost gen1=gen2 x3 `e48deeda6096b0bed189368830f8bade91044255b1242ae61ebd9892a69737ec`
+- gen1 **999424** bytes (≤ 999424)
+- `json-map-parse-array-check.sh` PASS, ELF stdout `{"a":2}`
+- Full xUnit **298 executed, 0 skipped, 298 passed, 0 failed**. The four former env tests ran for real (`ApkTests.PackWritesApkWithManifest`, `DriverImageTests.LinkedDriverImageIsPe`, `AndroidSoTests.AndroidBuildEmitsElfSharedLibrary`, `ToolchainTests.BuildCompilesCAndroidAndDriver`).
+
+Caps unchanged: arena 33554432, list 100000, steps 5000000, itemCap 1e6.
+
+#172 stays out until lane U is ready.
+
+## Round 4: #174 folded
+
+Normal merge of `3be96d7` after #175. Query-only `GET ?q` is 400, not an empty path. Tests `FuzzRound4Tests.QueryOnlyRequestLineDoesNotParseAsOkEmptyPath` and `NativeQueryOnlyListenTests.NativeListenRejectsQueryOnlyRequestLineWith400` passed.
+
+Linux:
+
+- caps arena 33554432, list 100000, steps 5000000, itemCap 1000000
+- selfhost gen1=gen2 x3 `e48deeda6096b0bed189368830f8bade91044255b1242ae61ebd9892a69737ec`
+- gen1 **999424** bytes
+- Full xUnit **308 executed, 0 skipped, 308 passed, 0 failed**. No env-only fails.
+
+## Round 4: #176 folded (includes #173)
+
+Normal merge of `93db5b6`. CouchStation probe 14/14 at that SHA, including 1 ms no-bearer 401 and listen-parse `{"a":1}`.
+
+Conflicts resolved (keep both tests, conservative):
+
+- `tools/couchstation-windows-all.ps1`: `Compile-VireNative` from #175 plus CR-stripped host/PE stdout compare from #176.
+- `tools/native-host-info.ps1`: PS 5.1 Windows `""` quoting from #175, not unix `\"`.
+
+Linux:
+
+- caps arena 33554432, list 100000, steps 5000000, itemCap 1000000
+- selfhost gen1=gen2 x3 `06cc9930e100bc3a113ff3dccfb5b509cd6e5cfbfa12a3c106fd97d7882bba7d`
+- gen1 **999424** bytes
+- Full xUnit **311 executed, 0 skipped, 311 passed, 0 failed**. No env-only fails.
+
+## PS 5.1 CouchStation parse (`[char]96.ToString()`)
+
+Windows PowerShell 5.1 never started `tools/couchstation-windows-all.ps1` on `f091b5d`. Line 77 was `$fence = [char]96.ToString() * 3` (from `7d3d976`, kept by merge `1bccd3f`). Tokenize as `96.ToString` after `[char]`. Fail: `Unexpected token '96.ToString'`.
+
+Fix: `$fence = ([string][char]96) * 3`. `tools/check-ps51-parse.ps1` runs `Parser.ParseFile` on every `tools/*.ps1` and rejects `[char]N.`, coalesce, null-conditional, and `-Parallel`. CouchStation proof `ps51-parse` runs that script first. xUnit `ToolsPs1ParseOnWindowsPowerShell51` scans the same tree. Merge-resolved `native-host-info.ps1` had no PS7-only ops. All prior proofs remain. `pwsh` is not on this Linux box, so ParseFile did not run here. The C# scan did.
+
+Linux after the fix:
+
+- caps arena 33554432, list 100000, steps 5000000, itemCap 1000000
+- selfhost gen1=gen2 x3 `06cc9930e100bc3a113ff3dccfb5b509cd6e5cfbfa12a3c106fd97d7882bba7d`
+- gen1 **999424** bytes
+- Full xUnit **312 executed, 0 skipped, 312 passed, 0 failed**
+
+## CouchStation non-TLS FAILs after `bf2cf45`
+
+Official `tools/couchstation-windows-all.ps1`: PASS 38 / FAIL 8 / SKIP 0. Five FAILs are TLS (#172 not folded).
+
+- `win-probe-t` ran before `dotnet-build` and died on missing `vire.dll`. Moved after the build.
+- `DebugStepTests.PauseStepSetThenContinue` expected `17\r\n`. Host `VireThreads.Say` and PE `rt_say` write `\n`. Assert `"17\n"`.
+- PE heartbeat 400: unread POST body plus `closesocket` is RST. The same-length r4 fini rewrite at `bd59324` (`recv` 64 into the packed listen frame) AV'd after the first HTTP reply (CouchStation PASS 30 / FAIL 16). Reverted r4 blob/fixes to `bf2cf45`. A framed `emitListenSockDrain` body cannot land: gen1 image list is already 999424 and itemCap 1e6; two extra compiler statements overflow at r4 `emitHex` (`list is too large`). Packed fini is not rewritten. Heartbeat client reads until close and reports `bytes=` / `rst=`. Replay 400 cases 20 times.
+- UserKeys: per-item `Get-UserKeyPaths` / `Remove-UserKeyDelta` (`CngKey.Open`+`Delete` then CAPI). `WinTlsProbe` `ReleaseListenCertificate` on CreateSelfSigned / Exportable_only / CreateFromPem. `tls-server-windows` Kill then GC. `TlsListenDisposeLeavesNoPersistedPrivateKey` stays Lane U.
+

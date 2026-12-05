@@ -2948,6 +2948,11 @@ internal static class HttpWire
         string path = bits[1];
         int queryAt = path.IndexOf('?');
         if (queryAt >= 0) path = path.Substring(0, queryAt);
+        if (path.Length == 0)
+        {
+            Fail(result, 400, "bad request");
+            return result;
+        }
         result.Path = path;
         result.Head = head;
         result.BodyAt = headerEnd + 4;

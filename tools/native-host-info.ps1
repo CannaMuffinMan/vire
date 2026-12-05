@@ -1,3 +1,30 @@
+function Snapshot-UserCngKeys {
+    $d = Join-Path $env:APPDATA "Microsoft\Crypto\Keys"
+    $h = @{}
+    if (Test-Path -LiteralPath $d) {
+        Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | ForEach-Object { $h[$_.Name] = $true }
+    }
+    return $h
+}
+
+function Forget-NewUserCngKeys($before, $item) {
+    if ($null -eq $before) { return }
+    if (-not $item) { $item = "item" }
+    $d = Join-Path $env:APPDATA "Microsoft\Crypto\Keys"
+    if (-not (Test-Path -LiteralPath $d)) { return }
+    Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | ForEach-Object {
+        if (-not $before.ContainsKey($_.Name)) {
+            $n = $_.Length
+            try {
+                Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop
+                Write-Output ("KEY_CLEANUP item=" + $item + " file=" + $_.Name + " bytes=" + $n)
+            } catch {
+                Write-Output ("KEY_CLEANUP_FAIL item=" + $item + " file=" + $_.Name + " bytes=" + $n)
+            }
+        }
+    }
+}
+
 function Write-VireHostInfo {
     Write-Output ("os " + [System.Runtime.InteropServices.RuntimeInformation]::OSDescription)
     Write-Output ("framework " + [System.Runtime.InteropServices.RuntimeInformation]::FrameworkDescription)
@@ -36,8 +63,8 @@ function ConvertTo-ProcessArguments {
     if ($null -eq $Argv) { return "" }
     foreach ($a in $Argv) {
         if ($null -eq $a) { continue }
-        if ($a -match '[ \t]') {
-            $esc = $a.Replace('\', '\\').Replace('"', '\"')
+        if ($a -match '[ \t"]') {
+            $esc = $a.Replace('"', '""')
             [void]$parts.Add('"' + $esc + '"')
         } else {
             [void]$parts.Add($a)
@@ -54,6 +81,55 @@ function Read-SharedText([string]$Path) {
         return $sr.ReadToEnd()
     } finally {
         $fs.Dispose()
+    }
+}
+
+function Get-UserKeyPaths {
+    $out = New-Object System.Collections.Generic.List[string]
+    $dirs = New-Object System.Collections.Generic.List[string]
+    if ($env:APPDATA) { [void]$dirs.Add((Join-Path $env:APPDATA "Microsoft\Crypto\Keys")) }
+    if ($env:LOCALAPPDATA) { [void]$dirs.Add((Join-Path $env:LOCALAPPDATA "Microsoft\Crypto\Keys")) }
+    $i = 0
+    while ($i -lt $dirs.Count) {
+        $d = $dirs[$i]
+        $i = $i + 1
+        if (-not (Test-Path -LiteralPath $d)) { continue }
+        foreach ($f in @(Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue)) {
+            [void]$out.Add($f.FullName)
+        }
+    }
+    return $out
+}
+
+function Remove-UserKeyDelta($before) {
+    $now = Get-UserKeyPaths
+    $keep = @{}
+    foreach ($p in @($before)) { $keep["$p"] = 1 }
+    foreach ($p in @($now)) {
+        if ($keep.ContainsKey("$p")) { continue }
+        $name = [IO.Path]::GetFileName($p)
+        $gone = $false
+        try {
+            $k = [System.Security.Cryptography.CngKey]::Open($name, [System.Security.Cryptography.CngProvider]::MicrosoftSoftwareKeyStorageProvider)
+            $k.Delete()
+            $gone = $true
+        } catch { }
+        if (-not $gone) {
+            try {
+                $k = [System.Security.Cryptography.CngKey]::Open($name)
+                $k.Delete()
+                $gone = $true
+            } catch { }
+        }
+        if (-not $gone) {
+            try {
+                $csp = New-Object System.Security.Cryptography.CspParameters
+                $csp.KeyContainerName = $name
+                $rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider($csp)
+                $rsa.PersistKeyInCsp = $false
+                $rsa.Clear()
+            } catch { }
+        }
     }
 }
 

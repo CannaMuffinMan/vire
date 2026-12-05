@@ -23,6 +23,7 @@ static class Program
     static void Run(string dir)
     {
         HashSet<string> machineBefore = MachineKeyFiles();
+        HashSet<string> userBefore = UserKeyFiles();
         using (RSA rsa = RSA.Create(2048))
         {
             CertificateRequest req = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -32,6 +33,8 @@ static class Program
             req.CertificateExtensions.Add(san.Build());
             using (X509Certificate2 pem = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(1)))
             {
+                try
+                {
                 string certPem = pem.ExportCertificatePem();
                 string keyPem = rsa.ExportRSAPrivateKeyPem();
                 string certPath = Path.Combine(dir, "data", "tls-health-cert.pem");
@@ -42,8 +45,9 @@ static class Program
                 byte[] pfx = pem.Export(X509ContentType.Pfx, pw);
                 Try("CreateFromPem", delegate
                 {
-                    using (X509Certificate2 c = X509Certificate2.CreateFromPem(certPem, keyPem))
-                        Console.WriteLine("CreateFromPem has_key=" + c.HasPrivateKey + " exportable_try=" + CanExport(c));
+                    X509Certificate2 c = X509Certificate2.CreateFromPem(certPem, keyPem);
+                    try { Console.WriteLine("CreateFromPem has_key=" + c.HasPrivateKey + " exportable_try=" + CanExport(c)); }
+                    finally { VireTls.ReleaseListenCertificate(c); }
                 });
                 Try("EphemeralKeySet", delegate
                 {
@@ -52,8 +56,9 @@ static class Program
                 });
                 Try("Exportable_only", delegate
                 {
-                    using (X509Certificate2 c = X509CertificateLoader.LoadPkcs12(pfx, pw, X509KeyStorageFlags.Exportable))
-                        Console.WriteLine("Exportable_only has_key=" + c.HasPrivateKey + " exportable_try=" + CanExport(c));
+                    X509Certificate2 c = X509CertificateLoader.LoadPkcs12(pfx, pw, X509KeyStorageFlags.Exportable);
+                    try { Console.WriteLine("Exportable_only has_key=" + c.HasPrivateKey + " exportable_try=" + CanExport(c)); }
+                    finally { VireTls.ReleaseListenCertificate(c); }
                 });
                 Try("LoadPemPair", delegate
                 {
@@ -62,12 +67,15 @@ static class Program
                     finally { VireTls.ReleaseListenCertificate(c); }
                 });
                 CryptographicOperations.ZeroMemory(pfx);
+                }
+                finally { VireTls.ReleaseListenCertificate(pem); }
             }
         }
         GC.Collect();
         GC.WaitForPendingFinalizers();
         HashSet<string> leftover = MachineKeyFiles();
         leftover.ExceptWith(machineBefore);
+        DropUserKeyDelta(userBefore);
         if (leftover.Count == 0)
             Console.WriteLine("machinekeys_clean 0");
         else
@@ -79,6 +87,39 @@ static class Program
                 try { n = new FileInfo(path).Length; } catch (IOException) { }
                 Console.WriteLine("machinekeys_file " + n + " " + path);
             }
+        }
+    }
+
+    static HashSet<string> UserKeyFiles()
+    {
+        HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!OperatingSystem.IsWindows()) return names;
+        string app = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        AddFiles(names, Path.Combine(app, "Microsoft", "Crypto", "Keys"));
+        AddFiles(names, Path.Combine(local, "Microsoft", "Crypto", "Keys"));
+        return names;
+    }
+
+    static void DropUserKeyDelta(HashSet<string> before)
+    {
+        HashSet<string> leftover = UserKeyFiles();
+        leftover.ExceptWith(before);
+        foreach (string path in leftover)
+        {
+            string name = Path.GetFileName(path);
+            try
+            {
+                using (CngKey k = CngKey.Open(name, CngProvider.MicrosoftSoftwareKeyStorageProvider))
+                    k.Delete();
+            }
+            catch (CryptographicException) { }
+            try
+            {
+                using (CngKey k = CngKey.Open(name))
+                    k.Delete();
+            }
+            catch (CryptographicException) { }
         }
     }
 

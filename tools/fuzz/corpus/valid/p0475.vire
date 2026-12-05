@@ -1,0 +1,3 @@
+define main
+  say "t5"
+end

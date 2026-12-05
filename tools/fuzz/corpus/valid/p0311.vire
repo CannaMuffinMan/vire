@@ -1,0 +1,7 @@
+define main
+  say 10
+  say "a" + "b"
+  say ([1, 2] at 0)
+  say ([1, 2] at 0)
+  say (6 + 5)
+end

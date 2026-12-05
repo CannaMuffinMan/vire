@@ -126,7 +126,7 @@ static class ProofPg
     public static int TlsStub(string pfxPath, string password, string mode)
     {
         bool mitm = mode == "mitm";
-        X509Certificate2 cert = X509CertificateLoader.LoadPkcs12FromFile(pfxPath, password);
+        X509Certificate2 cert = ProofTls.LoadStubPfx(pfxPath, password);
         TcpListener l = new TcpListener(IPAddress.Loopback, 0);
         l.Start();
         int port = ((IPEndPoint)l.LocalEndpoint).Port;

@@ -1,0 +1,5 @@
+define main
+  let xs be [1, 2]
+  say (xs at 0)
+  say (length with xs)
+end

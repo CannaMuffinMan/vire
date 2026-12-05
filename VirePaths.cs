@@ -242,8 +242,9 @@ static class VirePaths
         return text.Replace("\r\n", "\n").Replace("\r", "\n");
     }
 
-    // Tests set this. Product OpenFile does not read process environment.
+    // Tests set these. Product OpenFile does not read process environment.
     internal static int TestToctouDelayMs = 0;
+    internal static Action TestToctouBetweenCheckAndOpen;
 
     static FileStream OpenFile(string path, FileMode mode, FileAccess access, string root, int line, int column)
     {
@@ -252,9 +253,15 @@ static class VirePaths
         bool existed = false;
         if (OperatingSystem.IsLinux())
             existed = TryLinuxPathId(path, out dev, out ino);
-        int widenMs = TestToctouDelayMs;
-        if (widenMs > 0 && widenMs < 2000)
-            Thread.Sleep(widenMs);
+        Action between = TestToctouBetweenCheckAndOpen;
+        if (between != null)
+            between();
+        else
+        {
+            int widenMs = TestToctouDelayMs;
+            if (widenMs > 0 && widenMs < 2000)
+                Thread.Sleep(widenMs);
+        }
         FileStream fs;
         if (OperatingSystem.IsLinux())
             fs = OpenFileLinux(path, mode, access, root, line, column);

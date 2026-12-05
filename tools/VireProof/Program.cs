@@ -37,5 +37,9 @@ static class Program
             Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message);
             return 1;
         }
+        finally
+        {
+            try { ProofTls.ForgetStubKeys(); } catch (Exception) { }
+        }
     }
 }

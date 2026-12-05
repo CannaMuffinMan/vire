@@ -1,0 +1,4 @@
+define main
+  say (text with 4)
+  say (1 * 2)
+end

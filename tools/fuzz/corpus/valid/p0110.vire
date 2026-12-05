@@ -1,0 +1,3 @@
+define main
+  say (9 + 2)
+end

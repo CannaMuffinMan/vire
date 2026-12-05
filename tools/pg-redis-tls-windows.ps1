@@ -6,6 +6,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-host-info.ps1")
+$script:cngBefore = Snapshot-UserCngKeys
 $env:VIRE_BUDGET = "5000000"
 $env:VIRE_HEADLESS = "1"
 $Data = Join-Path $Root "data"
@@ -127,6 +128,10 @@ define main
   tls_send with h, "PING"
   let got be tls_recv with h, 16
   tls_close with h
+  if got != "PONG"
+    say "FAIL wrap " + got
+    halt with 1
+  end
   say got
 end
 "@
@@ -137,8 +142,12 @@ if ($code -ne 0) { throw "PE wrap-run compile failed" }
 $env:VIRE_BUDGET = "5000000"
 Convert-HexToExe (Join-Path $Data "pg-redis-wrap-run.hex") (Join-Path $Data "pg-redis-wrap-run.exe")
 $wrapOut = & (Join-Path $Data "pg-redis-wrap-run.exe")
+$wrapCode = $LASTEXITCODE
 Write-Output $wrapOut
-if ("$wrapOut" -notmatch "PONG") { throw "PE tls_wrap ping missing PONG" }
+Write-Output "wrap_pe_exit $wrapCode"
+Write-Output ("wrap_pe_status_hex 0x{0:X8}" -f $wrapCode)
+if ("$wrapOut" -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("wrap_pe_schannel_status 0x" + $Matches[1]) }
+if ("$wrapOut" -notmatch "PONG") { throw "PE tls_wrap ping missing PONG (exit $wrapCode)" }
 Write-Output "pe_tls_wrap_ping_ok"
 
 $bad = @"
@@ -182,6 +191,7 @@ Write-Output "pe_untrusted_ca_fail_closed"
             try { $echoProc.Kill() } catch { }
         }
     } catch { }
+    Forget-NewUserCngKeys $script:cngBefore "pg-redis-tls"
 }
 Write-Output "PASS_AFTER at $AfterSha PE wrap/pg/redis import SChannel; wrap ping; hostname mismatch and untrusted CA fail closed"
 Write-Output "pg_redis_tls_windows ok"

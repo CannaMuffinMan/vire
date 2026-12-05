@@ -80,9 +80,15 @@ define emitU64 with buf, n
 end
 
 define emitRel with buf, fixes, name
+  return emitRelTail with buf, fixes, name, 0
+end
+
+define emitRelTail with buf, fixes, name, extra
+  ~ RIP-relative disp32: RIP is the byte after the whole insn.
+  ~ extra is trailing immediate bytes (C7 05 / 48 C7 05 imm32 => 4).
   let pos be length with buf
   let buf be emitU32 with buf, 0
-  push with fixes, {"at": pos, "to": name}
+  push with fixes, {"at": pos, "to": name, "tail": extra}
   return buf
 end
 
@@ -98,7 +104,11 @@ define patchRel with buf, labels, fixes
     let fix be fixes at i
     let pos be fix at "at"
     let dest be labels at (fix at "to")
-    let rel be dest - (pos + 4)
+    let extra be 0
+    if has with fix, "tail"
+      let extra be fix at "tail"
+    end
+    let rel be dest - (pos + 4 + extra)
     let x be rel
     if x < 0
       let x be x + 2147483647
