@@ -126,7 +126,7 @@ Delivered runtime is **.NET 10** (`dotnet exec` / `dotnet publish` single-file `
 - Fail-before: 7c7c8ea PE of `f4.vire` (worktree, isolated `data/f4/note.txt`).
 - Pass-after: this SHA PE prints `NOTE` twice (`f4_double_read`).
 - Residual: if vuln PE also prints twice, intern is RW and first read still “works”; copy remains required.
-- L22 (this lane): `intern_tab` parks before `frame_base` in `src/rt.vire`. PE `buildPe` maps that range as `.text` `0x60000020` (not RW `.data` `0xC0000040`). A fourth `.rdata` section would set SizeOfHeaders to 1024 and grow every PE 512 bytes. intern in RX `.text` keeps W^X without that pad. Copy-before-NUL in `path_ok` is unchanged (`rt_alloc`+`rt_memcpy`). Fail-before: `8536c950` intern_tab after frame_base. Pass-after: `F4InternWxTests` intern bytes in `.text` with WRITE bit clear. Windows PE execute of that intern still needs CouchStation `tools/native-sec-windows.ps1`.
+- L22 (this lane): `intern_tab` parks before `frame_base` in `src/rt.vire`. PE `buildPe` maps that range as `.text` `0x60000020` (not RW `.data` `0xC0000040`). A fourth `.rdata` section would set SizeOfHeaders to 1024 and grow every PE 512 bytes. intern in RX `.text` keeps W^X without that pad. Copy-before-NUL in `path_ok` is unchanged (`rt_alloc`+`rt_memcpy`). Fail-before: `8536c950` intern_tab after frame_base, loader page writable `.data`. Pass-after: `F4InternWxTests` plus `tools/native-sec-windows.ps1` `f4_intern_tab_vq` (CreateProcess of the PE, marker of the 128 intern cells, `VirtualQueryEx` `PAGE_EXECUTE_READ`). `f4_intern_section` still names the guest string pool, which stays in RW `.data`.
 
 ## F5 reopen-after-nlink TOCTOU
 

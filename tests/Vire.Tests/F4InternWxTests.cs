@@ -30,6 +30,13 @@ public class F4InternWxTests
         string slice = more.Substring(ok, 900);
         Assert.Contains("rt_alloc", slice);
         Assert.Contains("rt_memcpy", slice);
+
+        string ps1 = File.ReadAllText(Path.Combine(root, "tools", "native-sec-windows.ps1"));
+        Assert.Contains("f4_intern_tab_vq FAIL_BEFORE", ps1);
+        Assert.Contains("f4_intern_tab_vq PASS_AFTER", ps1);
+        Assert.Contains("VirtualQueryEx", ps1);
+        Assert.Contains("8536c95071e79338315182d742d17497b017db2b", ps1);
+        Assert.Contains("PAGE_EXECUTE_READ", ps1);
     }
 
     [Fact]
