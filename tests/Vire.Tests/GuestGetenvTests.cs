@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using Xunit;
+using Xunit.Sdk;
 
 public class GuestGetenvTests
 {
@@ -53,8 +55,6 @@ public class GuestGetenvTests
     [Fact]
     public void LinuxElfPrintsTokenLengthNotValue()
     {
-        if (!OperatingSystem.IsLinux())
-            return;
         string root = DualMode.FindRoot();
         string work = Path.Combine(root, "data", "native-getenv", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
@@ -62,35 +62,13 @@ public class GuestGetenvTests
         Environment.SetEnvironmentVariable("FCG_API_TOKEN", Fixture);
         try
         {
-            string srcRel = Rel(work, root) + "/getenv-len.vire";
-            string hexRel = Rel(work, root) + "/getenv-len.hex";
             File.Copy(Path.Combine(root, "tests", "native", "getenv-len.vire"), Path.Combine(work, "getenv-len.vire"));
-            DualMode.Proc compiled = DualMode.RunVire(root, new string[] { "compile-native.vire", srcRel, hexRel, "elf" }, root);
-            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
-            string hex = File.ReadAllText(Path.Combine(work, "getenv-len.hex")).Trim();
-            byte[] elf = new byte[hex.Length / 2];
-            for (int i = 0; i < elf.Length; i++)
-                elf[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
-            string elfPath = Path.Combine(work, "getenv-len.elf");
-            File.WriteAllBytes(elfPath, elf);
-            Process chmod = Process.Start(new ProcessStartInfo("chmod", "+x \"" + elfPath + "\"") { UseShellExecute = false });
-            chmod.WaitForExit();
-            ProcessStartInfo ninfo = new ProcessStartInfo(elfPath)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                WorkingDirectory = root
-            };
-            ninfo.Environment["FCG_API_TOKEN"] = Fixture;
-            Process nat = Process.Start(ninfo);
-            string nout = nat.StandardOutput.ReadToEnd();
-            string nerr = nat.StandardError.ReadToEnd();
-            nat.WaitForExit();
-            Assert.Equal(0, nat.ExitCode);
-            Assert.Equal(Fixture.Length + "\n0\n", DualMode.Norm(nout));
-            Assert.DoesNotContain(Fixture, DualMode.Norm(nout));
-            Assert.Equal("", DualMode.Norm(nerr));
+            string srcRel = Rel(work, root) + "/getenv-len.vire";
+            NativeProc nat = CompileAndRun(root, work, "getenv-len", srcRel, env => env["FCG_API_TOKEN"] = Fixture);
+            Assert.Equal(0, nat.Code);
+            Assert.Equal(Fixture.Length + "\n0\n", DualMode.Norm(nat.Out));
+            Assert.DoesNotContain(Fixture, DualMode.Norm(nat.Out));
+            Assert.Equal("", DualMode.Norm(nat.Err));
         }
         finally
         {
@@ -119,36 +97,12 @@ public class GuestGetenvTests
             Assert.Equal(0, host.Code);
             Assert.Equal("4097\n", DualMode.Norm(host.Out));
             Assert.DoesNotContain(filler, DualMode.Norm(host.Out + host.Err));
-            if (!OperatingSystem.IsLinux())
-                return;
-            string hexRel = Rel(work, root) + "/getenv-big.hex";
-            DualMode.Proc compiled = DualMode.RunVire(root, new string[] { "compile-native.vire", rel, hexRel, "elf" }, root);
-            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
-            string hex = File.ReadAllText(Path.Combine(work, "getenv-big.hex")).Trim();
-            byte[] elf = new byte[hex.Length / 2];
-            for (int i = 0; i < elf.Length; i++)
-                elf[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
-            string elfPath = Path.Combine(work, "getenv-big.elf");
-            File.WriteAllBytes(elfPath, elf);
-            Process chmod = Process.Start(new ProcessStartInfo("chmod", "+x \"" + elfPath + "\"") { UseShellExecute = false });
-            chmod.WaitForExit();
-            ProcessStartInfo ninfo = new ProcessStartInfo(elfPath)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                WorkingDirectory = root
-            };
-            ninfo.Environment["VIRE_GETENV_BIG"] = filler;
-            Process nat = Process.Start(ninfo);
-            string nout = nat.StandardOutput.ReadToEnd();
-            string nerr = nat.StandardError.ReadToEnd();
-            nat.WaitForExit();
-            string seen = DualMode.Norm(nout + nerr);
-            Assert.NotEqual(0, nat.ExitCode);
+            NativeProc nat = CompileAndRun(root, work, "getenv-big", rel, env => env["VIRE_GETENV_BIG"] = filler);
+            string seen = DualMode.Norm(nat.Out + nat.Err);
+            Assert.NotEqual(0, nat.Code);
             Assert.Contains("getenv value too large", seen);
             Assert.DoesNotContain(filler, seen);
-            Assert.DoesNotContain("4097", DualMode.Norm(nout));
+            Assert.DoesNotContain("4097", DualMode.Norm(nat.Out));
             }
             finally
             {
@@ -180,35 +134,11 @@ public class GuestGetenvTests
                 DualMode.Proc host = DualMode.RunVire(root, new string[] { rel }, root);
                 Assert.Equal(0, host.Code);
                 Assert.Equal("ok\n", DualMode.Norm(host.Out));
-                if (!OperatingSystem.IsLinux())
-                    return;
-                string hexRel = Rel(work, root) + "/getenv-name.hex";
-                DualMode.Proc compiled = DualMode.RunVire(root, new string[] { "compile-native.vire", rel, hexRel, "elf" }, root);
-                Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
-                string hex = File.ReadAllText(Path.Combine(work, "getenv-name.hex")).Trim();
-                byte[] elf = new byte[hex.Length / 2];
-                for (int i = 0; i < elf.Length; i++)
-                    elf[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
-                string elfPath = Path.Combine(work, "getenv-name.elf");
-                File.WriteAllBytes(elfPath, elf);
-                Process chmod = Process.Start(new ProcessStartInfo("chmod", "+x \"" + elfPath + "\"") { UseShellExecute = false });
-                chmod.WaitForExit();
-                ProcessStartInfo ninfo = new ProcessStartInfo(elfPath)
-                {
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    WorkingDirectory = root
-                };
-                ninfo.Environment[name] = "ok";
-                Process nat = Process.Start(ninfo);
-                string nout = nat.StandardOutput.ReadToEnd();
-                string nerr = nat.StandardError.ReadToEnd();
-                nat.WaitForExit();
-                string seen = DualMode.Norm(nout + nerr);
-                Assert.NotEqual(0, nat.ExitCode);
+                NativeProc nat = CompileAndRun(root, work, "getenv-name", rel, env => env[name] = "ok");
+                string seen = DualMode.Norm(nat.Out + nat.Err);
+                Assert.NotEqual(0, nat.Code);
                 Assert.Contains("getenv name too large", seen);
-                Assert.DoesNotContain("ok", DualMode.Norm(nout));
+                Assert.DoesNotContain("ok", DualMode.Norm(nat.Out));
             }
             finally
             {
@@ -224,5 +154,59 @@ public class GuestGetenvTests
     static string Rel(string path, string root)
     {
         return Path.GetRelativePath(root, path).Replace('\\', '/');
+    }
+
+    sealed class NativeProc
+    {
+        public int Code;
+        public string Out;
+        public string Err;
+    }
+
+    static NativeProc CompileAndRun(string root, string work, string stem, string srcRel, Action<IDictionary<string, string>> env)
+    {
+        string kind;
+        string ext;
+        if (OperatingSystem.IsWindows())
+        {
+            kind = "pe";
+            ext = ".exe";
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            kind = "elf";
+            ext = ".elf";
+        }
+        else
+            throw SkipException.ForSkip("native getenv needs Linux ELF or Windows PE");
+        string hexRel = Rel(work, root) + "/" + stem + ".hex";
+        DualMode.Proc compiled = DualMode.RunVire(root, new string[] { "compile-native.vire", srcRel, hexRel, kind }, root);
+        Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+        string hex = File.ReadAllText(Path.Combine(work, stem + ".hex")).Trim();
+        byte[] image = new byte[hex.Length / 2];
+        for (int i = 0; i < image.Length; i++)
+            image[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+        string bin = Path.Combine(work, stem + ext);
+        File.WriteAllBytes(bin, image);
+        if (kind == "elf")
+        {
+            Process chmod = Process.Start(new ProcessStartInfo("chmod", "+x \"" + bin + "\"") { UseShellExecute = false });
+            chmod.WaitForExit();
+        }
+        ProcessStartInfo info = new ProcessStartInfo(bin)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            WorkingDirectory = root
+        };
+        env(info.Environment);
+        Process nat = Process.Start(info);
+        NativeProc done = new NativeProc();
+        done.Out = nat.StandardOutput.ReadToEnd();
+        done.Err = nat.StandardError.ReadToEnd();
+        nat.WaitForExit();
+        done.Code = nat.ExitCode;
+        return done;
     }
 }
