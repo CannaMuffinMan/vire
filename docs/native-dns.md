@@ -1,6 +1,6 @@
 # Native DNS stub
 
-Linux ELF and Windows PE share one packet codec (`src/rt-dns.vire`).
+Linux ELF and Windows PE share one packet codec (`src/rt-dns.vire`). Native `connect` is loopback only.
 
 ## Linux
 
@@ -16,10 +16,22 @@ No new imports. Connected UDP uses the existing ws2 allowlist: `socket`, `bind`,
 | Need | Plan |
 | --- | --- |
 | Packet codec | Same `dns_skip` / `dns_parse` / `dns_build` as ELF |
-| Hosts | `CreateFileA` of `C:\Windows\System32\drivers\etc\hosts` (follow-up: parked path; this change uses `data/vire-dns` + `127.0.0.1:53`) |
-| Nameservers | `GetAdaptersAddresses` (`iphlpapi`) would be a new DLL/IAT entry. Until that allowlist grows, PE uses `data/vire-dns` or `127.0.0.1:53` so the loopback fake DNS fixture works |
+| Hosts | Parked. PE does not open `C:\Windows\System32\drivers\etc\hosts`. |
+| Nameservers | `GetEnvironmentVariableA("VIRE_DNS")` as `127.0.0.1:PORT`. Missing or unusable env is **127.0.0.1:53**. PE does not open `data/vire-dns`. |
 | Timeout | `setsockopt(SO_RCVTIMEO)` (already imported) |
-| ID / port | `GetTickCount` xor `rdtsc`; `bind` port 0 |
+| ID / port | Bind port 0. Query id is 1. |
+
+### FAIL_BEFORE
+
+PE `dns_ns` opened `data/vire-dns`. `finishImage` then poked `dns_ns_env_def` to `dns_x_ns` (`ExitProcess` 58). Without the fixture map (or a working `VIRE_DNS`), resolve never reached UDP 53.
+
+### PASS_AFTER
+
+`tools/native-dns-windows.ps1` starts the loopback stub on **127.0.0.1:53**, writes **no** `data/vire-dns`, and unsets `VIRE_DNS` for the PE child. PE must still print `127.0.0.1`. After the stub stops, PE against empty :53 prints `could not resolve`.
+
+### GetAdaptersAddresses still blocked
+
+`iphlpapi!GetAdaptersAddresses` is a new DLL plus IAT slots in `src/pe.vire` (L1 estimate 2 to 8 KiB). Adapter DNS servers on CouchStation and GHA are not 127.0.0.1. Using them would be a non-loopback `connect`. Filtering the list down to loopback is the same as the hardcoded 127.0.0.1:53 path, so the IAT is not earned. Caps stay 999424. Do not raise them.
 
 Prove on CouchStation:
 
