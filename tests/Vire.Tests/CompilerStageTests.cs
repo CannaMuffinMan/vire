@@ -13,6 +13,7 @@ public class CompilerStageTests
         AssertSame(root, Path.Combine("src", "pe.vire"), Path.Combine("data", "src", "pe.vire"));
         AssertSame(root, Path.Combine("src", "rt.vire"), Path.Combine("data", "src", "rt.vire"));
         AssertSame(root, Path.Combine("src", "rt-more.vire"), Path.Combine("data", "src", "rt-more.vire"));
+        AssertSame(root, Path.Combine("src", "rt-env.vire"), Path.Combine("data", "src", "rt-env.vire"));
         AssertSame(root, Path.Combine("src", "rt-net.vire"), Path.Combine("data", "src", "rt-net.vire"));
         AssertSame(root, Path.Combine("src", "rt-ws.vire"), Path.Combine("data", "src", "rt-ws.vire"));
         AssertSame(root, Path.Combine("src", "elf.vire"), Path.Combine("data", "src", "elf.vire"));

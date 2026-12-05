@@ -1,6 +1,7 @@
 ~ Native runtime emitted with the entry stub. Vire links the relocations.
 
 use "src/rt-more.vire"
+use "src/rt-env.vire"
 
 define emitList with image, bytes
   return (extend with image, bytes)
@@ -1024,6 +1025,7 @@ define emitRuntime with image, fixes, labels
   let image be emitRel with image, fixes, "rt_push_bool"
   let image be emitList with image, [201, 195]
   let image be emitMore with image, fixes, labels
+  let image be emitEnv with image, fixes, labels
   return image
 end
 
@@ -1055,6 +1057,10 @@ define parkRuntime with image, labels
   pin with labels, "msg_nums", image
   let image be emitU64 with image, 17
   let image be emitList with image, [110, 101, 101, 100, 115, 32, 116, 119, 111, 32, 110, 117, 109, 98, 101, 114, 115]
+  let image be emitU8 with image, 0
+  pin with labels, "msg_getenv", image
+  let image be emitU64 with image, 17
+  let image be emitList with image, [103, 101, 116, 101, 110, 118, 32, 110, 101, 101, 100, 115, 32, 116, 101, 120, 116]
   let image be emitU8 with image, 0
   pin with labels, "msg_readtext", image
   let image be emitU64 with image, 24

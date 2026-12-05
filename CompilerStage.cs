@@ -9,6 +9,7 @@ static class CompilerStage
         "src/pe.vire",
         "src/rt.vire",
         "src/rt-more.vire",
+        "src/rt-env.vire",
         "src/rt-net.vire",
         "src/rt-ws.vire",
         "src/rt-dns.vire",

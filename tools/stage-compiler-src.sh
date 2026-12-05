@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$ROOT/data/src"
 cp "$ROOT/compile-native.vire" "$ROOT/data/compile-native.vire"
-cp "$ROOT/src/asm.vire" "$ROOT/src/pe.vire" "$ROOT/src/rt.vire" "$ROOT/src/rt-more.vire" "$ROOT/src/rt-net.vire" \
+cp "$ROOT/src/asm.vire" "$ROOT/src/pe.vire" "$ROOT/src/rt.vire" "$ROOT/src/rt-more.vire" "$ROOT/src/rt-env.vire" "$ROOT/src/rt-net.vire" \
   "$ROOT/src/rt-ws.vire" "$ROOT/src/rt-dns.vire" "$ROOT/src/elf.vire" "$ROOT/src/rt-linux.vire"   "$ROOT/src/rt-tls.vire" "$ROOT/src/rt-tls-pe.vire" "$ROOT/src/rt-tls-elf.vire" \
   "$ROOT/src/rt-tls-pe-blob.txt" "$ROOT/src/rt-tls-pe-pins.txt" "$ROOT/src/rt-tls-pe-fixes.txt" "$ROOT/src/rt-tls-pe-names.txt" \
   "$ROOT/src/rt-tls-elf-blob.txt" "$ROOT/src/rt-tls-elf-pins.txt" "$ROOT/src/rt-tls-elf-fixes.txt" "$ROOT/src/rt-crypto.vire" \
@@ -20,6 +20,7 @@ pairs = [
     ("src/pe.vire", "data/src/pe.vire"),
     ("src/rt.vire", "data/src/rt.vire"),
     ("src/rt-more.vire", "data/src/rt-more.vire"),
+    ("src/rt-env.vire", "data/src/rt-env.vire"),
     ("src/rt-net.vire", "data/src/rt-net.vire"),
     ("src/rt-ws.vire", "data/src/rt-ws.vire"),
     ("src/rt-dns.vire", "data/src/rt-dns.vire"),
