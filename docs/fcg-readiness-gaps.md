@@ -137,11 +137,12 @@ Do not write files owned by in-flight PRs:
 
 | PR | Base | Owns (do not touch) |
 |---|---|---|
-| #178 | `cursor/vire-4h-rollup` | `src/rt-net.vire`, `src/rt-ws.vire`, `data/src/rt-net.vire`, `data/src/rt-ws.vire`, `IlCov.cs`, fuzz IL tools, `NativeWsRouteFailTests.cs` |
-| #176 | `cursor/vire-4h-rollup` | behavioral auth tests (`BlockAuthTests.cs` and the files on that PR) |
-| #158 | `cursor/vire-cleanup-integration` | leftover Windows PE harness (wide). Do not retarget it |
-| #142 | `native-compiler` (draft) | PE proof harness vs `native-compiler` |
-| #135 | `native-compiler` (draft) | native-compiler stack |
+| #178 | `cursor/vire-4h-rollup` | `src/rt-net.vire`, `src/rt-ws.vire`, `src/rt-more.vire`, `data/src` copies of those, `IlCov.cs`, `VireTls.cs`, fuzz IL tools, `NativeWsRouteFailTests.cs`, `win-probe-w.ps1` |
+| #176 | `cursor/vire-4h-rollup` | `tests/Vire.Tests/NativeChainAuthTests.cs` only. Product 401 is already on the rollup |
+| #158 | `cursor/vire-cleanup-integration` | Proof-only rollup. Head is this branch tip. Do not merge #158 |
+| #142 | draft, under the rollup stack | PE proof harness vs `native-compiler` |
+| #135 | `native-compiler` (draft) | Windows harness vs `native-compiler` |
+| #188 #189 #190 | `cursor/vire-4h-rollup` | **the same new file** `docs/fcg-readiness-gaps.md`. Three parallel agents. Land one. Close the other two. Do not open a fourth |
 
 ### Rank (critical path first)
 
