@@ -54,6 +54,9 @@ public class HarnessTests
         Assert.Contains("dotnet-version: 10.0.x", yml);
         Assert.Contains("bash tools/check-tracked-binaries.sh", yml);
         Assert.Contains("bash tools/selfhost-check.sh", yml);
+        Assert.Contains("bash tools/native-gc-kind-check.sh", yml);
+        Assert.Contains("--verify-union", yml);
+        Assert.Contains("SHARD_TOTAL: \"6\"", yml);
         Assert.Contains("bash tools/gen1-size-cap.sh", yml);
         Assert.Contains("pwsh -File tools/gen1-size-cap.ps1", yml);
         Assert.Contains("999424", File.ReadAllText(Path.Combine(root, "tools", "gen1-size-cap.sh")));
