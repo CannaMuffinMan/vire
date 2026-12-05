@@ -37,7 +37,6 @@ public class F6PrepareFailSkipTests
         string before = GitShow("53381573:tools/native-sec-windows.ps1");
         Assert.DoesNotContain(NamedSkip, before);
         Assert.DoesNotContain(BindSuccess, before);
-        Console.WriteLine("FAIL_BEFORE 53381573 junctioned data\\ skips crash.log with no named skip token");
     }
 
     [Fact]
@@ -52,7 +51,6 @@ public class F6PrepareFailSkipTests
         Assert.Contains("PASS_AFTER f6_prepare_fail named skip", ps1);
         Assert.Contains("PASS_AFTER f6_prepare_bind", ps1);
         Assert.Contains("FAIL_BEFORE", ps1);
-        Console.WriteLine("PASS_AFTER recipe classifies prepare-fail as named skip or bind success");
     }
 
     [Fact]
@@ -67,11 +65,11 @@ public class F6PrepareFailSkipTests
         Assert.Contains("iat_ga", slice);
         Assert.Contains("1024", slice);
         int readyStore = slice.IndexOf("pin with labels, \"crash_ready\"", StringComparison.Ordinal);
-        Assert.True(readyStore < 0, "crash_ready park must not sit inside prepare");
+        Assert.True(readyStore < 0);
         int arm = slice.IndexOf("72, 199, 0, 1, 0, 0, 0", StringComparison.Ordinal);
         Assert.True(arm >= 0);
         int skipPin = slice.IndexOf("pin with labels, \"crash_prep_skip\"", StringComparison.Ordinal);
-        Assert.True(skipPin > arm, "crash_ready=1 must be before crash_prep_skip ret");
+        Assert.True(skipPin > arm);
         string skipBody = slice.Substring(skipPin);
         Assert.DoesNotContain("72, 199, 0, 1, 0, 0, 0", skipBody);
         Assert.Contains("49, 192, 201, 195", skipBody);
@@ -93,13 +91,11 @@ public class F6PrepareFailSkipTests
     }
 
     [Fact]
+    [Trait("OS", "Windows")]
     public void WindowsPePrepareFailIsNamedSkipOrBind()
     {
         if (!OperatingSystem.IsWindows())
-        {
-            Console.WriteLine("f6_prepare_fail linux pin only; CouchStation must run tools/native-sec-windows.ps1");
             return;
-        }
         string root = Root();
         string work = Path.Combine(root, "data", "f6-prepare-fail", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
@@ -129,13 +125,11 @@ public class F6PrepareFailSkipTests
         Assert.True(File.Exists(logPath), "bind success missing crash.log stdout=" + combined);
         string log = File.ReadAllText(logPath);
         Assert.Contains("crash code=", log);
-        Console.WriteLine("PASS_AFTER f6_prepare_bind data/crash.log");
         File.WriteAllText(logPath, "ALREADY");
         DualMode.Proc again = RunExe(exe, bindDir);
         string againOut = again.Out + again.Err;
         Assert.Contains("crash rip=", againOut);
         Assert.Equal("ALREADY", File.ReadAllText(logPath));
-        Console.WriteLine("PASS_AFTER f6_prepare_fail named skip CREATE_NEW exists");
     }
 
     static void RunJunctionNamedSkip(string root, string work)
@@ -158,7 +152,6 @@ public class F6PrepareFailSkipTests
         string combined = run.Out + run.Err;
         Assert.Contains("crash rip=", combined);
         Assert.False(File.Exists(Path.Combine(outside, "crash.log")), "junction leaked crash.log");
-        Console.WriteLine("PASS_AFTER f6_prepare_fail named skip crash_prep_skip");
     }
 
     static string CompileCrashPe(string root, string work)
