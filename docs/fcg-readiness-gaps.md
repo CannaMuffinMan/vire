@@ -6,7 +6,7 @@ Tree. `cursor/vire-4h-rollup` `53381573` (measured, `git rev-parse HEAD`). Caps 
 
 Private FCG source. This token **can** read `https://github.com/CannaMuffinMan/fcgcpa-prod` (GitHub `get_repository` + `get_file_contents` on `AGENTS.md` and `api/prisma/schema.prisma`). It does **not** clone that repo onto this box. No secrets, no children's names.
 
-Verdict. **Not ready.** Native loopback HTTP, JSON, SHA/HMAC/JWT/PBKDF2/AES-GCM, file IO, and ELF TLS exist. PE TLS execute, gen1 size headroom, S6 clean-machine, native public bind, guest getenv, Prisma-class Postgres, and remaining private contracts do not. Compaction is the critical path. Do not grow packed `rt-net` until a shrink lane lands.
+Verdict. **Not ready.** Native loopback HTTP, sandboxed files, and host or PE crypto exist. JSON and crypto ELF jobs are not in `native-elf.yml`. PE TLS execute, gen1 size headroom, S6 zip-without-dotnet, native public bind, guest getenv, Prisma-class Postgres, and remaining private contracts do not. Compaction is the critical path. Do not grow packed `rt-net` until a shrink lane lands.
 
 In flight. Do not duplicate these PRs.
 
@@ -29,22 +29,22 @@ Status keys. **PROVEN** means a named test or CI job on this tree (or a cited SH
 
 | Gate | Status | Evidence |
 | --- | --- | --- |
-| Native HTTP listen and route | PARTIAL | `src/rt-net.vire` `rt_listen` / `rt_net_statusof`. Linux `tools/native-elf-tcp.sh`, `tools/rebuild-health-diff.sh` (CI job `native-elf-linux` in `.github/workflows/native-elf.yml:16-29`). Loopback only. Native print is `127.0.0.1` (`docs/REBUILD-MY-STACK.md` Native capabilities). Packed POST body park empty on 3-param site. Heartbeat 400 RST when unread POST plus `closesocket` (`ROLLUP.md:365`). #178 soaks WS 500 frame leak. Do not retouch `src/rt-net.vire` until #178 lands or serializes. |
+| Native HTTP listen and route | PARTIAL | `src/rt-net.vire` `rt_listen` / `rt_net_statusof`. Linux `tools/native-elf-tcp.sh`, `tools/rebuild-health-diff.sh` (CI job `native-elf-linux` in `.github/workflows/native-elf.yml:16-29`). xUnit `NativeListenRecv0Tests` host==ELF health after empty connect. Loopback only. Native print is `127.0.0.1` (`src/rt-net.vire:290`). Packed POST body park empty on 3-param site. Heartbeat 400 RST when unread POST plus `closesocket` (`ROLLUP.md:365`). #178 soaks WS 500 frame leak. Do not retouch `src/rt-net.vire` until #178 lands or serializes. |
 | TLS posture | PARTIAL | Guest `tls_connect` / `tls_wrap` / `tls_listen` in `src/rt-tls.vire:3-8`. ELF OpenSSL 3 `libssl.so.3` (`docs/native-tls.md`). Host `SslStream`. PE SChannel in `src/rt-tls-pe.vire`. `tools/tls-schannel-windows.ps1:1` TODO PE `tls_listen` exited 1 at CouchStation `50f01259`. `tools/pg-redis-tls-windows.ps1:1` TODO PE `tls_wrap` ping missing PONG. `tls_connect` is 127.0.0.1 only (`docs/native-tls.md` Guest API). Public TLS stays Railway (`docs/REBUILD-MY-STACK.md` rank 12). |
 | Postgres client with SCRAM | PARTIAL | `src/rt-pg.vire:3-4` SCRAM-SHA-256 and SCRAM-SHA-256-PLUS. `pg_open` `src/rt-pg.vire:788`. Linux `tools/pg-prove-linux.sh`, `tools/pg-scram-plus-prove.sh`, tests `PgScramPlusTests.cs`. PR #148 `tls_end_point` RFC 5929 leaf export (`docs/FINISH-LIST.md` rt-pg row). Residual live `tls-unique` when `conn.cbind_name` already set. FCG Node uses Prisma + `postgresql` (`fcgcpa-prod` `api/prisma/schema.prisma` `datasource db`). No connection pool, migrations, or schema client in Vire. Loopback. |
-| JSON | PROVEN | `src/rt-json.vire`. CI `.github/workflows/native-json.yml` `json-ubuntu` / `json-windows` (`tools/json-prove.sh`, `tools/json-prove-windows.ps1`). ROLLUP round 4 `json-map-parse-array-check.sh` PASS, ELF `{"a":2}`. Residual. Native JSON Content-Type has no charset (`docs/fcg-contracts-missing.md` dashboard row). |
-| Crypto and hashing | PROVEN | SHA-256 `src/rt-crypto.vire`. HMAC, JWT HS256, PBKDF2 in `docs/REBUILD-MY-STACK.md` primitives table. AES-256-GCM `src/rt-aes.vire:589-605`, `AesGcmKatTests.cs`, `.github/workflows/crypto.yml`. Fixture keys only. Residual. Not TVLA. AES-GCM **vault product** still blocked (`docs/fcg-contracts-missing.md` rpc-portal). |
+| JSON | PARTIAL | `src/rt-json.vire`. CI `.github/workflows/native-json.yml` `json-ubuntu` is **host** `tools/json-prove.sh`. Windows job is host==PE. `native-elf.yml` does not compile standalone JSON. Packed listen JSON rides `tools/rebuild-health-diff.sh`. Local ELF `tools/json-map-parse-array-check.sh` is not in YAML. Residual. Native JSON Content-Type has no charset (`docs/fcg-contracts-missing.md` dashboard row). |
+| Crypto and hashing | PARTIAL | SHA-256 `src/rt-crypto.vire:187`. HMAC `hmac_sha256` `:585`. JWT HS256 `:1195-1216`. PBKDF2 `:1660`. AES-256-GCM `src/rt-aes.vire:589-605`. CI `.github/workflows/crypto.yml` host on Ubuntu, host==PE on Windows. `native-elf.yml` has no crypto job. ELF PBKDF2 is `tools/pbkdf2-linux.sh`, not in YAML. Residual. Not TVLA. AES-GCM **vault product** still blocked (`docs/fcg-contracts-missing.md` rpc-portal). |
 | Env and secrets | PARTIAL | Native `GetEnvironmentVariableA` IAT `src/pe.vire:197`. ELF envp scan `src/rt-linux.vire:616`. Listen token `FCG_API_TOKEN` via `iat_ev` (`src/rt-net.vire:101`). Guests have **no** `getenv` builtin. Worker env is argv `KEY=VALUE` (`guest-worker.vire:1-16`, `tests/rebuild/FCGBDS-WORKER.md:22`). Portal JWT secrets are process args (`src/portal-jwt.vire:2`). |
 | File IO | PROVEN | `rt_read` / `rt_write`, Linux `openat` `O_NOFOLLOW` (`tools/native-elf-nofollow.sh`, CI `native-elf-linux`). Sandbox `data/` and `site/`. Hardlink tests in `check.yml` `test`. |
-| Process and signals | MISSING | No SIGINT/SIGTERM guest handler in `src/`. Host U44 stop listener on cancel is on this rollup (`319a52ee`). Native listen is single-threaded (`docs/REBUILD-MY-STACK.md` Rank 4 remainder). No `fork`, no multi-process worker. |
+| Process and signals | PARTIAL | Host listen `Console.CancelKeyPress` (`VireListen.cs:23-32`). Guest `halt` to `ExitProcess` (`src/rt-more.vire:2120-2126`). PE VEH/filter IAT (`src/pe.vire:197`). No `sigaction` / SIGTERM in `src/*.vire`. Native listen has no Ctrl+C analog in the packed blob. Single-threaded (`docs/REBUILD-MY-STACK.md` Rank 4 remainder). |
 | Logging | PARTIAL | `say` and crash filter stdout (`src/rt.vire` `crash_filter`, `CopilotFindingsTests.F6_CrashFilterDoesNotCreateCrashRipFile`). FCG Node writes `ActivityLog` / `SecurityAuditLog` in Prisma. No structured log builtin, no syslog. |
 | S1–S5 native self-host | PROVEN | Plan in PR #43 `docs/finish-line-plan.md`. Linux `tools/native-elf-selfhost.sh` (CI `native-elf-linux` step `selfhost gen1=gen2`). Windows `tools/native-selfhost-handoff.ps1` (CI `native-selfhost-windows` in `.github/workflows/check.yml:93-102`). ROLLUP tip gen1=gen2 x3 `06cc9930e100bc3a113ff3dccfb5b509cd6e5cfbfa12a3c106fd97d7882bba7d`. |
-| S6 clean-machine gen1 recipe | MISSING | PR #43 S6. Zip of only `gen1.exe` + `data/compile-native.vire` + `data/src/*.vire` + guest, PATH without `dotnet`. No `tools/native-clean-machine.*` on this tree (`rg` empty). CI still installs .NET to **produce** gen1. |
-| S7 host compile perf | PARTIAL | PR #43 S7. CI host compile finishes. Local GrokBuild stall at 25363 steps / 420s was on `7c7c8ea`, not remeasured on `53381573`. No `COMPILE-PERF.md` on this branch. Do not raise 5e6 or timeouts as the fix. |
+| S6 clean-machine gen1 recipe | MISSING | PR #43 S6 is a zip of only `gen1.exe` + `data/compile-native.vire` + `data/src/*.vire` + guest, PATH without `dotnet`. No `tools/native-clean-machine.*` (`rg` empty). Job `native-elf-linux` is S1–S5 gen1=gen2, not that zip. CI still installs .NET to **produce** gen1. |
+| S7 host compile perf | PARTIAL | PR #43 S7 (local 25363 steps / 420s on `7c7c8ea`) not remeasured on `53381573`. Live walls. `crypto.yml:20-28` `sha256_1mb_sec`. `tools/crypto-prove.sh` `crypto_host_sec`. `tools/json-prove.sh` `json_host_sec`. `PerfBreakMissCostTests.BreakMissPathReportsNanosecondsPerCall`. `COMPILE-PERF.md` folded into `docs/history.md` (`CHANGELOG.md:11-14`). Do not raise 5e6. |
 | S8 docs split | PARTIAL | `README.md` is still Docker and .NET first (`README.md:1-44`). Native PE vs ELF vs interpreter is in `docs/REBUILD-MY-STACK.md` and `docs/native-tls.md`, not the README lead. |
-| F4 path copy vs RX `.text` | PARTIAL | Source pin `CopilotFindingsTests.F4_PathWalkCopiesBeforeNul` (`tests/Vire.Tests/CopilotFindingsTests.cs:47-54`). Recipe `f4_double_read` in `tools/native-sec-windows.ps1` (`CopilotFindingsTests.cs:101-120`). PR #43 called real Windows RX `.text` unproven vs Unicorn. CI `native-security-windows` runs `tools/native-sec-windows.ps1` (`native-security.yml:32-34`). Treat OS RX proof as still a CouchStation gate. |
-| F5 two-process replace | PARTIAL | Source pin `F5_WriteTruncatesTheValidatedHandle` (`CopilotFindingsTests.cs:57-66`). Recipe `f5_two_process_race` (`native-sec-windows.ps1`, `CopilotFindingsTests.cs:104`). Plan residual was Unicorn plus hardlink. |
-| F6 crash PE log | PARTIAL | Source pin crash filter does not write `crash-rip.txt` (`CopilotFindingsTests.cs:69-96`). Windows execute `F6_CrashLogAndRipMatchOnWindowsPe` filtered in `check.yml:85`. Dedicated crash-PE log was open in PR #43. |
+| F4 path copy vs RX `.text` | PARTIAL | Source pin `CopilotFindingsTests.F4_PathWalkCopiesBeforeNul` (`tests/Vire.Tests/CopilotFindingsTests.cs:47-54`). Recipe `f4_double_read` in `tools/native-sec-windows.ps1`. CI `native-security-windows` (`native-security.yml:32-34`). `FINDINGS-LEDGER.md:18`. Intern may sit in RW `.data`. Property is copy-before-NUL, not intern RX. |
+| F5 two-process replace | PARTIAL | Source pin `F5_WriteTruncatesTheValidatedHandle` (`CopilotFindingsTests.cs:57-66`). Recipe `f5_two_process_race`. `FINDINGS-LEDGER.md:19`. Walk-then-open is a separate gate (`f_walk`). |
+| F6 crash PE log | PARTIAL | Source pin `F6_CrashFilterDoesNotCreateCrashRipFile` (`CopilotFindingsTests.cs:69-96`). Execute `F6_CrashLogAndRipMatchOnWindowsPe` on `native-windows` (`check.yml:85`). `FINDINGS-LEDGER.md:20`. Log skipped if prepare fails (junctioned `data\\`) or `CREATE_NEW` exists. |
 | DNS | PARTIAL | `src/rt-dns.vire`, `docs/native-dns.md`. ELF `/etc/resolv.conf`. PE uses `data/vire-dns` or 127.0.0.1:53. No `GetAdaptersAddresses`. |
 | Reverse proxy and WS | PARTIAL | `src/http-client.vire` loopback. WS hijack proven ELF (`docs/REBUILD-MY-STACK.md`). PE WS soak is #178. Tunnel cap 65536. |
 | Public bind | MISSING native | Host `VIRE_BIND=public` plus 16+ char token. Native guests print 127.0.0.1. FCG Go `PORT` binds 0.0.0.0 (`tests/rebuild/FCGBDS-WORKER.md:20`). Do not open native 0.0.0.0 in this public repo. |
@@ -188,7 +188,7 @@ Do not start FCG product guests until C0 is PROVEN or a named SHA shows `gen1_ex
 
 ### S7 Host compile steps/s
 
-- Writes. `docs/COMPILE-PERF.md`, `probe-*.vire` if new.
+- Writes. `docs/COMPILE-PERF.md` (live file, not `docs/history.md` archive) only if a new probe is required.
 - Must not touch. `compile-native.vire` until C0 freezes.
 - Tests. record steps/s vs CI. Fail if caps change. Windows. **yes** if local is Windows. Rank. 7.
 
@@ -249,13 +249,19 @@ Hard rules from that AGENTS.md still apply to FCG product work. Never payments, 
 
 # Loose ends (TODO / FIXME / XXX / HACK)
 
-`rg` on `src/`, `tools/`, `tests/` at `53381573`. `HACKED` strings are F5/nofollow payloads, not TODOs.
+Word-boundary catalog (rerun from repo root):
+
+```
+rg -n --pcre2 '\b(TODO|FIXME|XXX|HACK)\b' src tools tests
+```
+
+Count. **12** hits in **11** files. Zero in `src/`. Zero `FIXME`. `HACKED`, `XXXXXX` mktemp, and `\uXXXX` are substring hits, not markers.
 
 | file:line | text | class | why |
 | --- | --- | --- | --- |
 | `tools/tls-schannel-windows.ps1:1` | TODO(VIRE-FINISH-NOW) PE tls_listen exited 1 | **fix-now** | C1 gate |
 | `tools/pg-redis-tls-windows.ps1:1` | TODO(VIRE-FINISH-NOW) PE tls_wrap ping missing PONG | **fix-now** | C2 gate |
-| `tests/rebuild/FCGBDS-WORKER.md:15` | TODO remaining worker/dashboard gaps | **issue** | G5. do not stub |
+| `tests/rebuild/FCGBDS-WORKER.md:15` | TODO remaining worker/dashboard gaps | **fix-now** | FINISH-LIST still marks the worker lane in-flight. G5. do not stub |
 | `tests/rebuild/contracts/rpc-portal-go/BLOCKED.md:3` | TODO remaining rpc-portal | **issue** | G1 |
 | `tests/rebuild/contracts/edge-go/BLOCKED.md:3` | TODO remaining edge-go | **issue** | G2 |
 | `tests/rebuild/contracts/dev-portal-go/BLOCKED.md:3` | TODO remaining dev-portal | **issue** | G3 |
@@ -264,12 +270,7 @@ Hard rules from that AGENTS.md still apply to FCG product work. Never payments, 
 | `tests/Vire.Tests/PgTests.cs:17` | Assert.DoesNotContain TODO(VIRE-FINISH-NOW) | **obsolete** as work | guard that PLUS landed |
 | `tests/Vire.Tests/WindowsHostCompileTests.cs:44` | same assert on compile text | **obsolete** as work | guard |
 | `tests/Vire.Tests/NativeFormsTests.cs:17` | same on ps1 | **obsolete** as work | guard |
-| `src/rt-json.vire:10` | `\uXXXX` in a comment | **obsolete** | false positive `XXX` inside `\uXXXX` |
-| `tools/native-elf-nofollow.sh:45,105,109,124` | write `HACKED` | **obsolete** | F7/nofollow payload |
-| `tools/native-sec-windows.ps1:570,667,668` | `HACKED` | **obsolete** | F5 payload |
-| `tests/Vire.Tests/PathSsrfTests.cs:282,308` | `HACKED` | **obsolete** | SSRF payload |
-
-No `FIXME` hits. No real `HACK` markers.
+| `tools/pg-scram-plus-prove.sh:35` | FAIL_BEFORE expected PLUS TODO at pin | **obsolete** | error text for the same closed pin |
 
 # How to run the Linux selfhost CI job locally (WSL2 Ubuntu)
 
@@ -279,18 +280,19 @@ Expected runtime drivers.
 
 - .NET 10 SDK (workflow `dotnet-version: 10.0.x`)
 - `python3` (hex→bin in `native-elf-selfhost.sh`)
-- Ubuntu `libssl.so.3` / `libcrypto.so.3` for **TLS guests only** (`docs/native-tls.md`). Hello and selfhost ELFs are static syscalls and do not load OpenSSL.
-- Optional loopback Postgres 16 and Redis for `tools/pg-prove-linux.sh` and redis scripts. Not part of `native-elf-linux`.
-- No Unicorn for ELF execute. Unicorn is the Windows PE emulator path (`check.yml:35`).
+- Ubuntu `libssl.so.3` / `libcrypto.so.3` for **TLS guests only** (`docs/native-tls.md`). Hello and selfhost ELFs are static syscalls and do not load OpenSSL. `tools/native-elf-tls.sh` is not in any workflow.
+- Postgres and Redis Linux prove scripts install their own packages. They are not in `selfhost` or `native-elf-linux`.
+- Unicorn is **not** required for ELF execute. Job `selfhost` scripts `native-sec-emu-check.sh` and `native-gc-kind-check.sh` pip-install it themselves. Job `test` also pip-installs unicorn (`check.yml:35`) and apt-installs `gcc clang mingw-w64 default-jdk-headless` (`check.yml:34`). Do not mix those into the selfhost commands.
 
 ## Native ELF job (`native-elf-linux`)
 
-From a WSL2 Ubuntu 22.04/24.04 shell at the repo root.
+Use Ubuntu 24.04 WSL2 to match `ubuntu-latest`. SDK 10.0.x (`global.json` pins `10.0.403` with `rollForward: latestFeature`). Checkout `fetch-depth: 0` so FAIL_BEFORE pins in `native-elf-hello.sh` and friends can `git show`. Jobs `selfhost` and `native-elf-linux` install **no** apt packages.
 
 ```text
 sudo apt-get update
 sudo apt-get install -y python3 git
-# install .NET 10 SDK the same way you would on ubuntu-latest, then:
+# .NET 10 SDK. Example:
+#   curl -fsSL https://dot.net/v1/dotnet-install.sh | bash /dev/stdin --channel 10.0
 export DOTNET_ROOT="$HOME/.dotnet"
 export PATH="$HOME/.dotnet:$PATH"
 export VIRE_HEADLESS=1
@@ -298,11 +300,11 @@ unset VIRE_BUDGET
 unset FCG_API_TOKEN
 
 git checkout cursor/vire-4h-rollup
-# workflow uses fetch-depth 0
 git fetch --unshallow 2>/dev/null || git fetch --all --tags
 
 dotnet --version
-dotnet build vire.csproj -c Release --nologo
+# native-elf.yml has no pre-build step. native-elf-selfhost.sh builds itself.
+# A prior build is fine.
 
 bash tools/native-elf-hello.sh
 bash tools/native-elf-files.sh
@@ -317,9 +319,7 @@ Expect `hello from stage`, health contract PASS_AFTER, then `gen1_exe_bytes …`
 ## VC job (`selfhost` in check.yml)
 
 ```text
-sudo apt-get update
-sudo apt-get install -y gcc clang mingw-w64 default-jdk-headless python3-pip
-python3 -m pip install --user -q unicorn
+# No extra apt. Unicorn is installed inside native-sec-emu-check.sh / native-gc-kind-check.sh.
 dotnet build vire.csproj -c Release
 bash tools/selfhost-check.sh
 bash tools/native-arena-check.sh
