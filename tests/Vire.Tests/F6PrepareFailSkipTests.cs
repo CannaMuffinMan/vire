@@ -5,7 +5,8 @@ using Xunit;
 
 public class F6PrepareFailSkipTests
 {
-    const string NamedSkip = "f6_prepare_fail named skip";
+    const string PrepSkipLine = "crash log skip=crash_prep_skip";
+    const string CreateNewSkipLine = "crash log skip=CREATE_NEW exists";
     const string BindSuccess = "f6_prepare_bind";
 
     static string Root()
@@ -35,7 +36,8 @@ public class F6PrepareFailSkipTests
     public void FailBefore_RollupRecipeSilentOnPrepareFail()
     {
         string before = GitShow("53381573:tools/native-sec-windows.ps1");
-        Assert.DoesNotContain(NamedSkip, before);
+        Assert.DoesNotContain(PrepSkipLine, before);
+        Assert.DoesNotContain(CreateNewSkipLine, before);
         Assert.DoesNotContain(BindSuccess, before);
     }
 
@@ -43,13 +45,15 @@ public class F6PrepareFailSkipTests
     public void PassAfter_RecipeNamesSkipOrBind()
     {
         string ps1 = File.ReadAllText(Path.Combine(Root(), "tools", "native-sec-windows.ps1"));
-        Assert.Contains(NamedSkip, ps1);
+        Assert.Contains(PrepSkipLine, ps1);
+        Assert.Contains(CreateNewSkipLine, ps1);
         Assert.Contains(BindSuccess, ps1);
         Assert.Contains("crash_prep_skip", ps1);
         Assert.Contains("CREATE_NEW", ps1);
         Assert.Contains("prepare-fail without named skip or bind is a failed gate", ps1);
-        Assert.Contains("PASS_AFTER f6_prepare_fail named skip", ps1);
         Assert.Contains("PASS_AFTER f6_prepare_bind", ps1);
+        Assert.DoesNotContain("PASS_AFTER f6_prepare_fail named skip", ps1);
+        Assert.DoesNotContain("FAIL_BEFORE 53381573", ps1);
         Assert.Contains("FAIL_BEFORE", ps1);
     }
 
@@ -157,7 +161,10 @@ public class F6PrepareFailSkipTests
         File.WriteAllText(logPath, "ALREADY");
         DualMode.Proc again = RunExe(exe, bindDir);
         string againOut = again.Out + again.Err;
+        Assert.Contains(CreateNewSkipLine, againOut);
+        Assert.Contains("crash code=", againOut);
         Assert.Contains("crash rip=", againOut);
+        Assert.Contains("crash off=", againOut);
         Assert.Equal("ALREADY", File.ReadAllText(logPath));
     }
 
@@ -179,7 +186,10 @@ public class F6PrepareFailSkipTests
         string exe = CompileCrashPe(root, jdir);
         DualMode.Proc run = RunExe(exe, jdir);
         string combined = run.Out + run.Err;
+        Assert.Contains(PrepSkipLine, combined);
+        Assert.Contains("crash code=", combined);
         Assert.Contains("crash rip=", combined);
+        Assert.Contains("crash off=", combined);
         Assert.False(File.Exists(Path.Combine(outside, "crash.log")), "junction leaked crash.log");
     }
 
