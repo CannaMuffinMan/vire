@@ -31,7 +31,7 @@ fi
 grep -q VirtualQuery src/pe.vire
 grep -q MoveFileExA src/pe.vire
 grep -q crash_log_path src/rt.vire
-grep -q iat_mv src/rt-more.vire
+grep -q iat_mv src/rt-more-emit.vire
 echo "PASS_AFTER sources contain VirtualQuery MoveFileExA crash_log_path"
 
 export VIRE_FUZZ_ITERS="${VIRE_FUZZ_ITERS:-400}"

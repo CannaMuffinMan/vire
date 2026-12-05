@@ -46,7 +46,7 @@ public class CopilotFindingsTests
     [Fact]
     public void F4_PathWalkCopiesBeforeNul()
     {
-        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more-emit.vire"));
         int ok = more.IndexOf("pin with labels, \"path_ok\"", StringComparison.Ordinal);
         string slice = more.Substring(ok, 900);
         Assert.Contains("rt_alloc", slice);
@@ -56,7 +56,7 @@ public class CopilotFindingsTests
     [Fact]
     public void F5_WriteTruncatesTheValidatedHandle()
     {
-        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more-emit.vire"));
         Assert.Contains("iat_se", more);
         Assert.Contains("iat_sp", more);
         Assert.Contains("iat_mv", more);
@@ -170,7 +170,7 @@ public class CopilotFindingsTests
     [Fact]
     public void F11_NativeExtendSnapshotsSourceLength()
     {
-        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more-emit.vire"));
         Assert.Contains("72, 139, 85, 240, 72, 139, 2, 72, 137, 69, 192", more);
         Assert.Contains("72, 139, 69, 232, 72, 59, 69, 192, 15, 141", more);
         int bloop = more.IndexOf("pin with labels, \"extend_bloop\"", StringComparison.Ordinal);
@@ -182,7 +182,7 @@ public class CopilotFindingsTests
     [Fact]
     public void F12_NativeExtendRejectsNonnumericExtra()
     {
-        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more-emit.vire"));
         int loop = more.IndexOf("pin with labels, \"extend_loop\"", StringComparison.Ordinal);
         string slice = more.Substring(loop, 500);
         Assert.Contains("extend_notnum", slice);
@@ -210,6 +210,7 @@ public class CopilotFindingsTests
         Directory.CreateDirectory(Path.Combine(plantedRoot, "tools"));
         File.Copy(Path.Combine(root, "src", "rt.vire"), Path.Combine(plantedRoot, "src", "rt.vire"));
         File.Copy(Path.Combine(root, "src", "rt-more.vire"), Path.Combine(plantedRoot, "src", "rt-more.vire"));
+        File.Copy(Path.Combine(root, "src", "rt-more-emit.vire"), Path.Combine(plantedRoot, "src", "rt-more-emit.vire"));
         File.Copy(Path.Combine(root, "compile-native.vire"), Path.Combine(plantedRoot, "compile-native.vire"));
         File.Copy(Path.Combine(root, "tools", "native-arena-check.sh"), Path.Combine(plantedRoot, "tools", "native-arena-check.sh"));
         string pe = File.ReadAllText(Path.Combine(root, "src", "pe.vire"));
@@ -382,7 +383,7 @@ public class CopilotFindingsTests
     public void EmitFixIfFailBeforePinIsUntaggedGc()
     {
         string root = DualMode.FindRoot();
-        string head = File.ReadAllText(Path.Combine(root, "src", "rt-more.vire"));
+        string head = File.ReadAllText(Path.Combine(root, "src", "rt-more-emit.vire"));
         Assert.Contains("rt_gc_mark_pin", head);
         Assert.Contains("rt_gc_fwd_one", head);
         var show = new System.Diagnostics.ProcessStartInfo
