@@ -25,6 +25,7 @@ static class CompilerStage
         "src/rt-tls-elf-pins.txt",
         "src/rt-tls-elf-fixes.txt",
         "src/rt-crypto.vire",
+        "src/rt-clock.vire",
         "src/rt-net-blob.txt",
         "src/rt-net-pins.txt",
         "src/rt-net-fixes.txt",

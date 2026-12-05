@@ -89,6 +89,20 @@ define emitLinuxRtLinux with image, fixes, labels
   let image be emitHex with image, "e8"
   let image be emitRel with image, fixes, "rt_push_bool"
   let image be emitHex with image, "c9c3"
+  let image be emitElfRealtimeTicks with image, fixes, labels
+  return image
+end
+
+define emitElfRealtimeTicks with image, fixes, labels
+  ~ Re-pin rt_ticks after emitMore. CLOCK_REALTIME seconds for guest clock_unix.
+  pin with labels, "rt_ticks", image
+  let image be emitPro with image
+  let image be emitCallTo with image, fixes, "rt_note_wait"
+  let image be emitHex with image, "31ff488d75f0b8"
+  let image be emitU32 with image, 228
+  let image be emitHex with image, "0f05488b45f04889c1"
+  let image be emitCallTo with image, fixes, "rt_push_int"
+  let image be emitEpi with image
   return image
 end
 
