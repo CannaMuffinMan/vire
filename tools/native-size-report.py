@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report PE/ELF file, section, and padding sizes. Reviewers rerun this."""
+"""Report PE/ELF file, section, and padding sizes."""
 from __future__ import annotations
 
 import argparse

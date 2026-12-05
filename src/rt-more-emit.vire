@@ -1,4 +1,3 @@
-~ Unpacked emitMore/emitSha/emitHmac. Packed by tools/pack-rt-more.py. Not used by compile-native.
 ~ More native runtime: numbers, text, lists, maps, loops, files, and args.
 
 define emitPro with image

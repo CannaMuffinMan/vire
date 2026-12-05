@@ -197,7 +197,6 @@ define moreNames
 end
 
 define emitMore with image, fixes, labels
-  ~ Packed by tools/pack-rt-more.py from src/rt-more-emit.vire. Arena cap stays 33554432.
   let base be length with image
   let names be moreNames
   let image be emitMoreHex with image, (read with "data/src/rt-more-blob.txt")
