@@ -9,7 +9,7 @@ Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
 
 $AfterSha = (git rev-parse HEAD).Trim()
 Write-Host "FAIL_BEFORE query-only heartbeat guest vs tests/rebuild/contracts/fcgbds-heartbeat.json"
-Write-Host ("PASS_AFTER expect " + $AfterSha + " heartbeat sessionId host==native")
+Write-Host ("expect host==native heartbeat sessionId at " + $AfterSha)
 Assert-VireCaps $Root
 
 $OnWindows = Test-VireOnWindows
@@ -67,11 +67,9 @@ function Invoke-HeartbeatHttp {
     try { $tcp.Close() } catch { }
     $text = [Text.Encoding]::UTF8.GetString($raw)
     $split = $text.IndexOf("`r`n`r`n")
-    $add = 4
-    if ($split -lt 0) { $split = $text.IndexOf("`n`n"); $add = 2 }
     if ($split -lt 0) { throw "missing header terminator bytes=$($raw.Length) text=$text" }
     $start = $text.Substring(0, $split)
-    $body = $text.Substring($split + $add)
+    $body = $text.Substring($split + 4)
     $status = [int]($start.Split(" ")[1])
     return @{ Status = $status; Body = $body }
 }
@@ -141,6 +139,7 @@ try {
     Stop-OwnedProcessTree $hostProc.Id
     Stop-OwnedProcessTree $natProc.Id
     Write-Host "HOST_NATIVE_MATCH fcgbds-heartbeat sessionId"
+    if (-not $OnWindows) { throw "LINUX_ELF_NOT_PE" }
     Write-Host ("PASS_AFTER at " + $AfterSha + " replay tests/rebuild/contracts/fcgbds-heartbeat.json host vs native")
 } finally {
     Stop-AllOwnedTrees

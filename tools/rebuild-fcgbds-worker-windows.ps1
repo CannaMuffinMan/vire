@@ -10,7 +10,7 @@ Remove-Item Env:PAYMENTS_ENABLED -ErrorAction SilentlyContinue
 
 $AfterSha = (git rev-parse HEAD).Trim()
 Write-Host "FAIL_BEFORE PE unproven (tests/rebuild/FCGBDS-WORKER.md). Fail guests must mismatch contracts."
-Write-Host ("PASS_AFTER expect " + $AfterSha + " heartbeat sessionId host==native plus worker-go cases")
+Write-Host ("expect host==native fcgbds-go sessionId and worker-go at " + $AfterSha)
 Assert-VireCaps $Root
 
 $OnWindows = Test-VireOnWindows
@@ -73,11 +73,9 @@ function Invoke-FcgbdsHttp {
     try { $tcp.Close() } catch { }
     $text = [Text.Encoding]::UTF8.GetString($raw)
     $split = $text.IndexOf("`r`n`r`n")
-    $add = 4
-    if ($split -lt 0) { $split = $text.IndexOf("`n`n"); $add = 2 }
     if ($split -lt 0) { throw "missing header terminator bytes=$($raw.Length) text=$text" }
     $start = $text.Substring(0, $split)
-    $body = $text.Substring($split + $add)
+    $body = $text.Substring($split + 4)
     $status = [int]($start.Split(" ")[1])
     $headers = @{}
     foreach ($line in ($start -split "`r`n")) {
@@ -340,6 +338,7 @@ try {
     Assert-WorkerCases -FilePath $natWorker -PrefixArgs @() -Label "native"
     Assert-WorkerCases -FilePath "dotnet" -PrefixArgs @("exec", $VireDll, "data/native-fcgbds-worker-win/guest-worker.vire") -Label "host"
 
+    if (-not $OnWindows) { throw "LINUX_ELF_NOT_PE" }
     Write-Host ("PASS_AFTER at " + $AfterSha + " host vs native fcgbds-go sessionId and worker-go")
 } finally {
     Stop-AllOwnedTrees
