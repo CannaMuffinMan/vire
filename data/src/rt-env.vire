@@ -29,7 +29,7 @@ define emitEnv with image, fixes, labels
   emitRel with image, fixes, "getenv_empty"
   emitList with image, [61]
   emitU32 with image, 4096
-  emitJcc with image, fixes, 131, "getenv_empty"
+  emitJcc with image, fixes, 131, "getenv_big"
   emitList with image, [137, 192, 72, 137, 69, 240, 72, 141, 72, 16]
   emitJcc with image, fixes, 128, "getenv_empty"
   emitCallTo with image, fixes, "rt_alloc"
@@ -53,5 +53,7 @@ define emitEnv with image, fixes, labels
   emitEpi with image
   pin with labels, "getenv_bad", image
   emitFail with image, fixes, "msg_getenv"
+  pin with labels, "getenv_big", image
+  emitFail with image, fixes, "msg_getenv_big"
   return image
 end
