@@ -193,6 +193,22 @@ define appendTriple with hints, ilts, iats, h, l, a
   return true
 end
 
+define peK32Net
+  return ["GetStdHandle", "WriteFile", "ExitProcess", "VirtualAlloc", "CreateFileA", "ReadFile", "GetFileSize", "CloseHandle", "GetCommandLineA", "GetFileAttributesA", "GetFileInformationByHandle", "SetUnhandledExceptionFilter", "AddVectoredExceptionHandler", "SetFilePointerEx", "SetEndOfFile", "GetFinalPathNameByHandleA", "VirtualQuery", "MoveFileExA", "GetTickCount", "GetEnvironmentVariableA"]
+end
+
+define peKiltNet
+  return ["ilt_gs", "ilt_wf", "ilt_ep", "ilt_va", "ilt_cf", "ilt_rf", "ilt_sz", "ilt_ch", "ilt_cl", "ilt_ga", "ilt_fi", "ilt_ue", "ilt_vh", "ilt_sp", "ilt_se", "ilt_fp", "ilt_vq", "ilt_mv", "ilt_gt", "ilt_ev"]
+end
+
+define peKiatNet
+  return ["iat_gs", "iat_wf", "iat_ep", "iat_va", "iat_cf", "iat_rf", "iat_sz", "iat_ch", "iat_cl", "iat_ga", "iat_fi", "iat_ue", "iat_vh", "iat_sp", "iat_se", "iat_fp", "iat_vq", "iat_mv", "iat_gt", "iat_ev"]
+end
+
+define peKhintNet
+  return ["hint_gs", "hint_wf", "hint_ep", "hint_va", "hint_cf", "hint_rf", "hint_sz", "hint_ch", "hint_cl", "hint_ga", "hint_fi", "hint_ue", "hint_vh", "hint_sp", "hint_se", "hint_fp", "hint_vq", "hint_mv", "hint_gt", "hint_ev"]
+end
+
 define openImage
   let image be bytes
   let labels be {}
@@ -218,10 +234,10 @@ define openNetImage
   let image be bytes
   let labels be {}
   let fixes be []
-  let k32 be ["GetStdHandle", "WriteFile", "ExitProcess", "VirtualAlloc", "CreateFileA", "ReadFile", "GetFileSize", "CloseHandle", "GetCommandLineA", "GetFileAttributesA", "GetFileInformationByHandle", "SetUnhandledExceptionFilter", "AddVectoredExceptionHandler", "SetFilePointerEx", "SetEndOfFile", "GetFinalPathNameByHandleA", "VirtualQuery", "MoveFileExA", "GetTickCount", "GetEnvironmentVariableA"]
-  let kilt be ["ilt_gs", "ilt_wf", "ilt_ep", "ilt_va", "ilt_cf", "ilt_rf", "ilt_sz", "ilt_ch", "ilt_cl", "ilt_ga", "ilt_fi", "ilt_ue", "ilt_vh", "ilt_sp", "ilt_se", "ilt_fp", "ilt_vq", "ilt_mv", "ilt_gt", "ilt_ev"]
-  let kiat be ["iat_gs", "iat_wf", "iat_ep", "iat_va", "iat_cf", "iat_rf", "iat_sz", "iat_ch", "iat_cl", "iat_ga", "iat_fi", "iat_ue", "iat_vh", "iat_sp", "iat_se", "iat_fp", "iat_vq", "iat_mv", "iat_gt", "iat_ev"]
-  let khint be ["hint_gs", "hint_wf", "hint_ep", "hint_va", "hint_cf", "hint_rf", "hint_sz", "hint_ch", "hint_cl", "hint_ga", "hint_fi", "hint_ue", "hint_vh", "hint_sp", "hint_se", "hint_fp", "hint_vq", "hint_mv", "hint_gt", "hint_ev"]
+  let k32 be peK32Net
+  let kilt be peKiltNet
+  let kiat be peKiatNet
+  let khint be peKhintNet
   let ws be ["WSAStartup", "socket", "bind", "listen", "accept", "recv", "send", "closesocket", "setsockopt", "getsockname", "connect"]
   let wilt be ["ilt_wsa", "ilt_sk", "ilt_bd", "ilt_ln", "ilt_ac", "ilt_rv", "ilt_sd", "ilt_cs", "ilt_ss", "ilt_gn", "ilt_cn"]
   let wiat be ["iat_wsa", "iat_sk", "iat_bd", "iat_ln", "iat_ac", "iat_rv", "iat_sd", "iat_cs", "iat_ss", "iat_gn", "iat_cn"]
@@ -254,10 +270,10 @@ define openTlsPeImage
   let image be bytes
   let labels be {}
   let fixes be []
-  let k32 be ["GetStdHandle", "WriteFile", "ExitProcess", "VirtualAlloc", "CreateFileA", "ReadFile", "GetFileSize", "CloseHandle", "GetCommandLineA", "GetFileAttributesA", "GetFileInformationByHandle", "SetUnhandledExceptionFilter", "AddVectoredExceptionHandler", "SetFilePointerEx", "SetEndOfFile", "GetFinalPathNameByHandleA", "VirtualQuery", "MoveFileExA", "GetTickCount", "GetEnvironmentVariableA"]
-  let kilt be ["ilt_gs", "ilt_wf", "ilt_ep", "ilt_va", "ilt_cf", "ilt_rf", "ilt_sz", "ilt_ch", "ilt_cl", "ilt_ga", "ilt_fi", "ilt_ue", "ilt_vh", "ilt_sp", "ilt_se", "ilt_fp", "ilt_vq", "ilt_mv", "ilt_gt", "ilt_ev"]
-  let kiat be ["iat_gs", "iat_wf", "iat_ep", "iat_va", "iat_cf", "iat_rf", "iat_sz", "iat_ch", "iat_cl", "iat_ga", "iat_fi", "iat_ue", "iat_vh", "iat_sp", "iat_se", "iat_fp", "iat_vq", "iat_mv", "iat_gt", "iat_ev"]
-  let khint be ["hint_gs", "hint_wf", "hint_ep", "hint_va", "hint_cf", "hint_rf", "hint_sz", "hint_ch", "hint_cl", "hint_ga", "hint_fi", "hint_ue", "hint_vh", "hint_sp", "hint_se", "hint_fp", "hint_vq", "hint_mv", "hint_gt", "hint_ev"]
+  let k32 be peK32Net
+  let kilt be peKiltNet
+  let kiat be peKiatNet
+  let khint be peKhintNet
   let ws be ["WSAStartup", "socket", "bind", "listen", "accept", "recv", "send", "closesocket", "setsockopt", "getsockname", "connect", "WSAGetLastError"]
   let wilt be ["ilt_wsa", "ilt_sk", "ilt_bd", "ilt_ln", "ilt_ac", "ilt_rv", "ilt_sd", "ilt_cs", "ilt_ss", "ilt_gn", "ilt_cn", "ilt_wge"]
   let wiat be ["iat_wsa", "iat_sk", "iat_bd", "iat_ln", "iat_ac", "iat_rv", "iat_sd", "iat_cs", "iat_ss", "iat_gn", "iat_cn", "iat_wge"]
@@ -339,6 +355,30 @@ define parkPool with image, labels, pool
   return image
 end
 
+define pokeJmpTo with image, labels, srcName, destName
+  if (has with labels, srcName) and (has with labels, destName)
+    let src be labels at srcName
+    put 233 into image at src
+    let image be poke32 with image, (src + 1), ((labels at destName) - (src + 5))
+  end
+  return image
+end
+
+define pokeDescDll with image, labels, descName, iltName, dllName, iatName
+  if has with labels, descName
+    let d be labels at descName
+    poke32 with image, d, (4096 + (labels at iltName))
+    poke32 with image, (d + 12), (4096 + (labels at dllName))
+    poke32 with image, (d + 16), (4096 + (labels at iatName))
+  end
+  return image
+end
+
+define pokeRel32Off with image, labels, baseName, off, destName
+  let pos be (labels at baseName) + off
+  return poke32 with image, pos, ((labels at destName) - (pos + 4))
+end
+
 define skipPackedLinuxSyscallJe with image, pos
   ~ Packed r4 keeps Linux open/poll syscalls behind je linux_flag==0.
   ~ Alignment fixes did not stop CouchStation AV addr=-1 in a system DLL
@@ -369,63 +409,27 @@ define finishImage with image, labels, fixes, hints, ilts, iats
   end
   ~ Prefer VIRE_DNS (colon host:port) over data/vire-dns. CreateFile of the
   ~ stub map can fail or parse as :53; env is what the harness sets.
-  if (has with labels, "dns_ns_cf") and (has with labels, "dns_ns_env")
-    let src be labels at "dns_ns_cf"
-    put 233 into image at src
-    let image be poke32 with image, (src + 1), ((labels at "dns_ns_env") - (src + 5))
-  end
-  if (has with labels, "dns_ns_win") and (has with labels, "dns_ns_env")
-    let src be labels at "dns_ns_win"
-    put 233 into image at src
-    let image be poke32 with image, (src + 1), ((labels at "dns_ns_env") - (src + 5))
-  end
-  if (has with labels, "dns_r_fail") and (has with labels, "dns_fail_print")
-    let src be labels at "dns_r_fail"
-    put 233 into image at src
-    let image be poke32 with image, (src + 1), ((labels at "dns_fail_print") - (src + 5))
-  end
-  if (has with labels, "dns_u_cs") and (has with labels, "dns_x_cn")
-    let src be labels at "dns_u_cs"
-    put 233 into image at src
-    let image be poke32 with image, (src + 1), ((labels at "dns_x_cn") - (src + 5))
-  end
-  if (has with labels, "dns_ns_env_def") and (has with labels, "dns_x_ns")
-    let src be labels at "dns_ns_env_def"
-    put 233 into image at src
-    let image be poke32 with image, (src + 1), ((labels at "dns_x_ns") - (src + 5))
-  end
+  let image be pokeJmpTo with image, labels, "dns_ns_cf", "dns_ns_env"
+  let image be pokeJmpTo with image, labels, "dns_ns_win", "dns_ns_env"
+  let image be pokeJmpTo with image, labels, "dns_r_fail", "dns_fail_print"
+  let image be pokeJmpTo with image, labels, "dns_u_cs", "dns_x_cn"
+  let image be pokeJmpTo with image, labels, "dns_ns_env_def", "dns_x_ns"
   ~ Packed dns_parse/dns_udp fail jccs (rel32 after patchRel). Probe-only
   ~ unique ExitProcess so one CouchStation run names the post-send site.
   ~ Blob: dns_parse=9175 dns_udp=9634. rel32 at opcode+2.
   if (has with labels, "dns_parse") and (has with labels, "dns_x_id")
-    let p be labels at "dns_parse"
-    let u be labels at "dns_udp"
-    let image be poke32 with image, (u + 363), ((labels at "dns_x_rv") - (u + 367))
-    let image be poke32 with image, (p + 33), ((labels at "dns_x_rv") - (p + 37))
-    let image be poke32 with image, (p + 46), ((labels at "dns_x_rv") - (p + 50))
-    let image be poke32 with image, (p + 71), ((labels at "dns_x_id") - (p + 75))
-    let image be poke32 with image, (p + 98), ((labels at "dns_x_rc") - (p + 102))
-    let image be poke32 with image, (p + 112), ((labels at "dns_x_rc") - (p + 116))
-    let image be poke32 with image, (p + 121), ((labels at "dns_x_rc") - (p + 125))
-    let image be poke32 with image, (p + 165), ((labels at "dns_x_an") - (p + 169))
-    let image be poke32 with image, (p + 174), ((labels at "dns_x_an") - (p + 178))
-    let image be poke32 with image, (p + 143), ((labels at "dns_x_rr") - (p + 147))
-    let image be poke32 with image, (p + 203), ((labels at "dns_x_rr") - (p + 207))
-    let image be poke32 with image, (p + 212), ((labels at "dns_x_rr") - (p + 216))
-    let image be poke32 with image, (p + 221), ((labels at "dns_x_rr") - (p + 225))
-    let image be poke32 with image, (p + 259), ((labels at "dns_x_rr") - (p + 263))
-    let image be poke32 with image, (p + 277), ((labels at "dns_x_rr") - (p + 281))
-    let image be poke32 with image, (p + 326), ((labels at "dns_x_rd") - (p + 330))
-    let image be poke32 with image, (p + 344), ((labels at "dns_x_rd") - (p + 348))
-    ~ packed e8 dns_fmta rel32 at parse+402: leave packed (no wrap).
+    let image be pokeRel32Off with image, labels, "dns_udp", 363, "dns_x_rv"
+    let rows be [[33, "dns_x_rv"], [46, "dns_x_rv"], [71, "dns_x_id"], [98, "dns_x_rc"], [112, "dns_x_rc"], [121, "dns_x_rc"], [165, "dns_x_an"], [174, "dns_x_an"], [143, "dns_x_rr"], [203, "dns_x_rr"], [212, "dns_x_rr"], [221, "dns_x_rr"], [259, "dns_x_rr"], [277, "dns_x_rr"], [326, "dns_x_rd"], [344, "dns_x_rd"]]
+    let ri be 0
+    while ri < (length with rows)
+      let row be rows at ri
+      let image be pokeRel32Off with image, labels, "dns_parse", (row at 0), (row at 1)
+      let ri be ri + 1
+    end
   end
   ~ packed+0 jmp dns_r_save (rbx/rsi/rdi). packed+200 jmp dns_r_after.
   ~ Do not CALL-wrap dns_udp or rt_resolve (5th arg / return frame).
-  if (has with labels, "rt_resolve") and (has with labels, "dns_r_save")
-    let src be labels at "rt_resolve"
-    put 233 into image at src
-    let image be poke32 with image, (src + 1), ((labels at "dns_r_save") - (src + 5))
-  end
+  let image be pokeJmpTo with image, labels, "rt_resolve", "dns_r_save"
   if (has with labels, "rt_resolve") and (has with labels, "dns_r_after")
     let src be ((labels at "rt_resolve") + 200)
     put 233 into image at src
@@ -438,34 +442,11 @@ define finishImage with image, labels, fixes, hints, ilts, iats
     poke32 with image, (labels at (iats at i)), target
     let i be i + 1
   end
-  let desc be labels at "desc"
-  poke32 with image, desc, (4096 + (labels at "ilt_gs"))
-  poke32 with image, (desc + 12), (4096 + (labels at "dll"))
-  poke32 with image, (desc + 16), (4096 + (labels at "iat_gs"))
-  if has with labels, "desc_ws"
-    let dw be labels at "desc_ws"
-    poke32 with image, dw, (4096 + (labels at "ilt_wsa"))
-    poke32 with image, (dw + 12), (4096 + (labels at "dll_ws"))
-    poke32 with image, (dw + 16), (4096 + (labels at "iat_wsa"))
-  end
-  if has with labels, "desc_sec"
-    let ds be labels at "desc_sec"
-    poke32 with image, ds, (4096 + (labels at "ilt_ach"))
-    poke32 with image, (ds + 12), (4096 + (labels at "dll_sec"))
-    poke32 with image, (ds + 16), (4096 + (labels at "iat_ach"))
-  end
-  if has with labels, "desc_cr"
-    let dc be labels at "desc_cr"
-    poke32 with image, dc, (4096 + (labels at "ilt_pfx"))
-    poke32 with image, (dc + 12), (4096 + (labels at "dll_cr"))
-    poke32 with image, (dc + 16), (4096 + (labels at "iat_pfx"))
-  end
-  if has with labels, "desc_nc"
-    let dn be labels at "desc_nc"
-    poke32 with image, dn, (4096 + (labels at "ilt_nkd"))
-    poke32 with image, (dn + 12), (4096 + (labels at "dll_nc"))
-    poke32 with image, (dn + 16), (4096 + (labels at "iat_nkd"))
-  end
+  let image be pokeDescDll with image, labels, "desc", "ilt_gs", "dll", "iat_gs"
+  let image be pokeDescDll with image, labels, "desc_ws", "ilt_wsa", "dll_ws", "iat_wsa"
+  let image be pokeDescDll with image, labels, "desc_sec", "ilt_ach", "dll_sec", "iat_ach"
+  let image be pokeDescDll with image, labels, "desc_cr", "ilt_pfx", "dll_cr", "iat_pfx"
+  let image be pokeDescDll with image, labels, "desc_nc", "ilt_nkd", "dll_nc", "iat_nkd"
   return image
 end
 
