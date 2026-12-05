@@ -223,29 +223,42 @@ Private goldens stay out of git if they contain secrets. Copy **shape** only.
 | G5 | worker PE listen | `tools/rebuild-fcgbds-worker-windows.ps1` | `src/rt-net.vire` (#178) | fail-before no PE. pass-after heartbeat JSON | **yes** | 21 |
 | G6 | AES-GCM vault **fixture** | `tests/rebuild/contracts/rpc-portal-go/` ciphertext from **fixture** key | production secrets | host `aes_gcm_open` roundtrip | no | 22 |
 | G7 | landing Shopify stay 503 | `docs/fcg-contracts-missing.md` only | product code | none. keep blocked | no | 23 |
-| G8 | inventory refresh from private map | this file’s FCG map section if stale | runtime | none | no | 24 |
+| G8 | inventory refresh from private map | this file FCG map section if `fcgcpa-prod` tree moves | runtime | none | no | 24 |
 | G9 | WSL2 selfhost how-to | already this file § How to run Linux selfhost | none | operator rerun | no | 25 |
 
 G1–G4 may run together. They write different directories.
 
 # FCG map (private repo, 2026-12-05)
 
-`fcgcpa-prod` `AGENTS.md` Repo map (read via GitHub). Node writes stay in Node. Go sidecars are non-deployed copies.
+Read via GitHub. `AGENTS.md`, tree listing, Go/Node entrypoints, draft PR #147 `docs/vire-contracts` on `cursor/vire-contracts-5037` `@73804ffc`. Not cloned. No secrets.
 
-| Path | Language | Store | Vire today |
-| --- | --- | --- | --- |
-| `api/` | Node, Prisma PostgreSQL | Postgres `DATABASE_URL` | Unauth health/chain in `api/fcgcpa.vire`. Not Prisma. |
-| `api-go/` | Go sidecar of api | same conceptually | `/healthz` guest only |
-| `fcgbds-core/` | bot defense, Prisma | Postgres | health/worker guests. TTL/clock blocked |
-| `fcgbds-dashboard/` | Next.js | optional upstream | JSON goldens. Dist HTML missing |
-| `landing-page/` | Next.js | n/a | landing-go fixtures. Shopify blocked |
-| `couch-potato-app/` | app | n/a | `sites/cpa/app.vire` HTML emit, not the app |
-| `dev-portal/` | Next.js | cookies/JWT | PARTIAL |
-| `rpc-portal/` | explorer | JWT, vault, PG | PARTIAL |
-| `couchy/` | recovered backend | local | out of scope |
-| `loadtest/` | localhost only | n/a | n/a |
+Go processes do **not** terminate TLS. Railway does. Native listen stays loopback. Ports 7099 and 8778 refused. rpc-portal and dev-portal also refuse 15435. `PAYMENTS_ENABLED` stays off.
 
-Hard rules from that AGENTS.md still apply to FCG product work. Never payments, never production migrate, never ports 7099 or 8778.
+PR #147 `INDEX.md` ranked as if Vire lacked SHA-256, cookies, JWT, HMAC, proxy, AES-GCM, Postgres, Redis, TLS, and WS. Those **primitives** are on this HEAD. Guest **ports** of FCG routes still lag. Rank remaining product behavior, not that old gap list.
+
+| Service | Lang | Listen default | Stores | Auth | Vire today | Blocked |
+| --- | --- | --- | --- | --- | --- | --- |
+| `worker-go` | Go | none | none | env job flags | `guest-worker.vire` stdout skeleton | job bodies, PE header terminator |
+| `fcgbds-go` | Go | `127.0.0.1:3040`; `PORT` set → `0.0.0.0` | Query nil | none | unauth JSON + heartbeat | TTL clock, public bind, PE |
+| `fcgbc-go` | Go | `0.0.0.0:$PORT` default **3011** | in-memory chain | none | pending + read/503 guest | CORS/rate exact, keys |
+| `cpa-go` | Go | `PORT`→`0.0.0.0`; else `CPA_ADDR`; else **127.0.0.1:8781** | optional loopback pgx | cookie `cpa_user`; maint SHA-256 | `GET /health` `ok\n` | HTML, session, pgx, maint |
+| `landing-go` | Go | `PORT`→`0.0.0.0`; else `LANDING_ADDR`; else **127.0.0.1:8088** | none | SOP HMAC cookie | unauth fixtures, SOP, loopback proxy | Shopify, HTTPS upstream |
+| `edge-go` | Go | `0.0.0.0:$PORT` default **8080** | none | maint bypass SHA-256 | `/healthz`, loopback Host-arg proxy | `*.railway.internal`, public bind, maint HTML |
+| `rpc-portal-go` | Go | `PORT` default **:8080** | vault file; pool never opens | JWT `dev_session`; Origin CSRF | health, capabilities, RPC 503, GET JWT, dist sandbox | holdings fan-out, AES vault, admin password |
+| `dev-portal-go` | Go | `PORT` default **:8080** | none | page cookie + JWT session | dist-missing, 307, JWT GET, `/fcg-api/` loopback | real dist, HTTPS API, Set-Cookie wire |
+| `fcgbds-dashboard-go` | Go | default **127.0.0.1:3000** | Upstream nil | none | health + wall fallbacks + 307 `/obs` | Dist HTML, extra headers, WS/TLS/DB |
+| `api-go` | Go | **`API_GO_ADDR` default `:8080`** (not `PORT`) | optional Postgres + Redis | JWT cookie/`Bearer`; API keys | `/healthz`; WS 101 loopback | remaining natives, Node proxy, wired DB |
+| `api` Node | TS | `PORT` (contract often 4001) | Prisma Postgres, Redis | JWT, cookies, OAuth | `api/fcgcpa.vire` health/info/connect/chain | Express/Prisma/OAuth/Stripe |
+| Next apps | TS | 3000 / 3001 / 3002 / 3010 | none in Go sidecars | per app | via Go sidecars | Next itself |
+| `fcgbds-core` | TS | `PORT` default **3040** | Prisma | HMAC bridge | via `fcgbds-go` JSON | HMAC/S3/Postgres |
+| `couchy` | mixed | router **11435** | local DB | `COUCHY_API_TOKEN` name | none | LLM router |
+| `fcgbds-middleware` | Go lib | none | none | HMAC | none | library only |
+
+Edge Host map (product, not Vire). www/apex → `landing-go.railway.internal:8080`. `dev.` → `dev.railway.internal:8080`. `admin.` → `fcgbc-copy.railway.internal:8080`. `defense.` → `fcgbds-dashboard.railway.internal:8080`. `rpc.` → `fcgbc.railway.internal:3001`. `api.` → `api.railway.internal:8080`. Do not prove this as a native guest.
+
+Suggested next ports after current goldens. `cpa-go` unauth JSON already in private `cpa-go.md`. `api-go` `GET /api/health` (not Node `fcgcpa` health). rpc-portal holdings against a **loopback** node fixture. Fixture AES vault from private `vault.go` tests. Stop. Do not invent Shopify, Stripe, OAuth, or `*.railway.internal`.
+
+Hard rules from `AGENTS.md` still apply. Never payments, never production migrate, never ports 7099 or 8778.
 
 # Loose ends (TODO / FIXME / XXX / HACK)
 
