@@ -157,20 +157,20 @@ public class TlsListenCancelTests : IDisposable
         info.Environment["VIRE_BUDGET"] = "5000000";
         StringBuilder stdout = new StringBuilder();
         StringBuilder stderr = new StringBuilder();
-        Process proc = OperatingSystem.IsWindows() ? StartNewProcessGroup(info, stdout, stderr) : Process.Start(info);
+        ListenChild proc = OperatingSystem.IsWindows() ? StartNewProcessGroup(info, stdout, stderr) : ListenChild.FromProcess(Process.Start(info));
         Assert.NotNull(proc);
         if (!OperatingSystem.IsWindows())
         {
-            proc.OutputDataReceived += delegate (object sender, DataReceivedEventArgs e)
+            proc.Managed.OutputDataReceived += delegate (object sender, DataReceivedEventArgs e)
             {
                 if (e.Data != null) lock (stdout) stdout.AppendLine(e.Data);
             };
-            proc.ErrorDataReceived += delegate (object sender, DataReceivedEventArgs e)
+            proc.Managed.ErrorDataReceived += delegate (object sender, DataReceivedEventArgs e)
             {
                 if (e.Data != null) lock (stderr) stderr.AppendLine(e.Data);
             };
-            proc.BeginOutputReadLine();
-            proc.BeginErrorReadLine();
+            proc.Managed.BeginOutputReadLine();
+            proc.Managed.BeginErrorReadLine();
         }
         int port = 0;
         try
@@ -262,7 +262,7 @@ public class TlsListenCancelTests : IDisposable
         return n;
     }
 
-    static void SendConsoleCancel(Process proc)
+    static void SendConsoleCancel(ListenChild proc)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -281,7 +281,7 @@ public class TlsListenCancelTests : IDisposable
         Assert.Equal(0, kill.ExitCode);
     }
 
-    static Process StartNewProcessGroup(ProcessStartInfo info, StringBuilder stdout, StringBuilder stderr)
+    static ListenChild StartNewProcessGroup(ProcessStartInfo info, StringBuilder stdout, StringBuilder stderr)
     {
         IntPtr outRead;
         IntPtr outWrite;
@@ -321,10 +321,9 @@ public class TlsListenCancelTests : IDisposable
             throw new InvalidOperationException("CreateProcess CREATE_NEW_PROCESS_GROUP failed " + error);
         }
         CloseHandle(created.hThread);
-        CloseHandle(created.hProcess);
         Pump(outRead, stdout);
         Pump(errRead, stderr);
-        return Process.GetProcessById(created.dwProcessId);
+        return ListenChild.FromHandle(created.hProcess, created.dwProcessId);
     }
 
     static void CreateInheritablePipe(out IntPtr read, out IntPtr write)
@@ -380,6 +379,107 @@ public class TlsListenCancelTests : IDisposable
 
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetExitCodeProcess(IntPtr handle, out uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool TerminateProcess(IntPtr handle, uint exitCode);
+
+    sealed class ListenChild : IDisposable
+    {
+        Process managed;
+        IntPtr handle;
+        int pid;
+
+        public static ListenChild FromProcess(Process process)
+        {
+            ListenChild child = new ListenChild();
+            child.managed = process;
+            child.pid = process.Id;
+            return child;
+        }
+
+        public static ListenChild FromHandle(IntPtr processHandle, int processId)
+        {
+            ListenChild child = new ListenChild();
+            child.handle = processHandle;
+            child.pid = processId;
+            return child;
+        }
+
+        public int Id { get { return pid; } }
+
+        public Process Managed
+        {
+            get
+            {
+                if (managed == null) throw new InvalidOperationException("no managed process");
+                return managed;
+            }
+        }
+
+        public bool HasExited
+        {
+            get
+            {
+                if (managed != null) return managed.HasExited;
+                return WaitForSingleObject(handle, 0) == 0;
+            }
+        }
+
+        public int ExitCode
+        {
+            get
+            {
+                if (managed != null) return managed.ExitCode;
+                uint code;
+                if (!GetExitCodeProcess(handle, out code))
+                    throw new InvalidOperationException("GetExitCodeProcess failed " + Marshal.GetLastWin32Error());
+                if (code == 259)
+                    throw new InvalidOperationException("process has not exited");
+                return (int)code;
+            }
+        }
+
+        public bool WaitForExit(int milliseconds)
+        {
+            if (managed != null) return managed.WaitForExit(milliseconds);
+            uint waited = WaitForSingleObject(handle, (uint)milliseconds);
+            if (waited == 0) return true;
+            if (waited == 258) return false;
+            throw new InvalidOperationException("WaitForSingleObject failed " + Marshal.GetLastWin32Error());
+        }
+
+        public void Kill()
+        {
+            if (managed != null)
+            {
+                managed.Kill();
+                return;
+            }
+            if (!TerminateProcess(handle, 1))
+                throw new InvalidOperationException("TerminateProcess failed " + Marshal.GetLastWin32Error());
+        }
+
+        public void Dispose()
+        {
+            if (managed != null)
+            {
+                managed.Dispose();
+                managed = null;
+                return;
+            }
+            if (handle != IntPtr.Zero)
+            {
+                CloseHandle(handle);
+                handle = IntPtr.Zero;
+            }
+        }
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     struct SECURITY_ATTRIBUTES
