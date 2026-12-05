@@ -54,34 +54,43 @@ Status keys. **PROVEN** means a named test or CI job on this tree (or a cited SH
 
 # Gen1 PE size headroom
 
-Cap. 999424 bytes. Never raise it.
+Cap. 999424 bytes. Never raise it. Compiler `itemCap` stays 1000000 (`Vire.cs:408`). Guest list stays 100000.
 
-Measured and documented (Explain the number).
+Measured on this tree (`c1b72923` docs on `53381573` runtime). Host `.NET 10.0.404`. `VIRE_HEADLESS=1`. Two PE compiles, hex matched, `total_steps=415677`. Method. `bash tools/stage-compiler-src.sh` then `dotnet exec … compile-native.vire data/compile-native.vire data/gen1-pe.hex pe` and the same with `elf`. Artifacts stayed local. Not git-tracked.
 
-| Sample | Bytes | Source | What it is |
+| Sample | Bytes | Kind | Label |
+| --- | ---: | --- | --- |
+| This SHA host compile | 994816 | PE file | measured, 2 identical runs. Top of 983040–994816 band |
+| Same PE | 999424 | PE SizeOfImage | measured, optional header +56 |
+| This SHA host compile | 999424 | ELF file | measured. Freeze headroom **0**. itemCap headroom **576** |
+| Guest hello PE | 41984 | PE file | measured. Not gen1 |
+| ROLLUP #164 | 966656 | ELF file | documented |
+| PR #178 CouchStation | 992768 PE, 987136 ELF | other SHA | documented |
+
+Limiter. ELF is 4096-aligned. `.text` raw size 868352 (212 pages). One extra `.text` byte rounds the ELF file up 4096 to 1003520, past itemCap. Two new Vire statements in compiler source fail closed on Linux selfhost (`src/rt-net.vire:147`, `ROLLUP.md:365`). PE file is 4608 under the freeze (9 × 512 FileAlignment). One extra `.text` byte would set SizeOfImage to 1003520 and the PE file to 995328. The PE **file** still has slack. The ELF selfhost proof does not.
+
+Packed blobs are `read` at guest-compile time. They do not copy into gen1 `.text`. Growing a blob grows the **guest** image.
+
+| File | Packed bytes |
+| --- | ---: |
+| `src/rt-net-blob.txt` | 11865 |
+| `src/rt-net-json-blob.txt` | 10518 |
+| `src/rt-net-r4-blob.txt` | 19267 |
+| `src/rt-tls-pe-blob.txt` | 11422 |
+| `src/rt-tls-elf-blob.txt` | 2396 |
+
+| Gate | Gen1 bytes | Guest bytes | Label |
 | --- | --- | --- | --- |
-| #164 fold | 966656 | `ROLLUP.md:203` `gen1_exe_bytes` from `tools/native-elf-selfhost.sh:28` | Linux ELF gen1 after list-cap fold. Headroom 32768. |
-| Rollup r4 tip | 999424 | `ROLLUP.md:295-356` | Same script on later folds. Headroom **0**. Limiter named as image **list** at itemCap 1e6, `list is too large` at r4 `emitHex` (`ROLLUP.md:365`). |
-| #178 CouchStation | 992768 PE, 987136 ELF | PR #178 body | Different SHA than `53381573`. Headroom PE 6656. |
-| User band | 983040–994816 | operator | Matches PE reports on other SHAs, not the ELF 999424 wall on this rollup log. |
+| Packed listen drain | blocked on ELF | about 33 overlay | inferred. Unpacked emit overflows |
+| Packed POST body park | 0 if in-place blob | about 24 | inferred |
+| Guest `getenv` | 0 if packed or helper. KiB if new emit* | about 40–80 | inferred. `iat_ev` already exists |
+| Structured log / SIGINT | 0 if guest or host only | n/a | guess. Hits ELF wall if unpacked |
+| `tls-unique` cbind | 0 if TLS blob overlay | packed TLS | inferred |
+| `GetAdaptersAddresses` | tens of bytes IAT | 1–3 KiB | inferred. ELF cannot take a `.text` page |
+| Prisma-class PG | tens of KiB. keep out | n/a | guess |
+| S6/S7/S8, F4–F6 recipes | 0 | 0 | measured |
 
-This run did not recompile gen1 (heavy). The limiter in `ROLLUP.md:365` is the **emit list / packed image**, not unused file slack. Two extra compiler statements overflow. Packed listen drain was reverted for that reason.
-
-Estimates (inferred from packed-blob vs emit overflow, not a new compile).
-
-| Missing or partial gate | Extra gen1 bytes (guess) | Why |
-| --- | --- | --- |
-| PE listen body drain / heartbeat RST | >0 and currently **blocked** | `ROLLUP.md:365` overflow at two statements. Needs shrink first. |
-| Guest `getenv` wrapping existing IAT | ~200–800 | Thin `GetEnvironmentVariableA` / envp wrapper, no new DLL if IAT already has `GetEnvironmentVariableA`. |
-| Structured log | 1–4 KiB | New `say` format helpers in `src/rt.vire` / `src/rt-more.vire`. Hits the wall unless compacted. |
-| SIGINT stop | 0.5–2 KiB | New wait/poll on listen. Same wall. |
-| `tls-unique` cbind | packed TLS/pg only | Prefer overlay in `src/rt-tls-pe.vire` / ELF blob, not unpacked grow. |
-| Prisma-class PG | tens of KiB | **Do not** put a query planner in gen1. Keep `pg_open` + SQL text. |
-| `GetAdaptersAddresses` DNS | new IAT + 1–3 KiB | Serializes on `src/pe.vire`. |
-| S6/S8/S7 docs | 0 | Docs and scripts. |
-| F4/F5/F6 recipes | 0 if tests-only | `tools/native-sec-windows.ps1` already present. |
-
-**Compaction is the critical path.** Headroom 0 on the rollup ELF log means every unpacked emit lane fails. Prefer packed overlays (`src/rt-net-r4-blob.txt` and friends) and deleting dead park strings. Do not raise 999424.
+**Packing compiler emit is the critical path.** GC mark-compact is a correctness bug when HMAC parks are wrong. It is not why two statements overflow `emitHex`. Unpacked `emitHeaderGates` is about 535 Vire statements. That graph must stay packed. Overlay drain after C0 shrinks gen1 ELF under about 980000. Do not raise 999424.
 
 # Lane map
 
@@ -89,7 +98,7 @@ Rules. Each lane is one PR. Writable files do not overlap. Base is `cursor/vire-
 
 Serialize groups.
 
-1. **Pack** (lane C0). Must land or explicitly yield before C1–C3, N1, T1, P1.
+1. **Pack** (lane C0). Shrink gen1 **ELF file** under about 980000. Must land or explicitly yield before C1–C3, N1, T1, P1. PE file slack is not enough. Linux selfhost is the wall.
 2. **`src/rt-net.vire` + packed net blobs.** Wait for #178 or take a later SHA. Lanes N1–N3 serialize with each other.
 3. **`src/pe.vire` IAT.** One writer (D1 or C0, not both).
 4. **`compile-native.vire` emit.** C0 then S7, never together.
@@ -106,7 +115,7 @@ Do not start FCG product guests until C0 is PROVEN or a named SHA shows `gen1_ex
 - Writes. `compile-native.vire` (dead emit only), packed blobs you own after measuring, `docs/native-limits.md` numbers.
 - Must not touch. `src/rt-net.vire` (leave to #178), `src/pe.vire` IAT names, tests that pin exact SHA of gen1.
 - Base. `cursor/vire-4h-rollup`
-- Tests. `bash tools/native-elf-selfhost.sh` prints `gen1_exe_bytes` &lt; 980000 and gen1=gen2 x3. Fail-before is current 999424 / `list is too large` on two extra statements. Windows. **yes** `pwsh tools/native-selfhost-handoff.ps1` same byte print.
+- Tests. `bash tools/native-elf-selfhost.sh` prints ELF `gen1_exe_bytes` under 980000 and gen1=gen2 x3. Fail-before is ELF file 999424 / `list is too large` on two extra statements. Windows. **yes** `pwsh tools/native-selfhost-handoff.ps1` prints PE **file** length. That number can stay near 994816. The wall is ELF file and PE SizeOfImage.
 - Rank. 1
 
 ### C1 PE tls_listen execute
