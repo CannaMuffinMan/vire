@@ -383,7 +383,7 @@ sealed class Machine
         "round", "pick", "clear", "hash", "digest", "hmac", "hex", "chr", "seal", "run", "sources", "args", "bytes", "listen", "halt", "foreign", "build", "idiv", "extend", "shl8",
         "connect", "send", "recv", "close", "resolve",
         "tls_connect", "tls_wrap", "tls_listen", "tls_send", "tls_recv", "tls_close", "tls_peer_cert", "tls_end_point",
-        "start", "wait", "result", "linux"
+        "start", "wait", "result", "linux", "clock_unix"
     });
 
     public Machine(Dictionary<string, Func> funcs, string root)
@@ -605,7 +605,7 @@ sealed class Machine
     object Builtin(string name, List<object> args, int line, int col)
     {
         int need = 1;
-        if (name == "now" || name == "ticks" || name == "show" || name == "term" || name == "screen" || name == "marks" || name == "clear" || name == "args" || name == "bytes" || name == "linux") need = 0;
+        if (name == "now" || name == "ticks" || name == "show" || name == "term" || name == "screen" || name == "marks" || name == "clear" || name == "args" || name == "bytes" || name == "linux" || name == "clock_unix") need = 0;
         if (name == "wait" || name == "result") need = 1;
         if (name == "start")
         {
@@ -931,6 +931,13 @@ sealed class Machine
         }
         if (name == "now") return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         if (name == "ticks") return ClockTicks();
+        if (name == "clock_unix")
+        {
+            long raw = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (raw < 1) return 1;
+            if (raw > int.MaxValue) return int.MaxValue;
+            return (int)raw;
+        }
         if (name == "linux") return OperatingSystem.IsLinux();
         if (name == "fetch")
         {
@@ -1643,7 +1650,7 @@ sealed class Machine
         if (kind == "var")
         {
             string name = (string)tree[1];
-            if (!env.Has(name) && (name == "term" || name == "screen" || name == "show" || name == "marks" || name == "clear" || name == "args" || name == "bytes" || name == "ticks" || name == "linux"))
+            if (!env.Has(name) && (name == "term" || name == "screen" || name == "show" || name == "marks" || name == "clear" || name == "args" || name == "bytes" || name == "ticks" || name == "linux" || name == "clock_unix"))
                 return Builtin(name, new List<object>(), line, col);
             if (!env.Has(name) && funcs.ContainsKey(name) && funcs[name].Params.Count == 0)
                 return Call(name, new List<object>(), line, col);

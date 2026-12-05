@@ -243,7 +243,12 @@ function Apply-SecWiden([string]$Tree) {
         if (-not (Test-Path -LiteralPath $pe)) { continue }
         $t = [IO.File]::ReadAllText($pe)
         if ($t.Contains('"Sleep"')) { continue }
-        if ($t.Contains('"MoveFileExA"]')) {
+        if ($t.Contains('"GetSystemTimeAsFileTime"]')) {
+            $t = $t.Replace('"GetSystemTimeAsFileTime"]', '"GetSystemTimeAsFileTime", "Sleep"]')
+            $t = $t.Replace('"ilt_gst"]', '"ilt_gst", "ilt_sl"]')
+            $t = $t.Replace('"iat_gst"]', '"iat_gst", "iat_sl"]')
+            $t = $t.Replace('"hint_gst"]', '"hint_gst", "hint_sl"]')
+        } elseif ($t.Contains('"MoveFileExA"]')) {
             $t = $t.Replace('"MoveFileExA"]', '"MoveFileExA", "Sleep"]')
             $t = $t.Replace('"ilt_mv"]', '"ilt_mv", "ilt_sl"]')
             $t = $t.Replace('"iat_mv"]', '"iat_mv", "iat_sl"]')
