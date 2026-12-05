@@ -46,8 +46,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
       - run: docker build -t vire .
       - run: docker run --rm vire tests.vire
-  selfhost:
+  selfhost-gc-kind:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
         with:
@@ -56,12 +60,45 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet build vire.csproj -c Release
+      - name: gc-kind shard
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: "6"
+          CASE_LIST_PATH: ${{ runner.temp }}/gc-kind-cases.txt
+        run: bash tools/native-gc-kind-check.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: gc-kind-cases-${{ matrix.shard }}
+          path: ${{ runner.temp }}/gc-kind-cases.txt
+          if-no-files-found: error
+  selfhost:
+    needs: selfhost-gc-kind
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: gc-kind-cases-*
+          path: data/gc-kind-union
+      - name: gc-kind union is 52 unique cases
+        run: bash tools/native-gc-kind-check.sh --verify-union data/gc-kind-union
+      - name: require every gc-kind shard
+        run: test "${{ needs.selfhost-gc-kind.result }}" = success
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build vire.csproj -c Release
+      - name: gen1 ELF and PE file cap
+        run: bash tools/gen1-size-cap.sh
       - run: bash tools/selfhost-check.sh
       - run: bash tools/native-arena-check.sh
       - run: bash tools/native-sec-emu-check.sh
       - run: bash tools/l1-residuals-check.sh
       - run: bash tools/gen2-emitfix-if-check.sh
-      - run: bash tools/native-gc-kind-check.sh
   selfhost-windows:
     runs-on: windows-latest
     steps:
@@ -98,6 +135,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet build vire.csproj -c Release
+      - name: gen1 PE file cap
+        run: pwsh -File tools/gen1-size-cap.ps1
       - name: bounded native selfhost
         run: pwsh -File tools/native-selfhost-handoff.ps1
   native-pg-windows:
