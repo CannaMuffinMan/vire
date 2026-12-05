@@ -77,6 +77,42 @@ public class F6PrepareFailSkipTests
         string skipBody = slice.Substring(skipPin);
         Assert.DoesNotContain("72, 199, 0, 1, 0, 0, 0", skipBody);
         Assert.Contains("49, 192, 201, 195", skipBody);
+        Assert.Contains("65, 137, 208", slice);
+        Assert.DoesNotContain("68, 137, 208", slice);
+        int silent = slice.IndexOf("crash_prep_ret", StringComparison.Ordinal);
+        int loud = slice.IndexOf("crash_prep_skip", StringComparison.Ordinal);
+        Assert.True(silent >= 0 && loud > silent);
+    }
+
+    [WindowsPeFact]
+    [Trait("OS", "Windows")]
+    public void WindowsPeHelloStdoutIsOnlyHello()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        string root = Root();
+        string work = Path.Combine(root, "data", "f6-hello-stdout", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            File.Copy(Path.Combine(root, "samples", "hello.vire"), Path.Combine(work, "hello.vire"));
+            string srcRel = Path.GetRelativePath(root, Path.Combine(work, "hello.vire")).Replace('\\', '/');
+            string hexRel = Path.GetRelativePath(root, Path.Combine(work, "hello.hex")).Replace('\\', '/');
+            DualMode.Proc compiled = DualMode.RunVire(root, new string[] { "compile-native.vire", srcRel, hexRel, "pe" }, root);
+            Assert.True(compiled.Code == 0, DualMode.Norm(compiled.Out + " " + compiled.Err));
+            byte[] pe = HexToBytes(root, hexRel);
+            string exe = Path.Combine(work, "hello.exe");
+            File.WriteAllBytes(exe, pe);
+            DualMode.Proc run = RunExe(exe, work);
+            Assert.Equal(0, run.Code);
+            Assert.Equal("hello from vire\n", run.Out);
+        }
+        finally
+        {
+            try { if (Directory.Exists(work)) Directory.Delete(work, true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     [Fact]
@@ -268,6 +304,15 @@ public class F6PrepareFailSkipTests
         for (int i = 0; i < buf.Length; i++)
             buf[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
         return buf;
+    }
+}
+
+public sealed class WindowsPeFactAttribute : FactAttribute
+{
+    public WindowsPeFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows())
+            Skip = "Windows PE";
     }
 }
 

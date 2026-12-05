@@ -129,7 +129,7 @@ define emitRuntime with image, fixes, labels
   let image be emitList with image, [255, 21]
   let image be emitRel with image, fixes, "iat_ga"
   let image be emitList with image, [131, 248, 255, 15, 132]
-  let image be emitRel with image, fixes, "crash_prep_skip"
+  let image be emitRel with image, fixes, "crash_prep_ret"
   let image be emitList with image, [169]
   let image be emitU32 with image, 1024
   let image be emitList with image, [15, 133]
@@ -181,12 +181,13 @@ define emitRuntime with image, fixes, labels
   let image be emitRel with image, fixes, "crash_prep_skip"
   let image be emitList with image, [255, 21]
   let image be emitRel with image, fixes, "iat_ch"
+  let image be emitList with image, [49, 192, 201, 195]
   pin with labels, "crash_wf", image
   let image be emitList with image, [72, 131, 236, 40, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
   let image be emitRel with image, fixes, "iat_wf"
   let image be emitList with image, [72, 131, 196, 40, 195]
   pin with labels, "crash_say", image
-  let image be emitList with image, [85, 72, 137, 229, 72, 131, 236, 48, 68, 137, 208, 72, 137, 202, 72, 139, 13]
+  let image be emitList with image, [85, 72, 137, 229, 72, 131, 236, 48, 65, 137, 208, 72, 137, 202, 72, 139, 13]
   let image be emitRel with image, fixes, "stdout_cell"
   let image be emitList with image, [76, 141, 13]
   let image be emitRel with image, fixes, "written"
