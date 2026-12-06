@@ -4,3 +4,4 @@ ts	phase	decision	why	evidence	result
 2026-12-06T03:01:50Z	plan	eight shards, heaviest planned slice 1400s, tah weighted at its 300s kill	N past 8 does not help once tah is capped, and 8 stays under an hour even if the old 1749s tah returns on its own shard	tools/selfhost-gc-weights.tsv	coverage diff ok
 2026-12-06T03:01:50Z	cache	restore only an exact source-hash key, save on push and same-repo PRs, recheck hash size magic and gen1 hello	fork PRs can read a base cache and cannot write one the base restores	tools/selfhost-compiler-verify.sh	open
 2026-12-06T03:01:50Z	merge	merged origin/cursor/vire-4h-rollup with a merge commit after PR 212 landed	keep the tah kill and the 400000000 cap	1c972cb	merged
+2026-12-06T03:14:26Z	fix	verify runs the guest ELF that gen1 emits, not gen1 itself	run 47601197940 failed because gen1.elf prints go/loaded/compiled and the hello text comes from gen1-hello.elf	https://github.com/CannaMuffinMan/vire/actions/runs/47601197940	fixed

@@ -56,8 +56,16 @@ cp "$cache/gen1.elf" data/gen1.elf
 chmod +x data/gen1.elf
 mkdir -p data
 cp guest-hello.vire data/guest-hello.vire
-rm -f data/cache-hello.hex
-hello="$(./data/gen1.elf data/guest-hello.vire data/cache-hello.hex)"
+rm -f data/cache-hello.hex data/cache-hello.elf
+./data/gen1.elf data/guest-hello.vire data/cache-hello.hex
+python3 - <<'PY'
+import pathlib
+pathlib.Path("data/cache-hello.elf").write_bytes(
+    bytes.fromhex(pathlib.Path("data/cache-hello.hex").read_text().strip())
+)
+PY
+chmod +x data/cache-hello.elf
+hello="$(./data/cache-hello.elf)"
 printf '%s\n' "$hello"
 if [[ "$hello" != "hello from stage" ]]; then
   echo "cached gen1 hello stdout mismatch" >&2
