@@ -495,6 +495,163 @@ if ($internFix.Rx -or $internVuln.Rx) {
     Write-Host "f4_double_read fail-before mutation (vuln NOTE count $vn) pass-after NOTE x$fn"
 }
 
+# intern_tab page, not the guest string pool. f4_intern_section above names
+# the pool literal, which stays in RW .data. This query loads the PE and
+# VirtualQueryEx the 128 intern cells (u64 1, byte index, pad).
+# Pre-PR placement is 8536c950 (intern after frame_base, RW .data).
+if (-not ("InternTabQuery" -as [type])) {
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class InternTabQuery {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+  public struct STARTUPINFO {
+    public int cb;
+    public string lpReserved, lpDesktop, lpTitle;
+    public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+    public short wShowWindow, cbReserved2;
+    public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct PROCESS_INFORMATION {
+    public IntPtr hProcess, hThread;
+    public int dwProcessId, dwThreadId;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct PROCESS_BASIC_INFORMATION {
+    public IntPtr Reserved1, PebBaseAddress, Reserved2a, Reserved2b, UniqueProcessId, Reserved3;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct MEMORY_BASIC_INFORMATION {
+    public IntPtr BaseAddress, AllocationBase;
+    public uint AllocationProtect;
+    public ushort PartitionId;
+    public UIntPtr RegionSize;
+    public uint State, Protect, Type;
+  }
+  [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+  public static extern bool CreateProcessW(string app, string cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+  [DllImport("ntdll.dll")]
+  public static extern int NtQueryInformationProcess(IntPtr h, int cls, ref PROCESS_BASIC_INFORMATION pbi, int len, out int ret);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, int size, out int read);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern UIntPtr VirtualQueryEx(IntPtr h, IntPtr addr, out MEMORY_BASIC_INFORMATION mbi, UIntPtr len);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern uint ResumeThread(IntPtr h);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool TerminateProcess(IntPtr h, uint code);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool CloseHandle(IntPtr h);
+}
+"@
+}
+
+function Get-InternTabSite([string]$ExePath) {
+    $pe = [IO.File]::ReadAllBytes($ExePath)
+    $at = -1
+    $limit = $pe.Length - 2048
+    for ($i = 0; $i -le $limit; $i++) {
+        if ($pe[$i] -ne 1 -or $pe[$i + 8] -ne 0) { continue }
+        if ($pe[$i + 16] -ne 1 -or $pe[$i + 24] -ne 1) { continue }
+        $ok = $true
+        for ($c = 0; $c -lt 128; $c++) {
+            $o = $i + ($c * 16)
+            if ($pe[$o] -ne 1 -or $pe[$o + 8] -ne $c) { $ok = $false; break }
+            if ($pe[$o + 1] -ne 0 -or $pe[$o + 2] -ne 0 -or $pe[$o + 3] -ne 0 -or $pe[$o + 4] -ne 0 -or $pe[$o + 5] -ne 0 -or $pe[$o + 6] -ne 0 -or $pe[$o + 7] -ne 0) { $ok = $false; break }
+            if ($pe[$o + 9] -ne 0 -or $pe[$o + 10] -ne 0 -or $pe[$o + 11] -ne 0 -or $pe[$o + 12] -ne 0 -or $pe[$o + 13] -ne 0 -or $pe[$o + 14] -ne 0 -or $pe[$o + 15] -ne 0) { $ok = $false; break }
+        }
+        if ($ok) { $at = $i; break }
+    }
+    if ($at -lt 0) { throw "intern_tab marker missing in $ExePath" }
+    $e = [BitConverter]::ToInt32($pe, 0x3C)
+    $n = [BitConverter]::ToInt16($pe, $e + 6)
+    $soh = [BitConverter]::ToUInt16($pe, $e + 20)
+    $sec = $e + 24 + $soh
+    for ($s = 0; $s -lt $n; $s++) {
+        $off = $sec + $s * 40
+        $name = [Text.Encoding]::ASCII.GetString($pe, $off, 8).Trim([char]0)
+        $va = [BitConverter]::ToInt32($pe, $off + 12)
+        $rs = [BitConverter]::ToInt32($pe, $off + 16)
+        $rp = [BitConverter]::ToInt32($pe, $off + 20)
+        if ($at -ge $rp -and $at -lt ($rp + $rs)) {
+            return @{ Name = $name; Rva = ($va + ($at - $rp)); FileOff = $at }
+        }
+    }
+    throw "intern_tab file offset $at not in a section of $ExePath"
+}
+
+function Invoke-InternTabPageProtect([string]$ExePath, [string]$WorkDir) {
+    $site = Get-InternTabSite $ExePath
+    $si = New-Object InternTabQuery+STARTUPINFO
+    $si.cb = [Runtime.InteropServices.Marshal]::SizeOf($si)
+    $pi = New-Object InternTabQuery+PROCESS_INFORMATION
+    $created = [InternTabQuery]::CreateProcessW($ExePath, $null, [IntPtr]::Zero, [IntPtr]::Zero, $false, [uint32]4, [IntPtr]::Zero, $WorkDir, [ref]$si, [ref]$pi)
+    if (-not $created) {
+        $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+        throw "CreateProcessW $ExePath failed win32=$err"
+    }
+    try {
+        $pbi = New-Object InternTabQuery+PROCESS_BASIC_INFORMATION
+        $retLen = 0
+        $st = [InternTabQuery]::NtQueryInformationProcess($pi.hProcess, 0, [ref]$pbi, [Runtime.InteropServices.Marshal]::SizeOf($pbi), [ref]$retLen)
+        if ($st -ne 0) { throw "NtQueryInformationProcess $st" }
+        $baseBuf = New-Object byte[] 8
+        $nread = 0
+        $pebImage = [IntPtr]::Add($pbi.PebBaseAddress, 0x10)
+        if (-not [InternTabQuery]::ReadProcessMemory($pi.hProcess, $pebImage, $baseBuf, 8, [ref]$nread)) {
+            throw "ReadProcessMemory PEB ImageBase failed"
+        }
+        $imageBase = [BitConverter]::ToInt64($baseBuf, 0)
+        if ($imageBase -eq 0) {
+            $raw = [IO.File]::ReadAllBytes($ExePath)
+            $elfanew = [BitConverter]::ToInt32($raw, 0x3C)
+            $imageBase = [BitConverter]::ToInt64($raw, $elfanew + 48)
+        }
+        $addr = [IntPtr]($imageBase + [int64]$site.Rva)
+        $mbi = New-Object InternTabQuery+MEMORY_BASIC_INFORMATION
+        $got = [InternTabQuery]::VirtualQueryEx($pi.hProcess, $addr, [ref]$mbi, [UIntPtr]48)
+        if ($got -eq [UIntPtr]::Zero) { throw "VirtualQueryEx intern_tab failed" }
+        $protect = [uint32]$mbi.Protect
+        [void][InternTabQuery]::ResumeThread($pi.hThread)
+        $deadline = (Get-Date).AddSeconds(5)
+        $code = [uint32]259
+        while ((Get-Date) -lt $deadline) {
+            if (-not [InternTabQuery]::GetExitCodeProcess($pi.hProcess, [ref]$code)) { break }
+            if ($code -ne 259) { break }
+            Start-Sleep -Milliseconds 50
+        }
+        if ($code -eq 259) { [void][InternTabQuery]::TerminateProcess($pi.hProcess, 1) }
+        return @{ Name = $site.Name; Rva = $site.Rva; Protect = $protect; ImageBase = $imageBase }
+    } finally {
+        if ($pi.hThread -ne [IntPtr]::Zero) { [void][InternTabQuery]::CloseHandle($pi.hThread) }
+        if ($pi.hProcess -ne [IntPtr]::Zero) { [void][InternTabQuery]::CloseHandle($pi.hProcess) }
+    }
+}
+
+$beforeSha = "8536c95071e79338315182d742d17497b017db2b"
+$beforeTree = [string](Get-ShaTree $beforeSha)
+$beforeData = Join-Path $beforeTree "data"
+New-Item -ItemType Directory -Force -Path $beforeData | Out-Null
+Copy-Item -LiteralPath (Join-Path $Work "f4.vire") -Destination (Join-Path $beforeData "f4-intern-before.vire") -Force
+Invoke-VireAt -WorkingDirectory $beforeTree -VireArgs @((Join-Path $beforeTree "compile-native.vire"), "data/f4-intern-before.vire", "data/f4-intern-before.hex") -TimeoutSec 180
+$beforeExe = Join-Path $Work "f4-intern-before.exe"
+Convert-HexFileToExe (Join-Path $beforeTree "data/f4-intern-before.hex") $beforeExe
+$beforePage = Invoke-InternTabPageProtect $beforeExe $Work
+$beforeWritable = (($beforePage.Protect -band 0xCC) -ne 0)
+Write-Host ("f4_intern_tab_vq FAIL_BEFORE sha=8536c950 section={0} protect=0x{1:X} writable={2} rva=0x{3:X} image=0x{4:X}" -f $beforePage.Name, $beforePage.Protect, $beforeWritable, $beforePage.Rva, $beforePage.ImageBase)
+if ($beforePage.Name -ne ".data" -or -not $beforeWritable -or (($beforePage.Protect -band 0xFF) -eq 0x20)) {
+    throw "FAIL_BEFORE intern_tab at 8536c950 was not a writable .data page"
+}
+$afterPage = Invoke-InternTabPageProtect (Join-Path $Work "f4.exe") $Work
+$afterWritable = (($afterPage.Protect -band 0xCC) -ne 0)
+Write-Host ("f4_intern_tab_vq PASS_AFTER section={0} protect=0x{1:X} PAGE_EXECUTE_READ writable={2} rva=0x{3:X} image=0x{4:X}" -f $afterPage.Name, $afterPage.Protect, $afterWritable, $afterPage.Rva, $afterPage.ImageBase)
+if ($afterPage.Name -ne ".text" -or $afterWritable -or (($afterPage.Protect -band 0xFF) -ne 0x20)) {
+    throw "PASS_AFTER intern_tab page is not PAGE_EXECUTE_READ in .text"
+}
+
 # 5/walk: deterministic parent-junction race uses a test-only Sleep widener on
 # isolated 3d9fc58 + HEAD worktrees (Apply-SecWiden). Product compile-native is unchanged.
 
