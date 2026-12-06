@@ -1,0 +1,17 @@
+{
+  "id": "edge-go/payments-stay-off",
+  "source": "PAYMENTS_ENABLED must stay false. Go Guard refuses 1/true/yes with process exit and no HTTP body. parse_only: sidecar is HTTP-only.",
+  "parse_only": true,
+  "payments_enabled": false,
+  "headers_that_matter": [],
+  "cases": [
+    {
+      "name": "payments_enabled_false",
+      "env": {
+        "PAYMENTS_ENABLED": "false"
+      },
+      "exit": 0,
+      "http": false
+    }
+  ]
+}

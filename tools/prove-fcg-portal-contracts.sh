@@ -18,9 +18,14 @@ portal = (root / "tools/rebuild-portal-diff.sh").read_text()
 sop = (root / "tools/rebuild-sop-proxy-diff.sh").read_text()
 wired = []
 unwired = []
+parse_only = []
 for d in dirs:
     for p in sorted(d.glob("*.json")):
         name = str(p).replace("\\", "/")
+        doc = __import__("json").loads(p.read_text())
+        if doc.get("parse_only"):
+            parse_only.append(name)
+            continue
         ok = name in sidecar or p.name in sidecar
         if not ok:
             unwired.append(name)
@@ -28,6 +33,9 @@ for d in dirs:
             wired.append(name)
 print("wired_json", len(wired))
 for n in wired:
+    print("  ", n)
+print("parse_only_json", len(parse_only))
+for n in parse_only:
     print("  ", n)
 if unwired:
     print("UNWIRED")
@@ -43,6 +51,8 @@ assert "dev-portal-go-auth.json" in portal
 assert "edge-go" in sop
 print("inventory_ok")
 PY
+
+python3 tests/rebuild/contracts/pg/prove-parse.py
 
 python3 - <<'PY'
 from pathlib import Path

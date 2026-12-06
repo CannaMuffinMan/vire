@@ -1,13 +1,15 @@
 # rpc-portal-go blocked (no stubs)
 
-TODO(VIRE-FINISH-NOW): prove remaining rpc-portal-go outbound/auth/static routes listed below on host and native without raising caps.
+Remaining routes stay out of host listen until a later guest lane.
 
-- GET `/api/holdings` (outbound HTTP, 429 rate limit)
-- GET `/api/rpc` with a node (outbound)
-- `/api/dev/*` JWT cookie, Origin CSRF, AES-GCM vault, Postgres pool
-- static files when `RPC_PORTAL_DIST` is a directory
+- GET `/api/holdings` with a live node (outbound HTTP, wallet rows, `updatedAt`)
+- GET `/api/rpc` with `FCGBC_BASE_URL` set (outbound JSON-RPC)
+- POST `/api/dev/auth` success (admin password, Set-Cookie bytes)
+- `/api/dev/*` AES-GCM vault, Origin CSRF, Postgres pool
+- Private Next dist bytes (sandbox HTML is `dist-sandbox.json` parse_only)
 - `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` values (names are allowlisted in `listen-reply-extra.txt`; this tree has no public value, so they are not sent)
-- Go mux 405 empty body (Vire JSON `"status":405` is `method-not-allowed.json`)
-- GET `/api/rpc` with a configured node (outbound)
+- POST `/api/health` Go ServeMux empty 405 body (Vire JSON is `method-not-allowed.json`)
+
+parse_only JSON (runner parse, not HTTP): `api-holdings-unconfigured.json`, `api-holdings-empty.json`, `api-holdings-rate-limited.json`, `dist-sandbox.json`.
 
 See `docs/fcg-contracts-missing.md`.
