@@ -1,6 +1,6 @@
 # FCG readiness gaps (Vire)
 
-Snapshot of `cursor/vire-4h-rollup` HEAD `53381573`. Caps stay arena **33554432**, list **100000**, steps **5000000**, compiler `itemCap` **1000000**, gen1 PE **<= 999424**. Do not raise any of them.
+This branch includes `cursor/vire-4h-rollup` tip `3c06d01c`. Caps stay arena **33554432**, list **100000**, steps **5000000**, compiler `itemCap` **1000000**, gen1 ELF and PE **<= 999424**. Do not raise any of them. `tools/gen1-size-cap.sh` enforces the file cap.
 
 GitHub Actions on that SHA (measured): `native-elf`, `native-net`, `native-json`, `crypto`, and `native-security` succeeded. Check run `47492047999` succeeded for `test`, `native-windows`, `native-pg-windows`, `native-pg-tls-windows`, `native-redis-tls-windows`, and `native-pg-redis-tls-windows`. `selfhost` was still running when those logs were read.
 
@@ -32,9 +32,9 @@ A SHA is ready to start FCG stack work in Vire when **every** row below is **PRO
 | File I/O | `read`/`write` only under `data/` / `site/`. Linux `openat` `O_NOFOLLOW`. | **PROVEN** | `native-elf.yml` `tools/native-elf-files.sh`, `tools/native-elf-nofollow.sh`. Host `SafePath`. |
 | Process / signals | SIGTERM/SIGINT drain listen then exit 0. | **MISSING** | No `sigaction` / console-ctrl guest path under `src/`. Listen is single-threaded. |
 | Logging | Structured logs without secrets. | **PARTIAL** | `say` is stdout. Worker contract notes stderr vs stdout (`tests/rebuild/FCGBDS-WORKER.md`). F6 crash log is stdout RIP (`docs/history.md`). No JSON log builtin. |
-| S6 clean-machine gen1 | Directory with only `gen1.exe` + staged `data/src` + guest. No `dotnet` on PATH. Hello and compiler rebuild. | **MISSING** | PR #43 `docs/finish-line-plan.md` S6. No `tools/native-clean-machine.*` on this tree. CI still installs .NET to *produce* gen1. |
+| S6 clean-machine gen1 | Directory with only gen1 + staged `data/src` + guest. No `dotnet` on PATH. Hello compiles. | **PROVEN** recipe | `docs/native-clean-machine.md`, `tools/native-clean-machine.sh`, `tools/native-clean-machine.ps1`. CI still uses .NET to *produce* gen1. |
 | S7 host compile perf | Host compile of `compile-native.vire` finishes under 5e6 steps on GrokBuild without raising timeout. | **PARTIAL** | Plan S7 failed on `7c7c8ea` (420s at 25363 steps). Later CI Windows jobs complete. No current GrokBuild number on this SHA. |
-| S8 docs split | README/GUIDE name interpreter = .NET, native = PE/ELF, Linux PE = unsupported. | **PARTIAL** | `GUIDE.md` still starts at `dotnet build`. Native PE/ELF exist (`tools/native-elf-selfhost.sh`, `tools/native-selfhost-handoff.ps1`). |
+| S8 docs split | README/GUIDE name interpreter = .NET, native = PE/ELF, Linux PE = unsupported. | **PROVEN** | `README.md` runtime table. Linux PE is unsupported. |
 | S1-S5 self-host | Host emits gen1, gen1 hello, gen1 rebuilds compiler, SHA match, caps unchanged. | **PROVEN** | `native-elf.yml` `bash tools/native-elf-selfhost.sh`. `check.yml` `native-selfhost-windows`. Caps: `src/rt.vire:21` `33554432`, `Vire.cs:336` list 100000, `Vire.cs:408` itemCap 1000000, `Vire.cs:3210` `ProgramStepCap = 5000000`. |
 | F4 intern / W^X | Copy-before-NUL. PE `.text` RX. | **PARTIAL** | `FINDINGS-LEDGER.md` F4. Windows job `129796755075` cited in `docs/history.md`. Residual intern may sit in RW `.data`. |
 | F5 nlink replace | Dest nlink==1 then tmp+MoveFileEx. Two-process race 0 hits. | **PARTIAL** | `tools/native-sec-windows.ps1` F5 widen recipe. Residual directory `openat` then leaf `openat` TOCTOU (`docs/history.md`). |
@@ -51,20 +51,17 @@ PR #43 L5 is the FCG-in-tree inventory lane. This file's L5/L5a/L5b is the S8 RE
 
 ## 2. Gen1 PE size headroom
 
-Policy cap is **999424** bytes (`ROLLUP.md`, `docs/SECURITY-FUZZING.md`). No `.vire`, `.cs`, or workflow file contains the digits 999424. `src/pe.vire:731-742` stores page-rounded `imageSize` at PE offset 208. A larger gen1 still **passes** these jobs until a check is added. `tools/native-elf-selfhost.sh:28` prints `wc -c` of `data/gen1.elf` and does not compare it to the cap.
+Policy cap is **999424** bytes. `tools/gen1-size-cap.sh` sets `CAP=999424` and `check.yml` job `selfhost-build` runs it. `src/pe.vire` still stores page-rounded `imageSize`. A file over the cap fails that job.
 
-CI [run 47492048046](https://github.com/CannaMuffinMan/vire/actions/runs/47492048046) (`native-elf` on PR #158, tree of rollup `53381573`):
+Sizes on rollup `3c06d01c`, Actions run [47620470886](https://github.com/CannaMuffinMan/vire/actions/runs/47620470886) and native-elf run [47620470877](https://github.com/CannaMuffinMan/vire/actions/runs/47620470877). This merge does not change compiler sources, so the same bytes apply here.
 
 | File | Bytes | Headroom vs 999424 | How |
 |---|---|---|---|
-| `data/gen1.elf` | 999424 | **0** | Job `native-elf-linux` `gen1_exe_bytes 999424`. SHA-256 `6e8bab25803b368124e0f3e86cb854c66fcafdc5af575c8618d83014c0f0b734` matched gen2 three times. |
-| `data/win-gen1.exe` | 994816 | 4608 | Job `native-elf-windows-hello` `win_gen1_exe_bytes 994816` (`tools/native-elf-win-hello.ps1:45-48`). |
-| Compiler `itemCap` remainder | 576 | n/a | 1000000 minus 999424. Treats file size as list length. CI did not print list length. |
-| Drain emit on this tree | overflow | negative | `src/rt-net.vire:147-148` and `ROLLUP.md:365`. Two extra `emit*` statements, `list is too large` at r4 `emitHex`. |
-| PR #178 other branch | ELF 987136, PE 992768 | 12288 / 6656 | PR body at `8674a37`. Not rollup CI. |
-| Query-only 400 | kept 999424 | 0 | `docs/SECURITY-FUZZING.md:37` (no blob patch) |
+| gen1 ELF | 970752 | 28672 | `native-elf-linux` `gen1_exe_bytes 970752`. `selfhost-build` `gen1_elf_bytes 970752 cap 999424`. SHA-256 `2c399699ecaf211a21daff7b296b34e4cb902b5f1e331bf2e502dd18e308dc7e`. |
+| gen1 PE | 962048 | 37376 | `selfhost-build` `gen1_pe_bytes 962048 cap 999424`. |
+| Two-statement listen drain | still blocked | itemCap, not file size | `src/rt-net.vire:147-148`. Two extra `emit*` statements still `list is too large` at r4 `emitHex`. |
 
-**Compaction is the critical path.** Linux gen1 is at the policy cap. PE on this SHA has 4608 bytes. A same-length packed rewrite can still AV (r4 fini at `bd59324`, reverted). A two-statement listen drain cannot land. New IAT, getenv, extra headers, or DNS `iphlpapi` will not compile into gen1 until the image list shrinks.
+**File size is under the cap.** The image list during `emitHex` is still the drain blocker. Do not raise `itemCap`.
 
 `docs/native-limits.md:11-13` points at arena and step lines that have moved. Live arena mapping is `src/rt.vire:21`. Alloc and GC ends also use 33554432 in `src/rt-more.vire` (`:166`, `:398`, `:412`, `:582`, `:660`). Guest step cap is `Vire.cs:3210` `ProgramStepCap = 5000000`. `Vire.cs:3211` `CompilerStepCap = 50000000` is the host compiler budget. Do not treat it as a guest raise.
 
@@ -110,7 +107,7 @@ Rank is critical-path order. **S** = serialize. **P** = parallel.
 | L15 | 6 P | edge-go missing fixtures | `tests/rebuild/contracts/edge-go/` new JSON only, `BLOCKED.md` | other contract dirs | no | Same method. No `PAYMENTS_ENABLED` on, no real IPs. |
 | L16 | 6 P | dev-portal missing fixtures | `tests/rebuild/contracts/dev-portal-go/` new JSON only, `BLOCKED.md` | other contract dirs | no | Dist bytes stay sandbox HTML, not private Next output. |
 | L17 | 6 P | dashboard missing fixtures | `tests/rebuild/contracts/fcgbds-dashboard-go/` new JSON only, `BLOCKED.md` | other contract dirs | no | No Stripe, no live upstream. |
-| L18 | 6 P | Record Prisma SQL contracts | new `tests/rebuild/contracts/pg/` markdown+JSON from schema names only | `src/rt-pg.vire` | no | Fail-before: no SQL fixtures. Pass-after: `SELECT 1` plus named tables from `api/prisma/schema.prisma` without row data. |
+| L18 | 6 P | Record public SQL contracts | new `tests/rebuild/contracts/pg/` from queries already in this public repo | `src/rt-pg.vire` | no | Fail-before: no SQL fixtures. Pass-after: `SELECT 1` only. Do not copy private Prisma model or table names into this repo. |
 | L19 | 7 P after L1+#178 | Extra listen headers | `src/rt-net.vire` packed overlay **after #178 merges**, `VireListen.cs` | compaction files | yes | Fail-before: capabilities Cache-Control is `no-store`. Pass-after: allowlisted extra names from a **new** contract file only. |
 | L20 | 7 P | Guest clock for `ts` | new `src/rt-clock.vire`, sidecar health guest **copy** `tests/rebuild/guests/fcgbds-go-clock.vire` | existing `guest-fcgbds.vire` if #153 owns it. Use a new guest file. | no | Fail-before: `"now"` / omitted `ts`. Pass-after: RFC3339 parses, not compared equal to Go. |
 | L21 | 8 P | F5 residual TOCTOU document or widen | `FINDINGS-LEDGER.md`, `tools/native-sec-linux-toctou.sh` | `src/rt-more.vire` (#178). Code fix waits for #178. | yes if code | Fail-before: documented window. Pass-after: recipe 0 outside hits or an explicit residual sentence. No cap raise. |
@@ -158,7 +155,7 @@ Grep of `src/`, `tools/`, `tests/` on this SHA found **26** pattern hits. There 
 
 ## 5. Linux selfhost CI on WSL2 Ubuntu
 
-Two different jobs. **VC bytecode** is `check.yml` job `selfhost`. **Native ELF gen1=gen2** is `native-elf.yml` job `native-elf-linux` last step. FCG native work needs the ELF job. VC does not replace it.
+`check.yml` splits Linux selfhost into `selfhost-build`, eight `selfhost-shard` jobs, and a gate job named `selfhost`. Native ELF gen1=gen2 is still `native-elf.yml` job `native-elf-linux`. VC bytecode does not replace the ELF job.
 
 GitHub `runs-on: ubuntu-latest` on 5 Dec 2026 for `native-elf-linux` logged `Image: ubuntu-26.04` (`ubuntu26/20261129.15`). WSL2 Ubuntu 26.04 matches that runner. The ELF job does not install Wine, QEMU, or Unicorn. TLS guests later need distro `libssl.so.3` (`docs/native-tls.md`). Hello and selfhost ELFs are static syscalls. The VC `selfhost` job does `python3 -m pip install --user -q unicorn` inside `tools/native-sec-emu-check.sh` and `tools/native-gc-kind-check.sh`.
 
@@ -189,17 +186,32 @@ bash tools/native-elf-selfhost.sh
 
 Drivers: Linux ELF loader only. `tools/native-elf-selfhost.sh` prints `gen1_exe_bytes`, `gen1_elf_ok`, `hello from stage`, then `sha256(gen1)==sha256(gen2)` three times.
 
-### VC job (mirror `check.yml` `selfhost`)
+### Selfhost jobs (mirror `check.yml`)
+
+`selfhost-build` (timeout 40 minutes) then eight shards (`VIRE_GC_SHARD` 0 through 7, `VIRE_GC_SHARDS=8`, timeout 90 minutes each) then `selfhost` runs `tools/selfhost-coverage-diff.sh` on the shard `ran.txt` files.
 
 ```bash
+python3 -m pip install --user -q unicorn
+bash tools/selfhost-coverage-diff.sh
 dotnet build vire.csproj -c Release
+bash tools/selfhost-compiler-build.sh
+bash tools/selfhost-compiler-verify.sh
+bash tools/gen1-size-cap.sh
 bash tools/selfhost-check.sh
 bash tools/native-arena-check.sh
-bash tools/native-sec-emu-check.sh   # needs python unicorn for emu pieces
+bash tools/native-sec-emu-check.sh
 bash tools/l1-residuals-check.sh
 bash tools/gen2-emitfix-if-check.sh
-bash tools/native-gc-kind-check.sh
+for shard in 0 1 2 3 4 5 6 7; do
+  VIRE_GC_SHARD=$shard VIRE_GC_SHARDS=8 VIRE_GC_RAN_FILE=ran-$shard.txt \
+    bash tools/native-gc-kind-check.sh
+done
+mkdir -p selfhost-ran
+for shard in 0 1 2 3 4 5 6 7; do mv ran-$shard.txt selfhost-ran/; done
+bash tools/selfhost-coverage-diff.sh selfhost-ran
 ```
+
+`tools/gen2-emitfix-if-check.sh` reads the pin blob with `git show` into a variable. Do not pipe `git show` into `grep -q`. That SIGPIPE false-failed as `SOURCE_PIN_ONLY missing 33554432` on the pre-merge head.
 
 `selfhost-check.sh` sets a throwaway `VIRE_SEAL_KEY`. It is **not** native PE/ELF.
 
@@ -221,4 +233,4 @@ WSL2 cannot execute gen1 PE as the Windows gate. CouchStation stays `pwsh -File 
 
 If Canna means **interpreter** `.vire` guests with recorded JSON, that work already started (`docs/REBUILD-MY-STACK.md` ranks 1-8d). The remaining work is contracts (L14 through L18) and PE proofs (L2, L3, L12, L13), not a greenfield HTTP stack.
 
-If Canna means **native PE services replacing Node/Go in production**, wait for L1 compaction, L2/L3 PE TLS, and S6. Starting that now on this SHA hits the 999424 / itemCap wall.
+If Canna means **native PE services replacing Node/Go in production**, PE `tls_listen` is still outside CI, and a two-statement listen drain still hits `itemCap` (`src/rt-net.vire:147-148`). File size on this tree is under 999424.
