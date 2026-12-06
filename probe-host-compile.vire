@@ -1,0 +1,15 @@
+~ S7 host-compile probe guest. No net, no tls, no files.
+~ Host compile of this file is the cheap steps/s sample. The S7 gate
+~ is still host compile of compile-native.vire (tools/s7-steps.sh).
+
+define bump with n
+  return n + 1
+end
+
+define main
+  let i be 0
+  while i < 32
+    let i be bump with i
+  end
+  say i
+end
