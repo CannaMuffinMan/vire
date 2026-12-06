@@ -1,0 +1,7 @@
+kw1="*1\r\n"
+kw2="$4\r\nPING\r\n"
+kw3="+OK\r\n"
+kw4="-ERR\r\n"
+kw5=":0\r\n"
+kw6="*-1\r\n"
+kw7="$0\r\n\r\n"

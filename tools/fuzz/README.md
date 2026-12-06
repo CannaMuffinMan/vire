@@ -6,10 +6,11 @@ Short (PR):
 VIRE_FUZZ_SECONDS=30 VIRE_FUZZ_SEED=20261129 bash tools/fuzz/run.sh
 ```
 
-Coverage-guided, 10 minutes per target on every core, then 500 host==native ELF programs:
+IL-edge campaign (Cecil instrumented `vire.dll`, 900 s × 4 cores) and native ELF sockets (600 s):
 
 ```bash
-VIRE_FUZZ_SECONDS=600 VIRE_FUZZ_SEED=20261129 bash tools/fuzz/campaign.sh
+VIRE_FUZZ_SECONDS=900 VIRE_FUZZ_SEED=20261129 bash tools/fuzz/campaign2.sh
+VIRE_FUZZ_NATIVE_SECONDS=600 VIRE_FUZZ_SEED=20261129 python3 tools/fuzz/native-net.py
 ```
 
 `tools/fuzz/Vire.Fuzz` is a SharpFuzz-capable driver (`VIRE_FUZZ_SHARP=1` for `Fuzzer.Run`). The campaign uses in-process edge maps plus all `nproc` workers so it runs without libFuzzer/AFL installed.
