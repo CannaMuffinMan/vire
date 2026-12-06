@@ -1,0 +1,25 @@
+{
+  "id": "edge-go/echo-unmapped",
+  "source": "GET /echo with no Host map. railway.internal targets stay BLOCKED. PAYMENTS_ENABLED stays false.",
+  "headers_that_matter": [
+    "content-type",
+    "connection",
+    "x-content-type-options",
+    "cache-control"
+  ],
+  "cases": [
+    {
+      "name": "get_echo_unmapped",
+      "method": "GET",
+      "path": "/echo",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json",
+        "connection": "close",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store"
+      },
+      "body": "{\"ok\":false,\"status\":404,\"error\":\"not found\"}"
+    }
+  ]
+}
