@@ -319,16 +319,22 @@ rpc_contracts=(
   "$CONTRACT_ROOT/rpc-portal-go/api-capabilities.json"
   "$CONTRACT_ROOT/rpc-portal-go/api-rpc.json"
   "$CONTRACT_ROOT/rpc-portal-go/api-transfer.json"
+  "$CONTRACT_ROOT/rpc-portal-go/api-dev-auth.json"
+  "$CONTRACT_ROOT/rpc-portal-go/api-dev-auth-post.json"
+  "$CONTRACT_ROOT/rpc-portal-go/api-dev-breach-status.json"
   "$CONTRACT_ROOT/rpc-portal-go/dist-missing.json"
   "$CONTRACT_ROOT/rpc-portal-go/not-found.json"
   "$CONTRACT_ROOT/rpc-portal-go/method-not-allowed.json"
 )
+# parse_only: api-holdings-unconfigured.json api-holdings-empty.json api-holdings-rate-limited.json dist-sandbox.json
 run_slice rpcportal "$GUEST_DIR/rpc-portal-go-fail.vire" "$GUEST_DIR/rpc-portal-go.vire" "${rpc_contracts[@]}"
 
 edge_contracts=(
   "$CONTRACT_ROOT/edge-go/healthz.json"
   "$CONTRACT_ROOT/edge-go/not-found.json"
+  "$CONTRACT_ROOT/edge-go/echo-unmapped.json"
 )
+# parse_only: payments-stay-off.json
 run_slice edge "$GUEST_DIR/edge-go-fail.vire" "$GUEST_DIR/edge-go.vire" "${edge_contracts[@]}"
 
 maint_contracts=(
@@ -338,7 +344,10 @@ run_slice edgemaint "$GUEST_DIR/edge-go-fail.vire" "$GUEST_DIR/edge-go-maintenan
 
 dev_contracts=(
   "$CONTRACT_ROOT/dev-portal-go/dist-missing.json"
+  "$CONTRACT_ROOT/dev-portal-go/session-unauth.json"
+  "$CONTRACT_ROOT/dev-portal-go/session-post-unauth.json"
 )
+# parse_only: dist-sandbox.json
 run_slice devportal "$GUEST_DIR/dev-portal-go-fail.vire" "$GUEST_DIR/dev-portal-go.vire" "${dev_contracts[@]}"
 
 dash_contracts=(
@@ -354,7 +363,10 @@ dash_contracts=(
   "$CONTRACT_ROOT/fcgbds-dashboard-go/api-stream-wall-tilt.json"
   "$CONTRACT_ROOT/fcgbds-dashboard-go/dist-missing.json"
   "$CONTRACT_ROOT/fcgbds-dashboard-go/not-found.json"
+  "$CONTRACT_ROOT/fcgbds-dashboard-go/obs-redirect.json"
+  "$CONTRACT_ROOT/fcgbds-dashboard-go/bot-test-transparency-obs.json"
 )
+# parse_only: dist-sandbox.json
 run_slice dash "$GUEST_DIR/fcgbds-dashboard-go-fail.vire" "$GUEST_DIR/fcgbds-dashboard-go.vire" "${dash_contracts[@]}"
 
 echo "rebuild unauth sidecar diff ok"

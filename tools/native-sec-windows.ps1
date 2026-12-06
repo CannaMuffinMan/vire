@@ -236,6 +236,23 @@ function Get-VulnTree {
     return [string](Get-ShaTree "7c7c8ea3dcc4030ba8714fc2330d30b67f8d6867")
 }
 
+function Add-IatTail([string]$Text, [string]$Closer, [string]$Slot) {
+    $from = '"' + $Closer + '"]'
+    $to = '"' + $Closer + '", "' + $Slot + '"]'
+    if ($Text.Contains($from)) { return $Text.Replace($from, $to) }
+    return $Text
+}
+
+function Count-IatToken([string]$Text, [string]$Token) {
+    $n = 0
+    $i = 0
+    while (($i = $Text.IndexOf($Token, $i)) -ge 0) {
+        $n++
+        $i += $Token.Length
+    }
+    return $n
+}
+
 # Test-only. Never apply to the product checkout. Sleep(400) between rt_check_path (GFA walk) and CreateFileA.
 function Apply-SecWiden([string]$Tree) {
     $peFiles = @((Join-Path $Tree "src/pe.vire"), (Join-Path $Tree "data/src/pe.vire"))
@@ -243,23 +260,30 @@ function Apply-SecWiden([string]$Tree) {
         if (-not (Test-Path -LiteralPath $pe)) { continue }
         $t = [IO.File]::ReadAllText($pe)
         if ($t.Contains('"Sleep"')) { continue }
-        if ($t.Contains('"MoveFileExA"]')) {
-            $t = $t.Replace('"MoveFileExA"]', '"MoveFileExA", "Sleep"]')
-            $t = $t.Replace('"ilt_mv"]', '"ilt_mv", "ilt_sl"]')
-            $t = $t.Replace('"iat_mv"]', '"iat_mv", "iat_sl"]')
-            $t = $t.Replace('"hint_mv"]', '"hint_mv", "hint_sl"]')
-        } elseif ($t.Contains("GetFinalPathNameByHandleA")) {
-            $t = $t.Replace('"GetFinalPathNameByHandleA"]', '"GetFinalPathNameByHandleA", "Sleep"]')
-            $t = $t.Replace('"ilt_fp"]', '"ilt_fp", "ilt_sl"]')
-            $t = $t.Replace('"iat_fp"]', '"iat_fp", "iat_sl"]')
-            $t = $t.Replace('"hint_fp"]', '"hint_fp", "hint_sl"]')
-        } else {
-            $t = $t.Replace('"SetEndOfFile"]', '"SetEndOfFile", "Sleep"]')
-            $t = $t.Replace('"ilt_se"]', '"ilt_se", "ilt_sl"]')
-            $t = $t.Replace('"iat_se"]', '"iat_se", "iat_sl"]')
-            $t = $t.Replace('"hint_se"]', '"hint_se", "hint_sl"]')
+        # Append Sleep beside whatever kernel32 import actually closes the list.
+        # getenv-era pe.vire ends openImage on GetEnvironmentVariableA (not
+        # MoveFileExA"]). clock_unix ends it on GetSystemTimeAsFileTime. A
+        # mid-list Contains() check does not insert, so the IAT never gains Sleep.
+        # Every matching closer is extended so openImage and peK32Net stay paired
+        # with ilt_sl / iat_sl / hint_sl. Product sources are not edited.
+        foreach ($closer in @(
+            "GetSystemTimeAsFileTime", "GetEnvironmentVariableA", "GetTickCount",
+            "MoveFileExA", "GetFinalPathNameByHandleA", "SetEndOfFile")) {
+            $t = Add-IatTail $t $closer "Sleep"
         }
-        if (-not $t.Contains('"Sleep"')) { throw "sec widen IAT insert failed in $pe" }
+        foreach ($prefix in @("ilt", "iat", "hint")) {
+            foreach ($suffix in @("gst", "ev", "gt", "mv", "fp", "se")) {
+                $t = Add-IatTail $t ($prefix + "_" + $suffix) ($prefix + "_sl")
+            }
+        }
+        $nSleep = Count-IatToken $t '"Sleep"'
+        $nIlt = Count-IatToken $t '"ilt_sl"'
+        $nIat = Count-IatToken $t '"iat_sl"'
+        $nHint = Count-IatToken $t '"hint_sl"'
+        if ($nSleep -lt 1 -or $nSleep -ne $nIlt -or $nSleep -ne $nIat -or $nSleep -ne $nHint) {
+            throw "sec widen IAT insert failed in $pe (Sleep=$nSleep ilt_sl=$nIlt iat_sl=$nIat hint_sl=$nHint)"
+        }
+        Write-Host ("sec_widen iat Sleep x" + $nSleep + " in " + $pe)
         [IO.File]::WriteAllText($pe, $t)
     }
     $sleep = "  emitList with image, [185]`n  emitU32 with image, 800`n  emitList with image, [255, 21]`n  emitRel with image, fixes, `"iat_sl`"`n"
@@ -471,6 +495,163 @@ if ($internFix.Rx -or $internVuln.Rx) {
     Write-Host "f4_double_read fail-before mutation (vuln NOTE count $vn) pass-after NOTE x$fn"
 }
 
+# intern_tab page, not the guest string pool. f4_intern_section above names
+# the pool literal, which stays in RW .data. This query loads the PE and
+# VirtualQueryEx the 128 intern cells (u64 1, byte index, pad).
+# Pre-PR placement is 8536c950 (intern after frame_base, RW .data).
+if (-not ("InternTabQuery" -as [type])) {
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class InternTabQuery {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+  public struct STARTUPINFO {
+    public int cb;
+    public string lpReserved, lpDesktop, lpTitle;
+    public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+    public short wShowWindow, cbReserved2;
+    public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct PROCESS_INFORMATION {
+    public IntPtr hProcess, hThread;
+    public int dwProcessId, dwThreadId;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct PROCESS_BASIC_INFORMATION {
+    public IntPtr Reserved1, PebBaseAddress, Reserved2a, Reserved2b, UniqueProcessId, Reserved3;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct MEMORY_BASIC_INFORMATION {
+    public IntPtr BaseAddress, AllocationBase;
+    public uint AllocationProtect;
+    public ushort PartitionId;
+    public UIntPtr RegionSize;
+    public uint State, Protect, Type;
+  }
+  [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+  public static extern bool CreateProcessW(string app, string cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+  [DllImport("ntdll.dll")]
+  public static extern int NtQueryInformationProcess(IntPtr h, int cls, ref PROCESS_BASIC_INFORMATION pbi, int len, out int ret);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, int size, out int read);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern UIntPtr VirtualQueryEx(IntPtr h, IntPtr addr, out MEMORY_BASIC_INFORMATION mbi, UIntPtr len);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern uint ResumeThread(IntPtr h);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool TerminateProcess(IntPtr h, uint code);
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool CloseHandle(IntPtr h);
+}
+"@
+}
+
+function Get-InternTabSite([string]$ExePath) {
+    $pe = [IO.File]::ReadAllBytes($ExePath)
+    $at = -1
+    $limit = $pe.Length - 2048
+    for ($i = 0; $i -le $limit; $i++) {
+        if ($pe[$i] -ne 1 -or $pe[$i + 8] -ne 0) { continue }
+        if ($pe[$i + 16] -ne 1 -or $pe[$i + 24] -ne 1) { continue }
+        $ok = $true
+        for ($c = 0; $c -lt 128; $c++) {
+            $o = $i + ($c * 16)
+            if ($pe[$o] -ne 1 -or $pe[$o + 8] -ne $c) { $ok = $false; break }
+            if ($pe[$o + 1] -ne 0 -or $pe[$o + 2] -ne 0 -or $pe[$o + 3] -ne 0 -or $pe[$o + 4] -ne 0 -or $pe[$o + 5] -ne 0 -or $pe[$o + 6] -ne 0 -or $pe[$o + 7] -ne 0) { $ok = $false; break }
+            if ($pe[$o + 9] -ne 0 -or $pe[$o + 10] -ne 0 -or $pe[$o + 11] -ne 0 -or $pe[$o + 12] -ne 0 -or $pe[$o + 13] -ne 0 -or $pe[$o + 14] -ne 0 -or $pe[$o + 15] -ne 0) { $ok = $false; break }
+        }
+        if ($ok) { $at = $i; break }
+    }
+    if ($at -lt 0) { throw "intern_tab marker missing in $ExePath" }
+    $e = [BitConverter]::ToInt32($pe, 0x3C)
+    $n = [BitConverter]::ToInt16($pe, $e + 6)
+    $soh = [BitConverter]::ToUInt16($pe, $e + 20)
+    $sec = $e + 24 + $soh
+    for ($s = 0; $s -lt $n; $s++) {
+        $off = $sec + $s * 40
+        $name = [Text.Encoding]::ASCII.GetString($pe, $off, 8).Trim([char]0)
+        $va = [BitConverter]::ToInt32($pe, $off + 12)
+        $rs = [BitConverter]::ToInt32($pe, $off + 16)
+        $rp = [BitConverter]::ToInt32($pe, $off + 20)
+        if ($at -ge $rp -and $at -lt ($rp + $rs)) {
+            return @{ Name = $name; Rva = ($va + ($at - $rp)); FileOff = $at }
+        }
+    }
+    throw "intern_tab file offset $at not in a section of $ExePath"
+}
+
+function Invoke-InternTabPageProtect([string]$ExePath, [string]$WorkDir) {
+    $site = Get-InternTabSite $ExePath
+    $si = New-Object InternTabQuery+STARTUPINFO
+    $si.cb = [Runtime.InteropServices.Marshal]::SizeOf($si)
+    $pi = New-Object InternTabQuery+PROCESS_INFORMATION
+    $created = [InternTabQuery]::CreateProcessW($ExePath, $null, [IntPtr]::Zero, [IntPtr]::Zero, $false, [uint32]4, [IntPtr]::Zero, $WorkDir, [ref]$si, [ref]$pi)
+    if (-not $created) {
+        $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+        throw "CreateProcessW $ExePath failed win32=$err"
+    }
+    try {
+        $pbi = New-Object InternTabQuery+PROCESS_BASIC_INFORMATION
+        $retLen = 0
+        $st = [InternTabQuery]::NtQueryInformationProcess($pi.hProcess, 0, [ref]$pbi, [Runtime.InteropServices.Marshal]::SizeOf($pbi), [ref]$retLen)
+        if ($st -ne 0) { throw "NtQueryInformationProcess $st" }
+        $baseBuf = New-Object byte[] 8
+        $nread = 0
+        $pebImage = [IntPtr]::Add($pbi.PebBaseAddress, 0x10)
+        if (-not [InternTabQuery]::ReadProcessMemory($pi.hProcess, $pebImage, $baseBuf, 8, [ref]$nread)) {
+            throw "ReadProcessMemory PEB ImageBase failed"
+        }
+        $imageBase = [BitConverter]::ToInt64($baseBuf, 0)
+        if ($imageBase -eq 0) {
+            $raw = [IO.File]::ReadAllBytes($ExePath)
+            $elfanew = [BitConverter]::ToInt32($raw, 0x3C)
+            $imageBase = [BitConverter]::ToInt64($raw, $elfanew + 48)
+        }
+        $addr = [IntPtr]($imageBase + [int64]$site.Rva)
+        $mbi = New-Object InternTabQuery+MEMORY_BASIC_INFORMATION
+        $got = [InternTabQuery]::VirtualQueryEx($pi.hProcess, $addr, [ref]$mbi, [UIntPtr]48)
+        if ($got -eq [UIntPtr]::Zero) { throw "VirtualQueryEx intern_tab failed" }
+        $protect = [uint32]$mbi.Protect
+        [void][InternTabQuery]::ResumeThread($pi.hThread)
+        $deadline = (Get-Date).AddSeconds(5)
+        $code = [uint32]259
+        while ((Get-Date) -lt $deadline) {
+            if (-not [InternTabQuery]::GetExitCodeProcess($pi.hProcess, [ref]$code)) { break }
+            if ($code -ne 259) { break }
+            Start-Sleep -Milliseconds 50
+        }
+        if ($code -eq 259) { [void][InternTabQuery]::TerminateProcess($pi.hProcess, 1) }
+        return @{ Name = $site.Name; Rva = $site.Rva; Protect = $protect; ImageBase = $imageBase }
+    } finally {
+        if ($pi.hThread -ne [IntPtr]::Zero) { [void][InternTabQuery]::CloseHandle($pi.hThread) }
+        if ($pi.hProcess -ne [IntPtr]::Zero) { [void][InternTabQuery]::CloseHandle($pi.hProcess) }
+    }
+}
+
+$beforeSha = "8536c95071e79338315182d742d17497b017db2b"
+$beforeTree = [string](Get-ShaTree $beforeSha)
+$beforeData = Join-Path $beforeTree "data"
+New-Item -ItemType Directory -Force -Path $beforeData | Out-Null
+Copy-Item -LiteralPath (Join-Path $Work "f4.vire") -Destination (Join-Path $beforeData "f4-intern-before.vire") -Force
+Invoke-VireAt -WorkingDirectory $beforeTree -VireArgs @((Join-Path $beforeTree "compile-native.vire"), "data/f4-intern-before.vire", "data/f4-intern-before.hex") -TimeoutSec 180
+$beforeExe = Join-Path $Work "f4-intern-before.exe"
+Convert-HexFileToExe (Join-Path $beforeTree "data/f4-intern-before.hex") $beforeExe
+$beforePage = Invoke-InternTabPageProtect $beforeExe $Work
+$beforeWritable = (($beforePage.Protect -band 0xCC) -ne 0)
+Write-Host ("f4_intern_tab_vq FAIL_BEFORE sha=8536c950 section={0} protect=0x{1:X} writable={2} rva=0x{3:X} image=0x{4:X}" -f $beforePage.Name, $beforePage.Protect, $beforeWritable, $beforePage.Rva, $beforePage.ImageBase)
+if ($beforePage.Name -ne ".data" -or -not $beforeWritable -or (($beforePage.Protect -band 0xFF) -eq 0x20)) {
+    throw "FAIL_BEFORE intern_tab at 8536c950 was not a writable .data page"
+}
+$afterPage = Invoke-InternTabPageProtect (Join-Path $Work "f4.exe") $Work
+$afterWritable = (($afterPage.Protect -band 0xCC) -ne 0)
+Write-Host ("f4_intern_tab_vq PASS_AFTER section={0} protect=0x{1:X} PAGE_EXECUTE_READ writable={2} rva=0x{3:X} image=0x{4:X}" -f $afterPage.Name, $afterPage.Protect, $afterWritable, $afterPage.Rva, $afterPage.ImageBase)
+if ($afterPage.Name -ne ".text" -or $afterWritable -or (($afterPage.Protect -band 0xFF) -ne 0x20)) {
+    throw "PASS_AFTER intern_tab page is not PAGE_EXECUTE_READ in .text"
+}
+
 # 5/walk: deterministic parent-junction race uses a test-only Sleep widener on
 # isolated 3d9fc58 + HEAD worktrees (Apply-SecWiden). Product compile-native is unchanged.
 
@@ -518,6 +699,22 @@ if (-not $f6fix.Log.Contains("crash code=") -or -not $f6fix.Log.Contains("crash 
 }
 if ($f6vuln.Log.Contains("crash code=")) { Write-Host "f6_crash_log vuln unexpectedly wrote crash.log" }
 Write-Host "f6_crash_pe fixed KEEP intact stdout+data/crash.log crash code/rip/off"
+Write-Host "PASS_AFTER f6_prepare_bind data/crash.log"
+
+$createNewDir = Join-Path $Work "crash-create-new"
+if (Test-Path $createNewDir) { Remove-Item -Recurse -Force $createNewDir }
+New-Item -ItemType Directory -Force -Path (Join-Path $createNewDir "data") | Out-Null
+$createNewExe = Join-Path $createNewDir "crash.exe"
+Set-CrashEntry (Join-Path $Work "hello.exe") $createNewExe
+Set-Content -Path (Join-Path $createNewDir "data\crash.log") -Value "ALREADY" -NoNewline
+$createNewRun = Invoke-NativeExe -ExePath $createNewExe -WorkingDirectory $createNewDir
+if ($createNewRun.Blocked) { throw "Defender blocked F6 CREATE_NEW skip PE" }
+$createNewLog = [IO.File]::ReadAllText((Join-Path $createNewDir "data\crash.log"))
+if ($createNewLog -ne "ALREADY") { throw "f6 CREATE_NEW skip overwrote planted crash.log: $createNewLog" }
+$createNewOut = [string]$createNewRun.Output
+if (-not $createNewOut.Contains("crash log skip=CREATE_NEW exists")) { throw "prepare-fail without named skip or bind is a failed gate: missing crash log skip=CREATE_NEW exists: $createNewOut" }
+if (-not $createNewOut.Contains("crash rip=")) { throw "f6 CREATE_NEW skip missing stdout crash dump: $createNewOut" }
+if (-not $createNewOut.Contains("crash code=") -or -not $createNewOut.Contains("crash off=")) { throw "f6 CREATE_NEW skip missing stdout crash dump: $createNewOut" }
 
 function Invoke-F6JunctionLeak([string]$HelloExe, [string]$Tag) {
     $jdir = Join-Path $Work ("f6-junc-" + $Tag)
@@ -548,6 +745,15 @@ if (-not $f6jVuln.OutsideHas) { throw "f6 junction fail-before missing: $LeakSha
 Write-Host "FAIL_BEFORE $LeakSha f6 junction wrote crash.log outside program folder"
 $f6jFix = Invoke-F6JunctionLeak -HelloExe (Join-Path $Work "hello.exe") -Tag "fixed"
 if ($f6jFix.OutsideHas) { throw "f6 junction pass-after leaked crash.log outside: $($f6jFix.Outside)" }
+$jOut = [string]$f6jFix.Run.Output
+if (-not $jOut.Contains("crash log skip=crash_prep_skip")) {
+    throw "prepare-fail without named skip or bind is a failed gate: missing crash log skip=crash_prep_skip: $jOut"
+}
+if (-not $jOut.Contains("crash rip=") -or -not $jOut.Contains("crash code=") -or -not $jOut.Contains("crash off=")) {
+    throw "prepare-fail without named skip or bind is a failed gate: missing stdout crash dump $jOut"
+}
+$jInside = Join-Path $Work "f6-junc-fixed\data\crash.log"
+if (Test-Path -LiteralPath $jInside) { throw "prepare-fail without named skip or bind is a failed gate: log under junctioned data\" }
 Write-Host "PASS_AFTER f6 junction data\ redirect did not land crash.log outside"
 
 # Widened F5 + walk: same Sleep inserted in 3d9fc58 and HEAD worktrees only.

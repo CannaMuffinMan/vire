@@ -1,0 +1,20 @@
+{
+  "id": "dev-portal-go/dist-sandbox",
+  "source": "GET /login sandbox HTML from data/rebuild-dist, not private Next output. parse_only: sidecar guest has no DEV_PORTAL_DIST argv.",
+  "parse_only": true,
+  "headers_that_matter": [
+    "content-type"
+  ],
+  "cases": [
+    {
+      "name": "get_login_sandbox_html",
+      "method": "GET",
+      "path": "/login",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html"
+      },
+      "body": "<!doctype html><html><head><title>FCG</title></head><body>portal-index</body></html>"
+    }
+  ]
+}
