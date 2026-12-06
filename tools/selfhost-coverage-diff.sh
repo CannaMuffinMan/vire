@@ -45,7 +45,8 @@ for script in \
   "bash tools/native-gc-kind-check.sh" \
   "bash tools/selfhost-compiler-build.sh" \
   "bash tools/selfhost-compiler-verify.sh" \
-  "bash tools/selfhost-coverage-diff.sh"
+  "bash tools/selfhost-coverage-diff.sh" \
+  "bash tools/gen1-size-cap.sh"
 do
   if ! grep -F -q "$script" "$yml"; then
     echo "check.yml missing $script" >&2
@@ -60,7 +61,7 @@ if grep -E -q 'runs-on:.*self-hosted' "$yml"; then
   echo "self-hosted runner is not allowed" >&2
   exit 1
 fi
-for gate in tools/native-elf-selfhost.sh tools/selfhost-compiler-verify.sh; do
+for gate in tools/native-elf-selfhost.sh tools/selfhost-compiler-verify.sh tools/gen1-size-cap.sh; do
   if ! grep -F -q '999424' "$gate"; then
     echo "gen1 999424 size gate missing in $gate" >&2
     exit 1

@@ -76,6 +76,8 @@ jobs:
         run: bash tools/selfhost-compiler-build.sh
       - name: Verify compiler cache
         run: bash tools/selfhost-compiler-verify.sh
+      - name: gen1 ELF and PE file cap
+        run: bash tools/gen1-size-cap.sh
       - name: Save compiler cache
         if: steps.compiler-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -179,6 +181,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet build vire.csproj -c Release
+      - name: gen1 PE file cap
+        run: pwsh -File tools/gen1-size-cap.ps1
       - name: bounded native selfhost
         run: pwsh -File tools/native-selfhost-handoff.ps1
   native-pg-windows:

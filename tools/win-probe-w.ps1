@@ -31,6 +31,7 @@ function Item([string]$name, [scriptblock]$body) {
 P ("ps_version " + $PSVersionTable.PSVersion.ToString())
 P ("os " + $env:OS)
 try { P ("head " + ((git rev-parse HEAD).Trim())) } catch { P "head unavailable" }
+. (Join-Path $PSScriptRoot "native-host-info.ps1")
 . (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 
 Item "caps-arena-33554432" {
@@ -83,8 +84,12 @@ Item "build-tests" {
 
 Item "native-pe-query-only-400" {
     $VireDll = Get-VireDll $Root
-    $src = "tests/native/listen-recv0.vire"
-    if (-not (Test-Path (Join-Path $Root $src))) { throw "missing listen-recv0.vire" }
+    $guest = Join-Path $Root "tests/native/listen-recv0.vire"
+    if (-not (Test-Path $guest)) { throw "missing listen-recv0.vire" }
+    $stage = Join-Path $Root "data/native-listen-recv0"
+    New-Item -ItemType Directory -Force -Path $stage | Out-Null
+    Copy-Item $guest (Join-Path $stage "listen-recv0.vire") -Force
+    $src = "data/native-listen-recv0/listen-recv0.vire"
     $outPath = Join-Path $Root "data/win-probe-w-listen.exe"
     Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel $src -HexRel "data/win-probe-w-listen.hex" -OutPath $outPath -Pe
     $plog = Join-Path $Root "data/win-probe-w-listen.out"
@@ -113,6 +118,62 @@ Item "native-pe-query-only-400" {
         $got = [Text.Encoding]::ASCII.GetString($buf, 0, [Math]::Max(0, $n))
         $tcp.Close()
         if ($got -notmatch "^HTTP/1.1 400") { throw "PE GET ?q got $got" }
+    } finally {
+        try { Stop-Process -Id $p.Id -Force } catch { }
+    }
+}
+
+Item "native-pe-ws-route-500" {
+    $VireDll = Get-VireDll $Root
+    $guest = Join-Path $Root "tests/rebuild/guests/listen-ws.vire"
+    if (-not (Test-Path $guest)) { throw "missing listen-ws.vire" }
+    $stage = Join-Path $Root "data/native-listen-ws"
+    New-Item -ItemType Directory -Force -Path $stage | Out-Null
+    Copy-Item $guest (Join-Path $stage "listen-ws.vire") -Force
+    $src = "data/native-listen-ws/listen-ws.vire"
+    $outPath = Join-Path $Root "data/win-probe-w-ws.exe"
+    Compile-VireNative -Root $Root -VireDll $VireDll -SrcRel $src -HexRel "data/win-probe-w-ws.hex" -OutPath $outPath -Pe
+    $plog = Join-Path $Root "data/win-probe-w-ws.out"
+    $perr = $plog + ".err"
+    $p = Start-Process -FilePath $outPath -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $plog -RedirectStandardError $perr
+    $null = $p.Handle
+    $port = 0
+    $until = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $until) {
+        Start-Sleep -Milliseconds 100
+        if (Test-Path $plog) {
+            $txt = Get-Content -LiteralPath $plog -Raw -ErrorAction SilentlyContinue
+            if ($txt -match "listening on 127.0.0.1:(\d+)") { $port = [int]$Matches[1]; break }
+        }
+        if ($p.HasExited) { throw "ws PE exited early $(Get-Content -LiteralPath $perr -Raw)" }
+    }
+    if ($port -le 0) { try { Stop-Process -Id $p.Id -Force } catch {}; throw "ws PE did not bind" }
+    try {
+        $bytes = [Text.Encoding]::ASCII.GetBytes("GET /ws/echo HTTP/1.1`r`nHost: x`r`nUpgrade: websocket`r`nConnection: Upgrade`r`nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==`r`nSec-WebSocket-Version: 13`r`n`r`n")
+        $health = [Text.Encoding]::ASCII.GetBytes("GET /health HTTP/1.1`r`nHost: x`r`nConnection: close`r`n`r`n")
+        1..6000 | ForEach-Object {
+            if ($p.HasExited) { throw "ws PE exited after fail $_" }
+            $tcp = New-Object System.Net.Sockets.TcpClient
+            $tcp.Connect("127.0.0.1", $port)
+            $st = $tcp.GetStream()
+            $st.Write($bytes, 0, $bytes.Length)
+            $buf = New-Object byte[] 512
+            $n = $st.Read($buf, 0, $buf.Length)
+            $got = [Text.Encoding]::ASCII.GetString($buf, 0, [Math]::Max(0, $n))
+            $tcp.Close()
+            if ($got -notmatch "500") { throw "PE GET /ws/echo #$_ got $got" }
+        }
+        if ($p.HasExited) { throw "ws PE exited before health" }
+        $tcp = New-Object System.Net.Sockets.TcpClient
+        $tcp.Connect("127.0.0.1", $port)
+        $st = $tcp.GetStream()
+        $st.Write($health, 0, $health.Length)
+        $buf = New-Object byte[] 512
+        $n = $st.Read($buf, 0, $buf.Length)
+        $got = [Text.Encoding]::ASCII.GetString($buf, 0, [Math]::Max(0, $n))
+        $tcp.Close()
+        if ($got -notmatch "^HTTP/1.1") { throw "PE GET /health got $got" }
+        if ($p.HasExited) { throw "ws PE exited after health" }
     } finally {
         try { Stop-Process -Id $p.Id -Force } catch { }
     }

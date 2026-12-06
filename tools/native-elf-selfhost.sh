@@ -30,12 +30,12 @@ python3 - <<'PY'
 from pathlib import Path
 b = Path("data/gen1.elf").read_bytes()
 assert b[:4] == b"\x7fELF"
+cap = 999424
 n = len(b)
-limit = 999424
-if n > limit:
-    raise SystemExit(f"gen1 elf {n} exceeds {limit}")
-print(f"gen1_elf_bytes {n} <= {limit}")
 print("gen1_elf_ok")
+print("gen1_elf_bytes", n, "cap", cap)
+if n > cap:
+    raise SystemExit("FAIL gen1 ELF %s > %s" % (n, cap))
 PY
 
 rm -f data/gen1-hello.hex
