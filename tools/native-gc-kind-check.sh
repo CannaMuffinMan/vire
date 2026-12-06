@@ -4,6 +4,26 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+list_ids() {
+  printf '%s\n' gc-kind-stress gc-split-nopressure
+  local keep kind
+  for keep in 300 470 478 482 490; do
+    for kind in textcat replace hex take_arg split to_text add keys extend; do
+      printf '%s\n' "$kind:$keep"
+    done
+  done
+  for keep in 300 470; do
+    printf '%s\n' "tt:$keep" "mt:$keep"
+  done
+  printf '%s\n' tah:300
+}
+
+if [[ "${1:-}" == "--list" ]]; then
+  list_ids
+  exit 0
+fi
+
 export VIRE_HEADLESS=1
 python3 -m pip install --user -q unicorn
 if [[ -f "$ROOT/bin/Release/net10.0/vire.dll" ]]; then
@@ -42,8 +62,40 @@ print(f"{name} HEAP_BUMP {hex(bump)} <= {hex(maxb)}")
 PY
 }
 
-run_guest gc-kind-stress "$ROOT/tests/native/gc-kind-stress.vire" 200000000 "gc-kind-stress ok" 0x200000
-run_guest gc-split-nopressure "$ROOT/tests/native/gc-split-nopressure.vire" 200000000 "split ok" 0x600000
+declare -A SHARD_ON=()
+RAN_N=0
+if [[ -n "${VIRE_GC_SHARD:-}" ]]; then
+  while IFS= read -r id; do
+    [[ -n "$id" ]] || continue
+    SHARD_ON["$id"]=1
+  done < <(python3 "$ROOT/tools/selfhost-gc-assign.py" --shards "${VIRE_GC_SHARDS:?}" --shard "$VIRE_GC_SHARD")
+  if [[ ${#SHARD_ON[@]} -eq 0 ]]; then
+    echo "shard $VIRE_GC_SHARD assigned no checks" >&2
+    exit 1
+  fi
+fi
+
+take() {
+  local id="$1"
+  if [[ -n "${VIRE_GC_SHARD:-}" && -z "${SHARD_ON[$id]:-}" ]]; then
+    echo "shard skip $id"
+    return 1
+  fi
+  echo "shard run $id"
+  if [[ -n "${VIRE_GC_RAN_FILE:-}" ]]; then
+    mkdir -p "$(dirname "$VIRE_GC_RAN_FILE")"
+    printf '%s\n' "$id" >> "$VIRE_GC_RAN_FILE"
+  fi
+  RAN_N=$((RAN_N + 1))
+  return 0
+}
+
+if take gc-kind-stress; then
+  run_guest gc-kind-stress "$ROOT/tests/native/gc-kind-stress.vire" 200000000 "gc-kind-stress ok" 0x200000
+fi
+if take gc-split-nopressure; then
+  run_guest gc-split-nopressure "$ROOT/tests/native/gc-split-nopressure.vire" 200000000 "split ok" 0x600000
+fi
 
 run_textcat() {
   local keep="$1"
@@ -146,19 +198,19 @@ PY
 # Full 300..490 is the Windows PE proof (native speed). Unicorn samples the
 # crash keeps plus a fitting keep.
 for keep in 300 470 478 482 490; do
-  run_textcat "$keep"
-  run_nearfull replace "$ROOT/tests/native/gc-replace-nearfull.vire" "$keep"
-  run_nearfull hex "$ROOT/tests/native/gc-hex-nearfull.vire" "$keep"
-  run_nearfull take_arg "$ROOT/tests/native/gc-takearg-nearfull.vire" "$keep"
-  run_nearfull split "$ROOT/tests/native/gc-split-nearfull.vire" "$keep"
-  run_nearfull to_text "$ROOT/tests/native/gc-to_text-nearfull.vire" "$keep"
-  run_nearfull add "$ROOT/tests/native/gc-add-nearfull.vire" "$keep"
-  run_nearfull keys "$ROOT/tests/native/gc-keys-nearfull.vire" "$keep"
-  run_nearfull extend "$ROOT/tests/native/gc-extend-nearfull.vire" "$keep"
+  if take "textcat:$keep"; then run_textcat "$keep"; fi
+  if take "replace:$keep"; then run_nearfull replace "$ROOT/tests/native/gc-replace-nearfull.vire" "$keep"; fi
+  if take "hex:$keep"; then run_nearfull hex "$ROOT/tests/native/gc-hex-nearfull.vire" "$keep"; fi
+  if take "take_arg:$keep"; then run_nearfull take_arg "$ROOT/tests/native/gc-takearg-nearfull.vire" "$keep"; fi
+  if take "split:$keep"; then run_nearfull split "$ROOT/tests/native/gc-split-nearfull.vire" "$keep"; fi
+  if take "to_text:$keep"; then run_nearfull to_text "$ROOT/tests/native/gc-to_text-nearfull.vire" "$keep"; fi
+  if take "add:$keep"; then run_nearfull add "$ROOT/tests/native/gc-add-nearfull.vire" "$keep"; fi
+  if take "keys:$keep"; then run_nearfull keys "$ROOT/tests/native/gc-keys-nearfull.vire" "$keep"; fi
+  if take "extend:$keep"; then run_nearfull extend "$ROOT/tests/native/gc-extend-nearfull.vire" "$keep"; fi
 done
 for keep in 300 470; do
-  run_nearfull tt "$ROOT/tests/native/gc-list-totext-nearfull.vire" "$keep"
-  run_nearfull mt "$ROOT/tests/native/gc-map-totext-nearfull.vire" "$keep"
+  if take "tt:$keep"; then run_nearfull tt "$ROOT/tests/native/gc-list-totext-nearfull.vire" "$keep"; fi
+  if take "mt:$keep"; then run_nearfull mt "$ROOT/tests/native/gc-map-totext-nearfull.vire" "$keep"; fi
 done
 # Full 40-loop tah at keep 470/482 is the Windows PE proof (native-gc-loop-proof.ps1).
 # run_nearfull passes insn count 0. Unicorn treats count 0 and timeout 0 as
@@ -229,5 +281,11 @@ raise SystemExit(f"{kind} keep={keep} unexpected out={text!r} faults={faults}")
 PY
 }
 
-run_tah_unicorn
+if take tah:300; then
+  run_tah_unicorn
+fi
+if [[ -n "${VIRE_GC_SHARD:-}" && "$RAN_N" -eq 0 ]]; then
+  echo "shard $VIRE_GC_SHARD ran no checks" >&2
+  exit 1
+fi
 echo "native gc-kind check ok"

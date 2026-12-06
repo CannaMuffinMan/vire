@@ -518,6 +518,10 @@ define buildPe with image, entry, imp, dataOff, impSize
   poke32 with head, 260, 16
   poke32 with head, 272, (4096 + imp)
   poke32 with head, 276, impSize
+  ~ .text RX (1610612768 = 0x60000020). intern_tab is parked before
+  ~ frame_base (dataOff), so intern is not in RW .data (3221225536).
+  ~ A fourth .rdata section needs SizeOfHeaders 1024 and grows every PE
+  ~ 512 bytes. intern in RX .text keeps W^X without that pad.
   pokeSection with head, 392, ".idata", 4096, 4096, 4096, 512, 3221225536
   pokeSection with head, 432, ".text", textRaw, 8192, textRaw, 4608, 1610612768
   pokeSection with head, 472, ".data", dataRaw, (4096 + dataOff), dataRaw, (512 + dataOff), 3221225536
