@@ -442,7 +442,7 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [72, 133, 192, 116]
   emitU8 with image, 7
   emitList with image, [65, 185]
-  emitU32 with image, 49436
+  emitU32 with image, 114972
   emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0, 199, 68, 36, 40]
   emitU32 with image, 16
   emitList with image, [72, 199, 68, 36, 48, 0, 0, 0, 0, 72, 199, 68, 36, 56, 0, 0, 0, 0]
@@ -498,7 +498,7 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [72, 133, 192, 116]
   emitU8 with image, 7
   emitList with image, [65, 185]
-  emitU32 with image, 49436
+  emitU32 with image, 114972
   emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0, 199, 68, 36, 40]
   emitU32 with image, 16
   emitList with image, [72, 141, 5]
@@ -536,7 +536,7 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [76, 141, 5]
   emitRel with image, fixes, "tls_indesc"
   emitList with image, [65, 185]
-  emitU32 with image, 49436
+  emitU32 with image, 114972
   emitList with image, [199, 68, 36, 32]
   emitU32 with image, 16
   emitList with image, [72, 141, 5]
