@@ -699,6 +699,22 @@ if (-not $f6fix.Log.Contains("crash code=") -or -not $f6fix.Log.Contains("crash 
 }
 if ($f6vuln.Log.Contains("crash code=")) { Write-Host "f6_crash_log vuln unexpectedly wrote crash.log" }
 Write-Host "f6_crash_pe fixed KEEP intact stdout+data/crash.log crash code/rip/off"
+Write-Host "PASS_AFTER f6_prepare_bind data/crash.log"
+
+$createNewDir = Join-Path $Work "crash-create-new"
+if (Test-Path $createNewDir) { Remove-Item -Recurse -Force $createNewDir }
+New-Item -ItemType Directory -Force -Path (Join-Path $createNewDir "data") | Out-Null
+$createNewExe = Join-Path $createNewDir "crash.exe"
+Set-CrashEntry (Join-Path $Work "hello.exe") $createNewExe
+Set-Content -Path (Join-Path $createNewDir "data\crash.log") -Value "ALREADY" -NoNewline
+$createNewRun = Invoke-NativeExe -ExePath $createNewExe -WorkingDirectory $createNewDir
+if ($createNewRun.Blocked) { throw "Defender blocked F6 CREATE_NEW skip PE" }
+$createNewLog = [IO.File]::ReadAllText((Join-Path $createNewDir "data\crash.log"))
+if ($createNewLog -ne "ALREADY") { throw "f6 CREATE_NEW skip overwrote planted crash.log: $createNewLog" }
+$createNewOut = [string]$createNewRun.Output
+if (-not $createNewOut.Contains("crash log skip=CREATE_NEW exists")) { throw "prepare-fail without named skip or bind is a failed gate: missing crash log skip=CREATE_NEW exists: $createNewOut" }
+if (-not $createNewOut.Contains("crash rip=")) { throw "f6 CREATE_NEW skip missing stdout crash dump: $createNewOut" }
+if (-not $createNewOut.Contains("crash code=") -or -not $createNewOut.Contains("crash off=")) { throw "f6 CREATE_NEW skip missing stdout crash dump: $createNewOut" }
 
 function Invoke-F6JunctionLeak([string]$HelloExe, [string]$Tag) {
     $jdir = Join-Path $Work ("f6-junc-" + $Tag)
@@ -729,6 +745,15 @@ if (-not $f6jVuln.OutsideHas) { throw "f6 junction fail-before missing: $LeakSha
 Write-Host "FAIL_BEFORE $LeakSha f6 junction wrote crash.log outside program folder"
 $f6jFix = Invoke-F6JunctionLeak -HelloExe (Join-Path $Work "hello.exe") -Tag "fixed"
 if ($f6jFix.OutsideHas) { throw "f6 junction pass-after leaked crash.log outside: $($f6jFix.Outside)" }
+$jOut = [string]$f6jFix.Run.Output
+if (-not $jOut.Contains("crash log skip=crash_prep_skip")) {
+    throw "prepare-fail without named skip or bind is a failed gate: missing crash log skip=crash_prep_skip: $jOut"
+}
+if (-not $jOut.Contains("crash rip=") -or -not $jOut.Contains("crash code=") -or -not $jOut.Contains("crash off=")) {
+    throw "prepare-fail without named skip or bind is a failed gate: missing stdout crash dump $jOut"
+}
+$jInside = Join-Path $Work "f6-junc-fixed\data\crash.log"
+if (Test-Path -LiteralPath $jInside) { throw "prepare-fail without named skip or bind is a failed gate: log under junctioned data\" }
 Write-Host "PASS_AFTER f6 junction data\ redirect did not land crash.log outside"
 
 # Widened F5 + walk: same Sleep inserted in 3d9fc58 and HEAD worktrees only.
