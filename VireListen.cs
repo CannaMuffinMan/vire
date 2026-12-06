@@ -3,11 +3,15 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
 static class VireListen
 {
+    [DllImport("kernel32.dll")]
+    static extern bool SetConsoleCtrlHandler(IntPtr handlerRoutine, bool add);
+
     public delegate object RouteCall(string method, string path, string body, string head, int line, out int maxOutput);
 
     const int ListenSlotsMax = 64;
@@ -22,6 +26,8 @@ static class VireListen
     {
         using (CancellationTokenSource cts = new CancellationTokenSource())
         {
+            if (OperatingSystem.IsWindows())
+                SetConsoleCtrlHandler(IntPtr.Zero, false);
             ConsoleCancelEventHandler onCancel = delegate (object sender, ConsoleCancelEventArgs e)
             {
                 e.Cancel = true;
@@ -76,19 +82,41 @@ static class VireListen
             using (stop.Register(delegate { try { listener.Stop(); } catch (Exception) { } }))
             while (!stop.IsCancellationRequested)
             {
-                IAsyncResult pending = listener.BeginAcceptTcpClient(null, null);
+                if (ListenHooks.BeforeBeginAccept != null) ListenHooks.BeforeBeginAccept();
+                IAsyncResult pending;
+                try { pending = listener.BeginAcceptTcpClient(null, null); }
+                catch (ObjectDisposedException) { break; }
+                catch (InvalidOperationException) { break; }
+                if (ListenHooks.BeforeAcceptWait != null) ListenHooks.BeforeAcceptWait();
                 WaitHandle[] wait = new WaitHandle[] { pending.AsyncWaitHandle, stop.WaitHandle };
                 int which = WaitHandle.WaitAny(wait);
-                if (which != 0)
+                TcpClient dropped = null;
+                if (pending.IsCompleted)
+                {
+                    try { dropped = listener.EndAcceptTcpClient(pending); }
+                    catch (ObjectDisposedException) { break; }
+                    catch (SocketException) { dropped = null; }
+                    catch (Exception) { dropped = null; }
+                }
+                if (ListenHooks.BeforeAcceptDecision != null) ListenHooks.BeforeAcceptDecision();
+                if (which != 0 || stop.IsCancellationRequested)
                 {
                     try { listener.Stop(); } catch (Exception) { }
-                    try { listener.EndAcceptTcpClient(pending); } catch (Exception) { }
+                    if (dropped != null)
+                    {
+                        Interlocked.Increment(ref ListenHooks.CancelAcceptsEnded);
+                        Interlocked.Increment(ref ListenHooks.CancelAcceptsUnclosed);
+                        try
+                        {
+                            dropped.Close();
+                            Interlocked.Decrement(ref ListenHooks.CancelAcceptsUnclosed);
+                        }
+                        catch (Exception) { }
+                    }
                     break;
                 }
-                TcpClient client;
-                try { client = listener.EndAcceptTcpClient(pending); }
-                catch (ObjectDisposedException) { break; }
-                catch (SocketException) { continue; }
+                if (dropped == null) continue;
+                TcpClient client = dropped;
                 if (!ListenSlots.Wait(0))
                 {
                     try

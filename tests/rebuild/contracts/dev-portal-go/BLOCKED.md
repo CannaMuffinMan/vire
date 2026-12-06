@@ -1,12 +1,12 @@
 # dev-portal-go blocked (no stubs)
 
-TODO(VIRE-FINISH-NOW): prove remaining dev-portal-go cookie/JWT/proxy/static routes listed below on host and native without raising caps.
+Remaining cookie/JWT/proxy/static routes stay private or wait for a guest argv.
 
-- cookie page gate 307 `/login`
-- JWT session POST/GET/DELETE `/api/auth/session`
-- `/fcg-api/` reverse-proxy
-- static files when `DEV_PORTAL_DIST` exists
-- GET `/api/auth/session` 503 `not_configured` (needs auth cookie present)
-- static 405 Allow GET, HEAD (only after dist exists)
+- cookie page gate HTML when `DEV_PORTAL_DIST` is a private Next export
+- JWT session POST success Set-Cookie wire bytes
+- `/fcg-api/` reverse-proxy onto a public HTTPS `FCG_API` target
+- GET `/api/auth/session` 503 `not_configured` with auth cookie present (needs the cookie plus missing secret)
+- static 405 Allow GET, HEAD after dist exists
+- sandbox HTML when Dist is set (`dist-sandbox.json` is parse_only)
 
-See `docs/fcg-contracts-missing.md`. In-tree `dist-missing.json` is the proveable fixture.
+See `docs/fcg-contracts-missing.md`. In-tree HTTP JSON includes `dist-missing.json`, `session-unauth.json`, `session-post-unauth.json`.
