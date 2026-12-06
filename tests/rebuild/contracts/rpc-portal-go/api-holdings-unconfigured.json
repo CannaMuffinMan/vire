@@ -1,0 +1,26 @@
+{
+  "id": "rpc-portal-go/api-holdings-unconfigured",
+  "source": "GET /api/holdings with empty FCGBC_BASE_URL. Field names from private Go writeJSON. No node URL, no wallet rows. parse_only until a guest implements this route (current guest 404s /api/* unknown).",
+  "parse_only": true,
+  "headers_that_matter": [
+    "content-type",
+    "connection",
+    "x-content-type-options",
+    "cache-control"
+  ],
+  "cases": [
+    {
+      "name": "get_api_holdings_no_node",
+      "method": "GET",
+      "path": "/api/holdings",
+      "status": 503,
+      "headers": {
+        "content-type": "application/json",
+        "connection": "close",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store"
+      },
+      "body": "{\"error\":\"Node not configured\"}"
+    }
+  ]
+}

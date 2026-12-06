@@ -1,16 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
 
 static class FuzzMain
 {
-    static readonly byte[] Map = new byte[65536];
-    static int Prev;
     static long Execs;
     static int Findings;
+    static int Grown;
     static readonly object Gate = new object();
 
     static int Main(string[] args)
@@ -19,50 +17,50 @@ static class FuzzMain
         int seconds = IntArg(args, "--seconds", 30);
         int jobs = IntArg(args, "--jobs", Math.Max(1, Environment.ProcessorCount));
         int seed = IntArg(args, "--seed", 20261129);
-        string corpus = Arg(args, "--corpus", Path.Combine(FindRoot(), "tools", "fuzz", "corpus"));
-        if (Environment.GetEnvironmentVariable("VIRE_FUZZ_SHARP") == "1")
-            return RunSharp(target);
-        Console.WriteLine("covfuzz target=" + target + " seconds=" + seconds + " jobs=" + jobs + " seed=" + seed);
-        byte[][] seeds = LoadSeeds(target, corpus);
+        string root = FindRoot();
+        string corpus = Arg(args, "--corpus", Path.Combine(root, "tools", "fuzz", "corpus"));
+        string grownDir = Path.Combine(root, "tools", "fuzz", "corpus", "grown", target);
+        Directory.CreateDirectory(grownDir);
+        List<byte[]> seeds = new List<byte[]>(LoadSeeds(target, corpus));
+        byte[][] dict = LoadDict(Path.Combine(root, "tools", "fuzz", "dict", target + ".dict"));
+        IlCov.Reset();
+        for (int i = 0; i < seeds.Count; i++)
+        {
+            try { Drive(target, seeds[i]); } catch (Exception ex) { if (!Expected(ex)) throw; }
+        }
+        int before = IlCov.Count();
+        Console.WriteLine("ilcov target=" + target + " edges_before=" + before + " corpus_in=" + seeds.Count + " dict=" + dict.Length + " seconds=" + seconds + " jobs=" + jobs);
         DateTime until = DateTime.UtcNow.AddSeconds(seconds);
         Thread[] workers = new Thread[jobs];
         for (int j = 0; j < jobs; j++)
         {
             int job = j;
-            workers[j] = new Thread(() => Worker(target, seeds, seed + job * 9973, until));
+            workers[j] = new Thread(() => Worker(target, seeds, dict, grownDir, seed + job * 9973, until));
             workers[j].IsBackground = true;
             workers[j].Start();
         }
         for (int j = 0; j < jobs; j++) workers[j].Join();
-        int edges = 0;
-        for (int i = 0; i < Map.Length; i++) if (Map[i] != 0) edges++;
-        Console.WriteLine("DONE target=" + target + " execs=" + Execs + " edges=" + edges + " findings=" + Findings + " jobs=" + jobs + " seconds=" + seconds);
+        int after = IlCov.Count();
+        int corpusOut = seeds.Count;
+        Console.WriteLine("DONE target=" + target + " execs=" + Execs + " edges_before=" + before + " edges_after=" + after + " corpus_in=" + LoadSeeds(target, corpus).Length + " corpus_out=" + corpusOut + " grown=" + Grown + " findings=" + Findings + " jobs=" + jobs + " seconds=" + seconds);
         return Findings == 0 ? 0 : 1;
     }
 
-    static int RunSharp(string target)
-    {
-        SharpFuzz.Fuzzer.Run(stream =>
-        {
-            MemoryStream ms = new MemoryStream();
-            stream.CopyTo(ms);
-            byte[] buf = ms.ToArray();
-            Drive(target, buf);
-        });
-        return 0;
-    }
-
-    static void Worker(string target, byte[][] seeds, int seed, DateTime until)
+    static void Worker(string target, List<byte[]> seeds, byte[][] dict, string grownDir, int seed, DateTime until)
     {
         uint st = (uint)seed;
-        byte[] cur = seeds.Length == 0 ? new byte[] { 0 } : (byte[])seeds[0].Clone();
+        byte[] cur = seeds.Count == 0 ? new byte[] { 0 } : (byte[])seeds[0].Clone();
         while (DateTime.UtcNow < until)
         {
             st = st * 1664525u + 1013904223u;
-            if (seeds.Length > 0 && (st % 8) == 0)
-                cur = (byte[])seeds[(int)(st % (uint)seeds.Length)].Clone();
-            cur = Mutate(ref st, cur);
-            int before = CountEdges();
+            int n;
+            lock (Gate) n = seeds.Count;
+            if (n > 0 && (st % 8) == 0)
+            {
+                lock (Gate) cur = (byte[])seeds[(int)(st % (uint)n)].Clone();
+            }
+            cur = Mutate(ref st, cur, dict);
+            int before = IlCov.Count();
             try { Drive(target, cur); }
             catch (Exception ex)
             {
@@ -76,7 +74,20 @@ static class FuzzMain
                 }
             }
             Interlocked.Increment(ref Execs);
-            _ = before;
+            int after = IlCov.Count();
+            if (after > before && cur.Length > 0 && cur.Length < 8192)
+            {
+                lock (Gate)
+                {
+                    if (seeds.Count < 400)
+                    {
+                        seeds.Add((byte[])cur.Clone());
+                        Interlocked.Increment(ref Grown);
+                        if (Grown < 80)
+                            File.WriteAllBytes(Path.Combine(grownDir, after.ToString("D5") + "-" + Grown + ".bin"), cur);
+                    }
+                }
+            }
         }
     }
 
@@ -107,21 +118,17 @@ static class FuzzMain
         try
         {
             List<Token> tokens = Lexer.Tokenize(src);
-            Cov(tokens.Count & 255);
             Unit unit = new Parser(tokens).Parse();
-            Cov(unit == null ? 1 : 2);
-            if (unit != null) Cov(unit.Funcs.Count & 31);
+            if (unit != null) _ = unit.Funcs.Count;
         }
-        catch (VireError) { Cov(3); }
+        catch (VireError) { }
     }
 
     static void DriveHttp(byte[] buf)
     {
+        HttpWire.Result h = HttpWire.ParseHeaders(buf, buf.Length);
+        _ = h.Status;
         HttpWire.Result r = HttpWire.ParseComplete(buf, buf.Length);
-        Cov(r.Status);
-        Cov((r.Path == null ? 4 : 5) ^ ((r.Path ?? "").Length & 127) << 3);
-        Cov((r.Method == null ? 6 : 7) ^ ((r.Method ?? "").Length & 31) << 3);
-        if (buf.Length > 0) Cov(buf[0]);
         if (r.Status == 0 && (r.Path == null || r.Path.Length == 0))
             throw new InvalidOperationException("empty path status 0");
     }
@@ -129,55 +136,48 @@ static class FuzzMain
     static void DriveJson(byte[] buf)
     {
         string t = Encoding.UTF8.GetString(buf);
-        try { Json.Read(t, 1); Cov(8); }
-        catch (VireError) { Cov(9); }
+        try { Json.Read(t, 1); } catch (VireError) { }
     }
 
     static void DriveDns(byte[] buf)
     {
         int hops;
-        int off = VireDns.SkipName(buf, buf.Length, 0, out hops);
-        Cov((off < 0 ? 10 : 11) ^ (hops & 15));
+        VireDns.SkipName(buf, buf.Length, 0, out hops);
         List<string> into = new List<string>();
-        bool ok = VireDns.ParseResponse(buf, buf.Length, 1, VireDns.TypeA, into);
-        Cov(ok ? 12 : 13);
+        VireDns.ParseResponse(buf, buf.Length, 1, VireDns.TypeA, into);
     }
 
     static void DriveTls(byte[] buf)
     {
-        try
-        {
-            VireTls.EndPoint(VireSeal.FromBytes(buf.Length == 0 ? new byte[] { 0 } : buf), 1, 1);
-            Cov(14);
-        }
-        catch (VireError) { Cov(15); }
+        try { VireTls.EndPoint(VireSeal.FromBytes(buf.Length == 0 ? new byte[] { 0 } : buf), 1, 1); }
+        catch (VireError) { }
+        try { VireTls.Rfc5929EndPoint(buf); } catch (Exception) { }
     }
 
     static void DriveHandshake(byte[] buf)
     {
         int type, ver, rec;
         int hdr = TlsWire.ParseRecord(buf, buf.Length, out type, out ver, out rec);
-        Cov(hdr < 0 ? 16 : 17);
-        Cov(type);
         if (hdr >= 0 && type == 22)
         {
             int hsType, hsLen;
-            int hs = TlsWire.ParseHandshake(buf, hdr, rec, out hsType, out hsLen);
-            Cov(hs < 0 ? 18 : 19);
-            Cov(hsType);
+            TlsWire.ParseHandshake(buf, hdr, rec, out hsType, out hsLen);
         }
+        try { VireTls.EndPoint(VireSeal.FromBytes(buf.Length == 0 ? new byte[] { 48 } : buf), 1, 1); }
+        catch (VireError) { }
     }
+
+    static Dictionary<string, Func> redisFuncs;
+    static Dictionary<string, Func> pgFuncs;
+    static string redisFolder;
+    static string pgFolder;
 
     static void DriveRedis(byte[] buf)
     {
         Machine m = Redis();
         m.budget.ApplyStepLimit(50000);
-        try
-        {
-            object got = m.Call("redis_decode_full", new List<object> { VireSeal.FromBytes(buf) }, 1);
-            Cov(got == null ? 20 : 21);
-        }
-        catch (VireError) { Cov(22); }
+        try { m.Call("redis_decode_full", new List<object> { VireSeal.FromBytes(buf) }, 1); }
+        catch (VireError) { }
     }
 
     static void DrivePg(byte[] buf)
@@ -187,10 +187,9 @@ static class FuzzMain
         try
         {
             object tab = m.Call("pg_tab", new List<object>(), 1);
-            object got = m.Call("pg_rows_parse", new List<object> { VireSeal.FromBytes(buf), tab }, 1);
-            Cov(got == null ? 23 : 24);
+            m.Call("pg_rows_parse", new List<object> { VireSeal.FromBytes(buf), tab }, 1);
         }
-        catch (VireError) { Cov(25); }
+        catch (VireError) { }
     }
 
     static void DriveCaps(byte[] buf)
@@ -210,16 +209,10 @@ static class FuzzMain
             Budget b = new Budget();
             b.ApplyStepLimit(4000);
             Program.RunFile(file, dir, b);
-            Cov(26);
         }
-        catch (HaltSignal) { Cov(27); }
-        catch (VireError) { Cov(28); }
+        catch (HaltSignal) { }
+        catch (VireError) { }
     }
-
-    static Dictionary<string, Func> redisFuncs;
-    static Dictionary<string, Func> pgFuncs;
-    static string redisFolder;
-    static string pgFolder;
 
     static Machine Redis()
     {
@@ -245,22 +238,7 @@ static class FuzzMain
         else pgFuncs = funcs;
     }
 
-    static void Cov(int loc)
-    {
-        loc &= 65535;
-        int slot = (loc ^ Prev) & 65535;
-        Map[slot] = 1;
-        Prev = loc >> 1;
-    }
-
-    static int CountEdges()
-    {
-        int n = 0;
-        for (int i = 0; i < Map.Length; i++) if (Map[i] != 0) n++;
-        return n;
-    }
-
-    static byte[] Mutate(ref uint st, byte[] src)
+    static byte[] Mutate(ref uint st, byte[] src, byte[][] dict)
     {
         if (src.Length == 0) src = new byte[] { (byte)(st & 255) };
         byte[] d = (byte[])src.Clone();
@@ -268,10 +246,25 @@ static class FuzzMain
         for (int i = 0; i < flips; i++)
         {
             st = st * 1664525u + 1013904223u;
-            int at = (int)(st % (uint)d.Length);
+            if (dict.Length > 0 && (st % 5) == 0)
+            {
+                byte[] tok = dict[(int)(st % (uint)dict.Length)];
+                int at = (int)(st % (uint)(d.Length + 1));
+                byte[] n = new byte[Math.Min(4096, d.Length + tok.Length)];
+                int left = Math.Min(at, d.Length);
+                Buffer.BlockCopy(d, 0, n, 0, left);
+                int tk = Math.Min(tok.Length, n.Length - left);
+                Buffer.BlockCopy(tok, 0, n, left, tk);
+                int rest = n.Length - left - tk;
+                if (rest > 0 && left < d.Length)
+                    Buffer.BlockCopy(d, left, n, left + tk, Math.Min(rest, d.Length - left));
+                d = n;
+                continue;
+            }
+            int atb = (int)(st % (uint)d.Length);
             int op = (int)(st % 4);
-            if (op == 0) d[at] ^= (byte)(1 + (st % 255));
-            else if (op == 1) d[at] = (byte)(st & 255);
+            if (op == 0) d[atb] ^= (byte)(1 + (st % 255));
+            else if (op == 1) d[atb] = (byte)(st & 255);
             else if (op == 2 && d.Length < 4096)
             {
                 byte[] n = new byte[d.Length + 1];
@@ -282,36 +275,134 @@ static class FuzzMain
             else if (d.Length > 1)
             {
                 byte[] n = new byte[d.Length - 1];
-                Buffer.BlockCopy(d, 0, n, 0, at);
-                Buffer.BlockCopy(d, at + 1, n, at, d.Length - at - 1);
+                Buffer.BlockCopy(d, 0, n, 0, atb);
+                Buffer.BlockCopy(d, atb + 1, n, atb, d.Length - atb - 1);
                 d = n;
             }
         }
         return d;
     }
 
+    static byte[] Unescape(string inner)
+    {
+        List<byte> b = new List<byte>();
+        for (int i = 0; i < inner.Length; i++)
+        {
+            if (inner[i] == '\\' && i + 1 < inner.Length)
+            {
+                char n = inner[i + 1];
+                if (n == 'x' && i + 3 < inner.Length)
+                {
+                    b.Add(Convert.ToByte(inner.Substring(i + 2, 2), 16));
+                    i += 3;
+                    continue;
+                }
+                if (n == 'r') { b.Add(13); i++; continue; }
+                if (n == 'n') { b.Add(10); i++; continue; }
+                if (n == 't') { b.Add(9); i++; continue; }
+                if (n == '"') { b.Add(34); i++; continue; }
+            }
+            if (inner[i] <= 255) b.Add((byte)inner[i]);
+        }
+        return b.ToArray();
+    }
+
+    static byte[][] LoadDict(string path)
+    {
+        List<byte[]> list = new List<byte[]>();
+        if (!File.Exists(path)) return list.ToArray();
+        foreach (string line in File.ReadAllLines(path))
+        {
+            int q = line.IndexOf('"');
+            int r = line.LastIndexOf('"');
+            if (q < 0 || r <= q) continue;
+            string inner = line.Substring(q + 1, r - q - 1);
+            list.Add(Unescape(inner));
+        }
+        return list.ToArray();
+    }
+
     static byte[][] LoadSeeds(string target, string dir)
     {
         List<byte[]> list = new List<byte[]>();
-        if (Directory.Exists(dir))
+        AddFiles(list, dir, target);
+        string grown = Path.Combine(dir, "grown", target);
+        AddFiles(list, grown, target);
+        string valid = Path.Combine(dir, "valid");
+        if (target == "lexer" && Directory.Exists(valid))
         {
-            foreach (string f in Directory.GetFiles(dir))
-            {
-                string name = Path.GetFileName(f).ToLowerInvariant();
-                bool take = target == "http" && name.StartsWith("http")
-                    || target == "json" && name.EndsWith(".json")
-                    || target == "dns" && name.Contains("dns")
-                    || target == "redis" && name.Contains("redis")
-                    || target == "pg" && name.Contains("pg")
-                    || target == "lexer" && name.EndsWith(".vire")
-                    || target == "handshake" && name.Contains("http")
-                    || target == "tls"
-                    || target == "caps";
-                if (take) list.Add(File.ReadAllBytes(f));
-            }
+            string[] files = Directory.GetFiles(valid, "*.vire");
+            int cap = Math.Min(40, files.Length);
+            for (int i = 0; i < cap; i++) list.Add(File.ReadAllBytes(files[i]));
         }
+        AddFixtureSeeds(list, target);
         if (list.Count == 0) list.Add(new byte[] { 1, 2, 3 });
         return list.ToArray();
+    }
+
+    static void AddFixtureSeeds(List<byte[]> list, string target)
+    {
+        if (target == "dns")
+        {
+            list.Add(new byte[] { 0xC0, 0x00 });
+            list.Add(new byte[] { 0x40, 0 });
+            list.Add(new byte[] { 0x80, 0 });
+            byte[] q = VireDns.BuildQuery("ok.example", 0x1111, VireDns.TypeA);
+            if (q != null) list.Add(q);
+            byte[] loop = new byte[] { 0xC0, 0x00 };
+            list.Add(loop);
+        }
+        if (target == "http")
+        {
+            list.Add(Encoding.ASCII.GetBytes("GET / HTTP/1.1\r\nHost: x\r\n\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("GET ?q HTTP/1.1\r\nHost: x\r\n\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("POST / HTTP/1.1\r\nContent-Length: 1000001\r\n\r\n"));
+        }
+        if (target == "tls" || target == "handshake")
+        {
+            list.Add(new byte[] { 0x30, 0x00 });
+            list.Add(new byte[] { 21, 3, 3, 0, 2, 2, 40 });
+            list.Add(new byte[] { 22, 3, 3, 0, 4, 1, 0, 0, 0 });
+            list.Add(new byte[] { 22, 3, 3, 0x48, 0x01 });
+            list.Add(new byte[] { 22, 3, 0, 0, 0 });
+            list.Add(new byte[] { 22, 3, 3, 0, 3, 1, 0, 10 });
+        }
+        if (target == "redis")
+        {
+            list.Add(Encoding.ASCII.GetBytes("+OK\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("-ERR x\r\n"));
+            list.Add(Encoding.ASCII.GetBytes(":1\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("$3\r\nfoo\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("*2\r\n$3\r\nfoo\r\n$3\r\nbar\r\n"));
+            list.Add(Encoding.ASCII.GetBytes("$999999\r\n"));
+        }
+        if (target == "pg")
+        {
+            list.Add(new byte[] { 0, 1, 0, 0, 0, 1, (byte)'A' });
+            list.Add(new byte[] { 0xff, 0xff });
+            list.Add(new byte[] { 0, 1, 0xff, 0xff, 0xff, 0xff });
+            list.Add(new byte[] { 0, 1, 0, 0, 0x10, 0x00, (byte)'x', (byte)'x' });
+        }
+    }
+
+    static void AddFiles(List<byte[]> list, string dir, string target)
+    {
+        if (!Directory.Exists(dir)) return;
+        foreach (string f in Directory.GetFiles(dir))
+        {
+            string name = Path.GetFileName(f).ToLowerInvariant();
+            bool take = target == "http" && (name.StartsWith("http") || name.EndsWith(".bin"))
+                || target == "json" && (name.EndsWith(".json") || name.EndsWith(".bin"))
+                || target == "dns" && (name.Contains("dns") || name.EndsWith(".bin"))
+                || target == "redis" && (name.Contains("redis") || name.EndsWith(".bin"))
+                || target == "pg" && (name.Contains("pg") || name.EndsWith(".bin"))
+                || target == "lexer" && (name.EndsWith(".vire") || name.EndsWith(".bin"))
+                || target == "handshake" && (name.Contains("http") || name.Contains("tls") || name.EndsWith(".bin"))
+                || target == "tls"
+                || target == "caps";
+            if (take) list.Add(File.ReadAllBytes(f));
+        }
     }
 
     static bool Expected(Exception ex)

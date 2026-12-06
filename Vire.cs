@@ -319,6 +319,11 @@ static class ListenHooks
     internal static string BindMode;
     internal static string Token;
     internal static string BlockToken;
+    internal static Action BeforeBeginAccept;
+    internal static Action BeforeAcceptWait;
+    internal static Action BeforeAcceptDecision;
+    internal static int CancelAcceptsEnded;
+    internal static int CancelAcceptsUnclosed;
 
     internal static void Reset()
     {
@@ -327,6 +332,11 @@ static class ListenHooks
         BindMode = null;
         Token = null;
         BlockToken = null;
+        BeforeBeginAccept = null;
+        BeforeAcceptWait = null;
+        BeforeAcceptDecision = null;
+        CancelAcceptsEnded = 0;
+        CancelAcceptsUnclosed = 0;
     }
 }
 

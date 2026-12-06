@@ -1,0 +1,27 @@
+{
+  "id": "dev-portal-go/session-unauth",
+  "source": "GET /api/auth/session with no page cookie. 307 /login. Exact Set-Cookie wire bytes stay BLOCKED. Dist bytes stay sandbox. PAYMENTS_ENABLED stays false.",
+  "headers_that_matter": [
+    "content-type",
+    "connection",
+    "x-content-type-options",
+    "cache-control",
+    "location"
+  ],
+  "cases": [
+    {
+      "name": "get_session_login_redirect",
+      "method": "GET",
+      "path": "/api/auth/session",
+      "status": 307,
+      "headers": {
+        "content-type": "application/json",
+        "connection": "close",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+        "location": "/login"
+      },
+      "body": "{\"status\":307,\"location\":\"/login\"}"
+    }
+  ]
+}

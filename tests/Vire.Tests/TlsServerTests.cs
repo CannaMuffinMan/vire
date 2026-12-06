@@ -510,10 +510,12 @@ public class TlsListenKeyMapTests
         Assert.DoesNotContain("Loopback", disposeSlice);
         Assert.DoesNotContain("Connect(", disposeSlice);
         string listen = File.ReadAllText(Path.Combine(root, "VireListen.cs"));
-        int cancel = listen.IndexOf("if (which != 0)", StringComparison.Ordinal);
+        int cancel = listen.IndexOf("TcpClient dropped", StringComparison.Ordinal);
         Assert.True(cancel >= 0);
-        string slice = listen.Substring(cancel, 280);
+        string slice = listen.Substring(cancel, Math.Min(2000, listen.Length - cancel));
         Assert.Contains("listener.Stop()", slice);
+        Assert.Contains("TcpClient dropped", slice);
+        Assert.Contains("dropped.Close()", slice);
         Assert.DoesNotContain("EndAcceptTcpClient(pending).Close()", slice);
         string work = Path.Combine(root, "data", "tls-key-map-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
@@ -561,6 +563,7 @@ public class TlsListenKeyMapTests
 sealed class TlsListenHost : IDisposable
 {
     public int Port;
+    public Exception ListenError;
     CancellationTokenSource cts;
     Thread thread;
     string folder;
@@ -585,7 +588,7 @@ sealed class TlsListenHost : IDisposable
         host.thread = new Thread(() =>
         {
             try { machine.ListenCoreTls(0, 1, host.cts.Token, absCert, absKey); }
-            catch (Exception ex) { host.listenError = ex; }
+            catch (Exception ex) { host.listenError = ex; host.ListenError = ex; }
         });
         host.thread.IsBackground = true;
         host.thread.Start();
@@ -598,6 +601,16 @@ sealed class TlsListenHost : IDisposable
         PortGuard.AssertAllowedPort(host.Port);
         Assert.InRange(host.Port, 1024, 65535);
         return host;
+    }
+
+    public bool Join(int ms)
+    {
+        return thread == null || thread.Join(ms);
+    }
+
+    public void Cancel()
+    {
+        if (cts != null) cts.Cancel();
     }
 
     public void Dispose()

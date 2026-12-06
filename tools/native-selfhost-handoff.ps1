@@ -169,7 +169,10 @@ $r = Invoke-Bounded -Name "gen1_host" -TimeoutSec 1800 -FilePath "dotnet" -Argum
 if ($savedBudget) { $env:VIRE_BUDGET = $savedBudget }
 if ($r.StdOut -notmatch "compiled") { throw "gen1_host missing compiled" }
 Convert-HexToExe $gen1Hex $gen1Exe
-Write-Output ("gen1_exe_bytes " + (Get-Item $gen1Exe).Length)
+$gen1Len = (Get-Item $gen1Exe).Length
+Write-Output ("gen1_exe_bytes " + $gen1Len)
+$gen1Cap = 999424
+if ($gen1Len -gt $gen1Cap) { throw "FAIL gen1 PE $gen1Len > $gen1Cap" }
 try { Unblock-File -Path $gen1Exe } catch { }
 Start-Sleep -Seconds 2
 try {
