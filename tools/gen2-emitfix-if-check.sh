@@ -6,10 +6,23 @@ cd "$ROOT"
 FAIL=103f189e54630f11a127907a84b91faa1b59375c
 FIX=tests/native/fixtures/gc-tagged-walk
 echo "source_pin_sha $FAIL"
+# Read the blob to completion. `git show | grep -q` under pipefail exits 141 when
+# grep stops at the first hit and git show is still writing (SIGPIPE). That
+# false-failed as "SOURCE_PIN_ONLY missing 33554432" even though this commit
+# spells the 32MB rt_alloc bound as `emitU32 with image, 33554432`.
+old=$(git show "$FAIL:src/rt-more.vire") || { echo "SOURCE_PIN_ONLY cannot read $FAIL:src/rt-more.vire" >&2; exit 1; }
+case "$old" in
+  *rt_gc_mark_pin*) echo "SOURCE_PIN_ONLY pin already tagged" >&2; exit 1 ;;
+esac
+case "$old" in
+  *rt_gc_fwd_one*) echo "SOURCE_PIN_ONLY pin already has fwd" >&2; exit 1 ;;
+esac
+case "$old" in
+  *'emitU32 with image, 33554432'*) ;;
+  *) echo "SOURCE_PIN_ONLY missing emitU32 with image, 33554432" >&2; exit 1 ;;
+esac
 echo "SOURCE_PIN_ONLY at $FAIL: rt-more is untagged (no rt_gc_mark_pin/rt_gc_fwd_one) and emits 33554432."
-if git show "$FAIL:src/rt-more.vire" | grep -F -q 'rt_gc_mark_pin'; then echo "SOURCE_PIN_ONLY pin already tagged" >&2; exit 1; fi
-if git show "$FAIL:src/rt-more.vire" | grep -F -q 'rt_gc_fwd_one'; then echo "SOURCE_PIN_ONLY pin already has fwd" >&2; exit 1; fi
-git show "$FAIL:src/rt-more.vire" | grep -F -q 'emitU32 with image, 33554432' || { echo "SOURCE_PIN_ONLY missing 33554432" >&2; exit 1; }
+echo "SOURCE_PIN_ONLY arena_emit=emitU32 with image, 33554432"
 test -f "$FIX/rt-ws.vire"
 test -f "$FIX/compile-native.vire"
 ws=$(sha256sum "$FIX/rt-ws.vire" | awk '{print $1}')

@@ -4,6 +4,9 @@
 # That source pin is load-independent. Runtime gen1!=gen2 on that SHA is not.
 # PASS_AFTER: fixture compiler on HEAD rt-more (pin ambiguous, update tagged only)
 # plus HEAD pe.vire so F5 MoveFileExA (iat_mv) is in the fixture IAT map.
+# The pinned fixture compile-native is what the worktree runs. It is not HEAD
+# compile-native, and it is not paired with 103f189 pe.vire. If HEAD pe.vire
+# calls emitPeClockUnix, that definition is loaded from HEAD rt-linux.vire.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
@@ -47,6 +50,34 @@ function Patch-HandoffWs([string]$Tree) {
             '@("src/rt-net.vire", "data/src/rt-net.vire"),' + "`r`n" + '    @("src/rt-ws.vire", "data/src/rt-ws.vire"),')
         if ($hp -notmatch "rt-ws.vire") { throw "could not patch selfhost handoff to copy rt-ws" }
     }
+    # 103f189 stages net blobs only. Packed HEAD rt-more reads data/src/rt-more-*.txt
+    # while emitMore runs, which is line 179 of the loader (rt-more-names.txt).
+    if ($hp -notmatch "rt-more-blob.txt") {
+        $oldBlobs = @'
+    "rt-net-json-blob.txt", "rt-net-json-pins.txt", "rt-net-json-fixes.txt"
+)) {
+'@
+        $newBlobs = @'
+    "rt-net-json-blob.txt", "rt-net-json-pins.txt", "rt-net-json-fixes.txt",
+    "rt-more-blob.txt", "rt-more-pins.txt", "rt-more-fixes.txt", "rt-more-names.txt"
+)) {
+'@
+        $oldPair = @'
+    @("src/rt-net-json-fixes.txt", "data/src/rt-net-json-fixes.txt")
+)
+'@
+        $newPair = @'
+    @("src/rt-net-json-fixes.txt", "data/src/rt-net-json-fixes.txt"),
+    @("src/rt-more-blob.txt", "data/src/rt-more-blob.txt"),
+    @("src/rt-more-pins.txt", "data/src/rt-more-pins.txt"),
+    @("src/rt-more-fixes.txt", "data/src/rt-more-fixes.txt"),
+    @("src/rt-more-names.txt", "data/src/rt-more-names.txt")
+)
+'@
+        if (-not $hp.Contains($oldBlobs)) { throw "could not patch selfhost handoff blob copy for packed rt-more" }
+        if (-not $hp.Contains($oldPair)) { throw "could not patch selfhost handoff stage pairs for packed rt-more" }
+        $hp = $hp.Replace($oldBlobs, $newBlobs).Replace($oldPair, $newPair)
+    }
     if ($hp -notmatch "gen_hex_first_body_diff") {
         $hp = $hp.Replace(
             'if ($h1 -ne $h2) { throw "gen1/gen2 SHA-256 differ" }',
@@ -87,11 +118,78 @@ function Install-SameCompiler([string]$Tree, [bool]$FixedGc) {
         [IO.File]::WriteAllBytes($path, $ws)
     }
     if ($FixedGc) {
-        foreach ($rel in @("src/rt-more.vire", "data/src/rt-more.vire", "src/pe.vire", "data/src/pe.vire")) {
-            [IO.File]::Copy((Join-Path $Root $rel), (Join-Path $Tree $rel), $true)
+        foreach ($rel in @(
+            "src/rt-more.vire", "data/src/rt-more.vire",
+            "src/rt-more-blob.txt", "data/src/rt-more-blob.txt",
+            "src/rt-more-pins.txt", "data/src/rt-more-pins.txt",
+            "src/rt-more-fixes.txt", "data/src/rt-more-fixes.txt",
+            "src/rt-more-names.txt", "data/src/rt-more-names.txt",
+            "src/pe.vire", "data/src/pe.vire"
+        )) {
+            $dst = Join-Path $Tree $rel
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+            [IO.File]::Copy((Join-Path $Root $rel), $dst, $true)
+        }
+        # HEAD pe.vire (clock_unix) calls emitPeClockUnix. The fixture compiler
+        # loads pe.vire, asm, rt, rt-more, rt-net, and rt-ws only. 103f189
+        # rt-linux.vire does not define emitPeClockUnix, so hello_host died at
+        # pe.vire's call. Bring HEAD's definition into that load set. Do not
+        # compile HEAD compile-native against the historical pe.vire.
+        Install-ClockUnixDef $Tree
+    }
+    $cnPath = Join-Path $Tree "compile-native.vire"
+    $pePath = Join-Path $Tree "src/pe.vire"
+    $cnText = [IO.File]::ReadAllText($cnPath)
+    $peText = [IO.File]::ReadAllText($pePath)
+    $gotCn = (Get-FileHash -Algorithm SHA256 -LiteralPath $cnPath).Hash
+    $wantCn = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $FixDir "compile-native.vire")).Hash
+    if ($gotCn -ne $wantCn) { throw "worktree compile-native is not the pinned fixture" }
+    if ($cnText.Contains("clock_unix") -or $cnText.Contains("emitPeClockUnix")) {
+        if (-not $peText.Contains("emitPeClockUnix") -and -not $peText.Contains("GetSystemTimeAsFileTime")) {
+            throw "refusing to compile clock_unix compile-native against 103f189 pe.vire"
         }
     }
     Patch-HandoffWs $Tree
+}
+
+function Install-ClockUnixDef([string]$Tree) {
+    $needs = $false
+    foreach ($rel in @("src/pe.vire", "data/src/pe.vire")) {
+        $path = Join-Path $Tree $rel
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $t = [IO.File]::ReadAllText($path)
+        if ($t.Contains("emitPeClockUnix") -and ($t -notmatch "define emitPeClockUnix")) { $needs = $true }
+    }
+    if (-not $needs) {
+        Write-Output "fixture_isolated compile-native is the pinned fixture; pe.vire does not call emitPeClockUnix"
+        return
+    }
+    foreach ($rel in @("src/rt-linux.vire", "data/src/rt-linux.vire")) {
+        $src = Join-Path $Root $rel
+        if (-not (Test-Path -LiteralPath $src)) { throw "HEAD pe.vire calls emitPeClockUnix but $rel is missing" }
+        $body = [IO.File]::ReadAllText($src)
+        if ($body -notmatch "define emitPeClockUnix") { throw "HEAD $rel does not define emitPeClockUnix" }
+        $dst = Join-Path $Tree $rel
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+        [IO.File]::Copy($src, $dst, $true)
+    }
+    foreach ($rel in @("src/pe.vire", "data/src/pe.vire")) {
+        $path = Join-Path $Tree $rel
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $t = [IO.File]::ReadAllText($path)
+        if ($t.Contains('use "src/rt-linux.vire"')) { continue }
+        $nl = "`n"
+        if ($t.Contains("`r`n")) { $nl = "`r`n" }
+        $use = 'use "src/rt.vire"'
+        if ($t.Contains($use)) {
+            $t = $t.Replace($use, ($use + $nl + 'use "src/rt-linux.vire"'))
+        } else {
+            $t = 'use "src/rt-linux.vire"' + $nl + $t
+        }
+        $utf8 = New-Object System.Text.UTF8Encoding $false
+        [IO.File]::WriteAllText($path, $t, $utf8)
+    }
+    Write-Output "fixture_isolated pinned compile-native; HEAD pe.vire loads HEAD rt-linux emitPeClockUnix (not 103f189 pe)"
 }
 
 function Get-HandoffSha([string]$Text, [string]$Kind) {

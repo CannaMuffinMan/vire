@@ -1,0 +1,20 @@
+{
+  "id": "rpc-portal-go/dist-sandbox",
+  "source": "GET / when dist is the public sandbox data/rebuild-dist/index.html, not private Next output. parse_only: unauth sidecar guest is invoked without a dist root.",
+  "parse_only": true,
+  "headers_that_matter": [
+    "content-type"
+  ],
+  "cases": [
+    {
+      "name": "get_root_sandbox_html",
+      "method": "GET",
+      "path": "/",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html"
+      },
+      "body": "<!doctype html><html><head><title>FCG</title></head><body>portal-index</body></html>"
+    }
+  ]
+}
