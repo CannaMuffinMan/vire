@@ -308,6 +308,42 @@ public class HarnessTests
     }
 
     [Fact]
+    public void LogRedactGuestHidesGeneratedToken()
+    {
+        string root = FindRoot();
+        string fixture = "l11probe" + Guid.NewGuid().ToString("N");
+        Assert.True(fixture.Length >= 8, "fixture shorter than 8");
+        string stage = Path.Combine(Path.GetTempPath(), "vire-l11-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(stage, "src"));
+        File.Copy(Path.Combine(root, "src", "rt-log.vire"), Path.Combine(stage, "src", "rt-log.vire"));
+        File.Copy(Path.Combine(root, "tests", "native", "log-redact.vire"), Path.Combine(stage, "log-redact.vire"));
+        string dll = Path.Combine(AppContext.BaseDirectory, "vire.dll");
+        Assert.True(File.Exists(dll), "vire.dll missing next to the test assembly");
+        try
+        {
+            ProcessStartInfo info = new ProcessStartInfo();
+            info.FileName = "dotnet";
+            info.Arguments = "exec \"" + dll + "\" \"" + Path.Combine(stage, "log-redact.vire") + "\" \"FCG_API_TOKEN=" + fixture + "\"";
+            info.WorkingDirectory = stage;
+            info.RedirectStandardOutput = true;
+            info.RedirectStandardError = true;
+            info.UseShellExecute = false;
+            Process process = Process.Start(info);
+            Assert.NotNull(process);
+            string stdout = process.StandardOutput.ReadToEnd();
+            string stderr = process.StandardError.ReadToEnd();
+            Assert.True(process.WaitForExit(30000), "log-redact timed out");
+            Assert.True(process.ExitCode == 0, stdout + stderr);
+            Assert.Contains("probe token=***", stdout);
+            Assert.DoesNotContain(fixture, stdout);
+        }
+        finally
+        {
+            if (Directory.Exists(stage)) Directory.Delete(stage, true);
+        }
+    }
+
+    [Fact]
     public void GitTracksNoBinaries()
     {
         string root = FindRoot();

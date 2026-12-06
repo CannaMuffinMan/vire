@@ -1,0 +1,217 @@
+~ Fixture key is TEST-ONLY (label must contain "TEST KEY"). No admin password.
+use "src/rt-aes.vire"
+
+define nibble with ch
+  let digits be "0123456789abcdef"
+  let p be find with digits, ch
+  if p < 0
+    return 0 - 1
+  end
+  return p
+end
+
+define times16 with n
+  let v be n + n
+  let v be v + v
+  let v be v + v
+  let v be v + v
+  return v
+end
+
+define hex_to_bytes with raw
+  let n be length with raw
+  if (n % 2) != 0
+    return ["bad", "odd hex"]
+  end
+  let out be []
+  let i be 0
+  while i < n
+    let hi be nibble with (raw at i)
+    let i1 be i + 1
+    let lo be nibble with (raw at i1)
+    if hi < 0
+      return ["bad", "bad hex"]
+    end
+    if lo < 0
+      return ["bad", "bad hex"]
+    end
+    push with out, ((times16 with hi) + lo)
+    let i be i + 2
+  end
+  return ["ok", out]
+end
+
+define ascii_bytes with text
+  let table be " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+  let out be []
+  let i be 0
+  let n be length with text
+  while i < n
+    let ch be text at i
+    let p be find with table, ch
+    if p < 0
+      return ["bad", "non-ascii"]
+    end
+    push with out, (p + 32)
+    let i be i + 1
+  end
+  return ["ok", out]
+end
+
+define need_text with doc, name
+  try
+    return doc at name
+  miss
+    say "missing " + name
+    halt with 1
+  end
+end
+
+define reject_open with tag, got, why
+  if (got at 0) == "bad"
+    if (length with got) == 2
+      if (got at 1) == why
+        if why == "authentication failed"
+          say tag + " REJECT authentication failed"
+          return 0
+        end
+        if why == "truncated blob"
+          say tag + " REJECT truncated blob"
+          return 0
+        end
+      end
+    end
+  end
+  say tag + " FAIL closed"
+  return 1
+end
+
+define cat_blob with ct, tag
+  let blob be aesCopyN with ct
+  let i be 0
+  let n be length with tag
+  while i < n
+    push with blob, (tag at i)
+    let i be i + 1
+  end
+  return blob
+end
+
+define open_blob with key, nonce, aad, blob
+  let n be length with blob
+  if n < 16
+    return ["bad", "truncated blob"]
+  end
+  let split be n - 16
+  let ct be slice with blob, 0, split
+  let tag be slice with blob, split, n
+  return aes_gcm_open with key, nonce, ct, aad, tag
+end
+
+define main
+  let fails be 0
+  let raw be read with "data/rebuild-vault-fixture.json"
+  let doc be parse with raw
+  let label be need_text with doc, "label"
+  if (find with label, "TEST KEY") < 0
+    say "fixture label must name TEST KEY"
+    halt with 1
+  end
+  let keyGot be hex_to_bytes with (need_text with doc, "key_hex")
+  if (keyGot at 0) != "ok"
+    say "key_hex FAIL " + (keyGot at 1)
+    halt with 1
+  end
+  let nonceGot be hex_to_bytes with (need_text with doc, "nonce_hex")
+  if (nonceGot at 0) != "ok"
+    say "nonce_hex FAIL " + (nonceGot at 1)
+    halt with 1
+  end
+  let ptGot be ascii_bytes with (need_text with doc, "plaintext")
+  if (ptGot at 0) != "ok"
+    say "plaintext FAIL " + (ptGot at 1)
+    halt with 1
+  end
+  let aadGot be ascii_bytes with (need_text with doc, "aad")
+  if (aadGot at 0) != "ok"
+    say "aad FAIL " + (aadGot at 1)
+    halt with 1
+  end
+  let key be keyGot at 1
+  let nonce be nonceGot at 1
+  let pt be ptGot at 1
+  let aad be aadGot at 1
+  let sealed be aes_gcm_seal with key, nonce, pt, aad
+  if (sealed at 0) != "ok"
+    say "seal FAIL " + (sealed at 1)
+    halt with 1
+  end
+  let ct be sealed at 1
+  let tag be sealed at 2
+  let blob be cat_blob with ct, tag
+  let opened be open_blob with key, nonce, aad, blob
+  if (opened at 0) != "ok"
+    say "open FAIL closed"
+    let fails be fails + 1
+  end
+  if (opened at 0) == "ok"
+    if (hex with (opened at 1)) == (hex with pt)
+      say "VAULT ROUNDTRIP PASS"
+    end
+    if (hex with (opened at 1)) != (hex with pt)
+      say "VAULT ROUNDTRIP FAIL"
+      let fails be fails + 1
+    end
+  end
+  if (length with pt) < 16
+    say "PLAINTEXT BLOB FAIL closed"
+    let fails be fails + 1
+  end
+  if (length with pt) >= 16
+    let plainGot be open_blob with key, nonce, aad, pt
+    let nfail be reject_open with "PLAINTEXT BLOB", plainGot, "authentication failed"
+    let fails be fails + nfail
+  end
+  if (length with ct) < 16
+    say "TAG STRIPPED FAIL closed"
+    let fails be fails + 1
+  end
+  if (length with ct) >= 16
+    let stripped be open_blob with key, nonce, aad, ct
+    let nfail be reject_open with "TAG STRIPPED", stripped, "authentication failed"
+    let fails be fails + nfail
+  end
+  if (length with blob) < 1
+    say "CT TAMPER FAIL closed"
+    let fails be fails + 1
+  end
+  if (length with blob) >= 1
+    let badCtBlob be aesCopyN with blob
+    put (aesXor8 with (badCtBlob at 0), 1) into badCtBlob at 0
+    let ctGot be open_blob with key, nonce, aad, badCtBlob
+    let nfail be reject_open with "CT TAMPER", ctGot, "authentication failed"
+    let fails be fails + nfail
+  end
+  let badTagBlob be aesCopyN with blob
+  let last be (length with badTagBlob) - 1
+  put (aesXor8 with (badTagBlob at last), 1) into badTagBlob at last
+  let tagGot be open_blob with key, nonce, aad, badTagBlob
+  let nfail be reject_open with "TAG TAMPER", tagGot, "authentication failed"
+  let fails be fails + nfail
+  let badNonce be aesCopyN with nonce
+  put (aesXor8 with (badNonce at 0), 1) into badNonce at 0
+  let nonceTamp be aes_gcm_open with key, badNonce, ct, aad, tag
+  let nfail be reject_open with "NONCE TAMPER", nonceTamp, "authentication failed"
+  let fails be fails + nfail
+  let short be slice with blob, 0, 15
+  let truncGot be open_blob with key, nonce, aad, short
+  let nfail be reject_open with "TRUNCATED BLOB", truncGot, "truncated blob"
+  let fails be fails + nfail
+  if fails == 0
+    say "VAULT GUEST PASS"
+  end
+  if fails != 0
+    say "VAULT GUEST FAIL " + (text with fails)
+    halt with 1
+  end
+end

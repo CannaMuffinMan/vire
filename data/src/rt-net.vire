@@ -310,7 +310,6 @@ define parkNet with image, labels
   parkMsg with image, labels, "txt_locp", "\"location\":\"/partners\""
   parkMsg with image, labels, "txt_locs", "\"location\":\"/sop\"}"
   parkMsg with image, labels, "txt_locm", "\"location\":\"/sop/access?next=/sop/media-lab\""
-  parkMsg with image, labels, "txt_adsense", "\"adsenseClientId\""
   pin with labels, "txt_hdr2", image
   let hdr2 be "\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n\r\n"
   let image be emitU64 with image, (length with hdr2)
@@ -443,8 +442,7 @@ define emitLandingHttp with image, fixes, labels, base
   put (labels at "rt_net_statusof") into labels at "rt_net_statusof_blob"
   pin with labels, "rt_net_has", image
   let image be emitPro with image
-  emitList with image, [72, 137, 77, 248, 72, 137, 85, 240, 49, 192]
-  emitList with image, [72, 133, 201]
+  emitList with image, [72, 137, 77, 248, 72, 137, 85, 240, 49, 192, 72, 133, 201]
   emitJcc with image, fixes, 132, "land_has_done"
   emitList with image, [72, 133, 210]
   emitJcc with image, fixes, 132, "land_has_done"
@@ -460,8 +458,7 @@ define emitLandingHttp with image, fixes, labels, base
   pin with labels, "land_has_j", image
   emitList with image, [72, 139, 85, 240, 76, 139, 10, 76, 57, 77, 224]
   emitJcc with image, fixes, 131, "land_has_yes"
-  emitList with image, [72, 139, 77, 248, 76, 141, 81, 8, 76, 3, 85, 232, 76, 3, 85, 224, 69, 15, 182, 18]
-  emitList with image, [72, 139, 85, 240, 76, 141, 90, 8, 76, 3, 93, 224, 69, 15, 182, 27, 69, 56, 218]
+  emitList with image, [72, 139, 77, 248, 76, 141, 81, 8, 76, 3, 85, 232, 76, 3, 85, 224, 69, 15, 182, 18, 72, 139, 85, 240, 76, 141, 90, 8, 76, 3, 93, 224, 69, 15, 182, 27, 69, 56, 218]
   emitJcc with image, fixes, 133, "land_has_next"
   emitList with image, [72, 255, 69, 224]
   emitJmpTo with image, fixes, "land_has_j"
@@ -477,8 +474,7 @@ define emitLandingHttp with image, fixes, labels, base
   emitEpi with image
   pin with labels, "rt_net_statusof", image
   let image be emitPro with image
-  emitList with image, [72, 137, 77, 248, 76, 137, 69, 240]
-  emitList with image, [77, 133, 192]
+  emitList with image, [72, 137, 77, 248, 76, 137, 69, 240, 77, 133, 192]
   emitJcc with image, fixes, 132, "land_st_blob"
   emitList with image, [76, 137, 193, 72, 141, 21]
   emitRel with image, fixes, "txt_held"
@@ -659,31 +655,20 @@ define emitLandingHttp with image, fixes, labels, base
   ~ Packed land_ws_send maps 101 then sendhttp JSON when JSON has no "port".
   ~ Host VireWs.Answer echos in-process. Overlay the no-port jz (blob+8216).
   pin with labels, "land_ws_echo", image
-  emitList with image, [72, 139, 77, 232]
-  emitList with image, [72, 141, 21]
+  emitList with image, [72, 139, 77, 232, 72, 141, 21]
   emitRel with image, fixes, "txt_portk"
   emitCallTo with image, fixes, "rt_net_has"
   emitList with image, [133, 192]
   emitJcc with image, fixes, 133, "land_ws_port_resume"
-  emitList with image, [72, 139, 69, 224]
-  emitList with image, [72, 139, 8]
-  emitList with image, [72, 137, 13]
+  emitList with image, [72, 139, 69, 224, 72, 139, 8, 72, 137, 13]
   emitRel with image, fixes, "ws_cli"
-  emitList with image, [72, 139, 69, 224]
-  emitList with image, [72, 139, 80, 8]
-  emitList with image, [72, 137, 85, 216]
-  emitList with image, [72, 139, 69, 224]
-  emitList with image, [76, 139, 64, 24]
-  emitList with image, [76, 137, 69, 208]
-  emitList with image, [185]
+  emitList with image, [72, 139, 69, 224, 72, 139, 80, 8, 72, 137, 85, 216, 72, 139, 69, 224, 76, 139, 64, 24, 76, 137, 69, 208, 185]
   emitU32 with image, 8210
   emitCallTo with image, fixes, "rt_alloc"
   emitLeaf with image
-  emitList with image, [72, 141, 72, 8]
-  emitList with image, [72, 137, 13]
+  emitList with image, [72, 141, 72, 8, 72, 137, 13]
   emitRel with image, fixes, "ws_hbuf"
-  emitList with image, [76, 139, 69, 208]
-  emitList with image, [76, 137, 5]
+  emitList with image, [76, 139, 69, 208, 76, 137, 5]
   emitRel with image, fixes, "ws_hlen"
   emitList with image, [72, 139, 85, 216]
   emitCallTo with image, fixes, "rt_memcpy"
@@ -703,6 +688,29 @@ define emitLandingHttp with image, fixes, labels, base
   push with fixes, {"at": (base + 8192), "to": "land_ws_echo"}
   push with fixes, {"at": (base + 8216), "to": "land_ws_echo"}
   push with fixes, {"at": (base + 8229), "to": "land_ws_echo"}
+  ~ Wrap fn_route so empty trap (number with (args at 0)) sends 500 and
+  ~ returns to listen_loop instead of rt_fail_exit. Overlay the 5-byte
+  ~ call at blob+2752. last packed fix at 2753 is replaced below.
+  pin with labels, "pr_route_wrap", image
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "pr_route_catch"
+  emitCallTo with image, fixes, "rt_trap_push"
+  emitCallTo with image, fixes, "fn_route"
+  emitCallTo with image, fixes, "rt_trap_pop"
+  emitJmpTo with image, fixes, "pr_route_cont"
+  pin with labels, "pr_route_catch", image
+  ~ rt_fail restores r13 with 3 args + error (64). r15 still has route
+  ~ save_frame (rt_restore_frame is at packed 2757, which we skip).
+  emitCallTo with image, fixes, "rt_restore_frame"
+  emitList with image, [73, 131, 237, 64]
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "txt_err500"
+  emitList with image, [73, 137, 192, 72, 139, 77, 248, 72, 139, 9, 186, 244, 1, 0, 0]
+  emitCallTo with image, fixes, "rt_net_sendhttp"
+  emitList with image, [201, 195]
+  put (base + 2757) into labels at "pr_route_cont"
+  put 233 into image at (base + 2752)
+  push with fixes, {"at": (base + 2753), "to": "pr_route_wrap"}
   return image
 end
 
@@ -748,18 +756,13 @@ define emitTcpClient with image, fixes, labels
   emitList with image, [72, 131, 248, 255, 15, 132]
   emitRel with image, fixes, "conn_fail"
   ~ Same sockaddr layout as rt_listen (rbp-48). htons via xchg al,ah.
-  emitList with image, [72, 137, 69, 240, 72, 199, 69, 208, 0, 0, 0, 0]
-  emitList with image, [72, 199, 69, 216, 0, 0, 0, 0, 198, 69, 208, 2]
-  emitList with image, [139, 69, 232, 102, 134, 224, 102, 137, 69, 210]
-  emitList with image, [198, 69, 212, 127, 198, 69, 213, 0, 198, 69, 214, 0, 198, 69, 215, 1]
-  emitList with image, [72, 139, 77, 240, 72, 141, 85, 208, 65, 184]
+  emitList with image, [72, 137, 69, 240, 72, 199, 69, 208, 0, 0, 0, 0, 72, 199, 69, 216, 0, 0, 0, 0, 198, 69, 208, 2, 139, 69, 232, 102, 134, 224, 102, 137, 69, 210, 198, 69, 212, 127, 198, 69, 213, 0, 198, 69, 214, 0, 198, 69, 215, 1, 72, 139, 77, 240, 72, 141, 85, 208, 65, 184]
   emitU32 with image, 16
   let image be emitIat with image, fixes, "iat_cn"
   emitList with image, [133, 192, 15, 133]
   emitRel with image, fixes, "conn_close"
   ~ SO_RCVTIMEO / SO_SNDTIMEO 5000ms. Win DWORD; Linux stub_ss maps to timeval.
-  emitList with image, [199, 69, 184, 136, 19, 0, 0]
-  emitList with image, [72, 139, 77, 240, 186]
+  emitList with image, [199, 69, 184, 136, 19, 0, 0, 72, 139, 77, 240, 186]
   emitU32 with image, 65535
   emitList with image, [65, 184]
   emitU32 with image, 4102
@@ -809,8 +812,7 @@ define emitTcpClient with image, fixes, labels
   emitRel with image, fixes, "send_bad"
   emitList with image, [72, 131, 250, 1, 15, 133]
   emitRel with image, fixes, "send_closed"
-  emitList with image, [76, 137, 77, 240]
-  emitList with image, [72, 139, 13]
+  emitList with image, [76, 137, 77, 240, 72, 139, 13]
   emitRel with image, fixes, "tcp_socks"
   emitList with image, [72, 133, 201, 15, 132]
   emitRel with image, fixes, "send_closed"

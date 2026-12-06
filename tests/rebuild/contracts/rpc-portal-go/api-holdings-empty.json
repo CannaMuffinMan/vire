@@ -1,0 +1,20 @@
+{
+  "id": "rpc-portal-go/api-holdings-empty",
+  "source": "GET /api/holdings empty entries when a node is configured but no address env is set. Keys source,totalBalance,entries. No addresses. parse_only: outbound node and live updatedAt stay BLOCKED.",
+  "parse_only": true,
+  "headers_that_matter": [
+    "content-type"
+  ],
+  "cases": [
+    {
+      "name": "get_api_holdings_empty_entries",
+      "method": "GET",
+      "path": "/api/holdings",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"source\":\"fcgbc-node\",\"totalBalance\":\"0\",\"entries\":[]}"
+    }
+  ]
+}
