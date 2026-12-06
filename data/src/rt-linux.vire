@@ -1,5 +1,7 @@
 ~ Linux x86-64 syscall shims. Win64 callers, raw syscalls, no libc.
 
+use "src/rt-signal.vire"
+
 define emitLeaRdi with image, fixes, name
   let image be emitHex with image, "488d3d"
   let image be emitRel with image, fixes, name
@@ -535,22 +537,39 @@ define emitLinuxNetStubs with image, fixes, labels
   let image be emitHex with image, "c3"
 
   pin with labels, "stub_ac", image
+  let image be emitCmpByte with image, fixes, "sig_drain", 0
+  let image be emitJcc with image, fixes, 133, "ac_exit"
   let image be emitHex with image, "89cf4889d64c89c2"
+  pin with labels, "ac_retry", image
   let image be emitSys with image, 43
+  let image be emitHex with image, "4883f8fc"
+  let image be emitJcc with image, fixes, 133, "ac_map"
+  let image be emitCmpByte with image, fixes, "sig_drain", 0
+  let image be emitJcc with image, fixes, 132, "ac_retry"
+  pin with labels, "ac_exit", image
+  let image be emitHex with image, "31c9"
+  let image be emitJmpTo with image, fixes, "stub_ep"
+  pin with labels, "ac_map", image
   let image be emitSysNeg1 with image
   let image be emitHex with image, "c3"
 
   pin with labels, "stub_rv", image
   let image be emitHex with image, "554889e589cf4889d64489c24d89ca"
+  pin with labels, "rv_again", image
   let image be emitHex with image, "4d31c04d31c9"
   let image be emitSys with image, 45
+  let image be emitHex with image, "4883f8fc"
+  let image be emitJcc with image, fixes, 132, "rv_again"
   let image be emitSysNeg1 with image
   let image be emitHex with image, "5dc3"
 
   pin with labels, "stub_sd", image
   let image be emitHex with image, "554889e589cf4889d64489c24d89ca"
+  pin with labels, "sd_again", image
   let image be emitHex with image, "4d31c04d31c9"
   let image be emitSys with image, 44
+  let image be emitHex with image, "4883f8fc"
+  let image be emitJcc with image, fixes, 132, "sd_again"
   let image be emitSysNeg1 with image
   let image be emitHex with image, "5dc3"
 
