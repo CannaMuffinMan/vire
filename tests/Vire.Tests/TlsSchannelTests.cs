@@ -699,7 +699,7 @@ public class TlsSchannelTests
             Assert.DoesNotContain("emitMovImm32At with image, fixes, \"tls_indesc4\", 4", peSrc);
             Assert.Contains("iat_fcb", hs);
             Assert.Contains("emitU32 with image, 114972", peSrc);
-            Assert.Contains("emitU32 with image, 49436", peSrc);
+            Assert.DoesNotContain("emitU32 with image, 49436", peSrc);
             Assert.DoesNotContain("emitU32 with image, 98652", peSrc);
             Assert.Contains("198, 0, 108, 198, 64, 1, 111, 198, 64, 2, 61", peSrc);
             Assert.Contains("198, 64, 12, 104, 198, 64, 13, 105, 198, 64, 14, 61", peSrc);
@@ -1934,8 +1934,10 @@ public class TlsSchannelTests
         Assert.DoesNotContain("255, 37", sacOnly);
         string ps1 = File.ReadAllText(Path.Combine(root, "tools", "tls-schannel-windows.ps1"));
         int tls10 = ps1.IndexOf("tls10-fail", StringComparison.Ordinal);
+        int plain = ps1.IndexOf("pe_plaintext_fail_closed", StringComparison.Ordinal);
         int getHealth = ps1.IndexOf("tls_send with h, \"GET /health", StringComparison.Ordinal);
-        Assert.True(tls10 >= 0 && getHealth > tls10, "harness order must stay tls10-fail then GET");
+        Assert.True(tls10 >= 0 && plain > tls10 && getHealth > plain, "harness order must stay tls10-fail, plaintext, then GET");
+        Assert.DoesNotContain("TODO(VIRE-FINISH-NOW)", ps1);
 
         string work = Path.Combine(root, "data", "tls-badhello", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
@@ -2055,7 +2057,8 @@ public class TlsSchannelTests
     {
         string root = DualMode.FindRoot();
         string peSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
-        Assert.Contains("emitU32 with image, 49436", peSrc);
+        Assert.Contains("emitU32 with image, 114972", peSrc);
+        Assert.DoesNotContain("emitU32 with image, 49436", peSrc);
         Assert.Contains("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
         Assert.Contains("rt_net_sendall", peSrc);
         string work = Path.Combine(root, "data", "tls-httpclient", Guid.NewGuid().ToString("N"));
