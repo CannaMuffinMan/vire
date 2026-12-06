@@ -1,0 +1,57 @@
+# Measured seconds between check completions in the selfhost log.
+# Run 47514221841, job 145656032414, ubuntu-latest, one run, 2026-12-05.
+# The step native-gc-kind-check.sh was 12277s of the 12310s job.
+# tah:300 was a 40-loop guest (1749.6s). #212 samples one loop and kills at 300s.
+# The schedule uses that 300s cap so a shard is not planned past the kill.
+gc-kind-stress	9.7
+gc-split-nopressure	25.1
+textcat:300	210.5
+replace:300	255.3
+hex:300	101.1
+take_arg:300	254.6
+split:300	100.9
+to_text:300	87.2
+add:300	91.0
+keys:300	89.2
+extend:300	88.7
+textcat:470	295.3
+replace:470	381.4
+hex:470	149.3
+take_arg:470	393.0
+split:470	232.8
+to_text:470	135.9
+add:470	140.1
+keys:470	135.8
+extend:470	136.8
+textcat:478	302.5
+replace:478	387.4
+hex:478	153.6
+take_arg:478	385.0
+split:478	230.9
+to_text:478	140.4
+add:478	140.6
+keys:478	140.3
+extend:478	139.9
+textcat:482	303.2
+replace:482	387.7
+hex:482	241.9
+take_arg:482	384.6
+split:482	239.1
+to_text:482	141.7
+add:482	141.4
+keys:482	139.3
+extend:482	138.8
+textcat:490	317.0
+replace:490	395.7
+hex:490	245.8
+take_arg:490	396.1
+split:490	243.3
+to_text:490	143.6
+add:490	145.3
+keys:490	144.2
+extend:490	143.3
+tt:300	229.4
+mt:300	115.8
+tt:470	310.2
+mt:470	245.8
+tah:300	300
