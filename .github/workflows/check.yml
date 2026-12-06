@@ -48,6 +48,9 @@ jobs:
       - run: docker run --rm vire tests.vire
   selfhost:
     runs-on: ubuntu-latest
+    # The nearfull Unicorn matrix is a few hours. 330 fails a stuck emu
+    # before the 6h default. tah itself is killed at 300s inside the script.
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
         with:
