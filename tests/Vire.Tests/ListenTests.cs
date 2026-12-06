@@ -224,6 +224,101 @@ public class ListenTests : IDisposable
         }
     }
 
+    [Fact]
+    public void CapabilitiesCacheControlComesFromTheContractFile()
+    {
+        string root = RepoRoot();
+        string contractPath = Path.Combine(root, "tests", "rebuild", "contracts", "listen-reply-extra.txt");
+        string contract = File.ReadAllText(contractPath);
+        string want = null;
+        foreach (string raw in contract.Split('\n'))
+        {
+            string line = raw.Split('#')[0].Trim();
+            if (!line.StartsWith("route ")) continue;
+            string[] part = line.Substring(6).Split(new char[] { ' ' }, 4);
+            if (part.Length == 4 && part[0] == "GET" && part[1] == "/api/capabilities" && part[2] == "Cache-Control")
+                want = part[3].Trim();
+        }
+        Assert.False(string.IsNullOrEmpty(want));
+        Assert.Contains("name X-Frame-Options", contract);
+        Assert.Contains("name Content-Type", contract);
+        foreach (string rel in new string[] { "VireListen.cs", "src/rt-net.vire", "tools/pack-listen-reply-extra.py" })
+        {
+            string source = File.ReadAllText(Path.Combine(root, rel));
+            Assert.DoesNotContain("X-Frame-Options", source);
+            Assert.DoesNotContain("Referrer-Policy", source);
+            Assert.DoesNotContain("Permissions-Policy", source);
+            Assert.DoesNotContain(want, source);
+        }
+        using (ListenHost four = ListenHost.Start(string.Join("\n", new string[]
+        {
+            "define route with method, path, body, head",
+            "  if path == \"/api/capabilities\"",
+            "    return \"{\\\"node\\\":false}\"",
+            "  end",
+            "  return \"{\\\"ok\\\":true}\"",
+            "end",
+            "define main",
+            "  listen with 0",
+            "end",
+            ""
+        })))
+        {
+        string cap = HeaderBytes(four.Port, "/api/capabilities");
+        string rootPath = HeaderBytes(four.Port, "/");
+        Assert.Contains("Cache-Control: " + want + "\r\n", cap);
+        Assert.DoesNotContain("no-store", cap);
+        Assert.Contains("Cache-Control: no-store\r\n", rootPath);
+        Assert.DoesNotContain("X-Frame-Options", cap);
+        Assert.DoesNotContain("charset", cap);
+        Assert.Contains("Content-Type: application/json\r\n", cap);
+        }
+    }
+
+    static string HeaderBytes(int port, string path)
+    {
+        using (TcpClient client = new TcpClient())
+        {
+            client.Connect("127.0.0.1", port);
+            NetworkStream stream = client.GetStream();
+            byte[] req = Encoding.ASCII.GetBytes("GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+            stream.Write(req, 0, req.Length);
+            client.ReceiveTimeout = 5000;
+            MemoryStream got = new MemoryStream();
+            byte[] buf = new byte[1024];
+            try
+            {
+                int n;
+                while ((n = stream.Read(buf, 0, buf.Length)) > 0)
+                    got.Write(buf, 0, n);
+            }
+            catch (IOException) { }
+            string text = Encoding.ASCII.GetString(got.ToArray());
+            int split = text.IndexOf("\r\n\r\n");
+            Assert.True(split > 0);
+            return text.Substring(0, split + 4);
+        }
+    }
+
+    static string RepoRoot()
+    {
+        string dir = Directory.GetCurrentDirectory();
+        for (int i = 0; i < 8 && dir != null; i++)
+        {
+            if (File.Exists(Path.Combine(dir, "vire.csproj"))) return dir;
+            DirectoryInfo parent = Directory.GetParent(dir);
+            dir = parent == null ? null : parent.FullName;
+        }
+        dir = AppContext.BaseDirectory;
+        for (int i = 0; i < 8 && dir != null; i++)
+        {
+            if (File.Exists(Path.Combine(dir, "vire.csproj"))) return dir;
+            DirectoryInfo parent = Directory.GetParent(dir);
+            dir = parent == null ? null : parent.FullName;
+        }
+        throw new InvalidOperationException("could not find the vire repo root");
+    }
+
     static HttpClient Http()
     {
         HttpClient client = new HttpClient();

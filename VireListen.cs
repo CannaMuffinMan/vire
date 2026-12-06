@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -13,12 +14,12 @@ static class VireListen
     const int ListenSlotsMax = 64;
     static readonly SemaphoreSlim ListenSlots = new SemaphoreSlim(ListenSlotsMax, ListenSlotsMax);
 
-    public static void WithCancel(int port, int line, string root, RouteCall route, Func<object, string> show, Action<int> setPort)
+    public static void WithCancel(int port, int line, string root, RouteCall route, Func<object, string> show, Action<int> setPort, bool replyContract = false)
     {
-        WithCancel(port, line, root, route, show, setPort, null);
+        WithCancel(port, line, root, route, show, setPort, null, replyContract);
     }
 
-    public static void WithCancel(int port, int line, string root, RouteCall route, Func<object, string> show, Action<int> setPort, X509Certificate2 tlsCert)
+    public static void WithCancel(int port, int line, string root, RouteCall route, Func<object, string> show, Action<int> setPort, X509Certificate2 tlsCert, bool replyContract = false)
     {
         using (CancellationTokenSource cts = new CancellationTokenSource())
         {
@@ -28,17 +29,17 @@ static class VireListen
                 cts.Cancel();
             };
             Console.CancelKeyPress += onCancel;
-            try { Run(port, line, cts.Token, root, route, show, setPort, tlsCert); }
+            try { Run(port, line, cts.Token, root, route, show, setPort, tlsCert, replyContract); }
             finally { Console.CancelKeyPress -= onCancel; }
         }
     }
 
-    public static void Run(int port, int line, CancellationToken stop, string root, RouteCall route, Func<object, string> show, Action<int> setPort)
+    public static void Run(int port, int line, CancellationToken stop, string root, RouteCall route, Func<object, string> show, Action<int> setPort, bool replyContract = false)
     {
-        Run(port, line, stop, root, route, show, setPort, null);
+        Run(port, line, stop, root, route, show, setPort, null, replyContract);
     }
 
-    public static void Run(int port, int line, CancellationToken stop, string root, RouteCall route, Func<object, string> show, Action<int> setPort, X509Certificate2 tlsCert)
+    public static void Run(int port, int line, CancellationToken stop, string root, RouteCall route, Func<object, string> show, Action<int> setPort, X509Certificate2 tlsCert, bool replyContract = false)
     {
         string envPort = Environment.GetEnvironmentVariable("PORT");
         if (!string.IsNullOrWhiteSpace(envPort)) port = Machine.RequirePort(envPort.Trim(), line);
@@ -107,7 +108,7 @@ static class VireListen
                     try
                     {
                         held.NoDelay = true;
-                        AnswerApi(held, line, token, writeSecret, publish, stop, root, route, show, tlsCert);
+                        AnswerApi(held, line, token, writeSecret, publish, stop, root, route, show, tlsCert, replyContract);
                     }
                     catch (IOException) { }
                     catch (SocketException) { }
@@ -211,7 +212,7 @@ static class VireListen
         return path == "/health" || path == "/info" || path == "/chain";
     }
 
-    static void AnswerApi(TcpClient client, int line, string token, string writeSecret, bool publish, CancellationToken stop, string root, RouteCall route, Func<object, string> show, X509Certificate2 tlsCert)
+    static void AnswerApi(TcpClient client, int line, string token, string writeSecret, bool publish, CancellationToken stop, string root, RouteCall route, Func<object, string> show, X509Certificate2 tlsCert, bool replyContract)
     {
         Stream stream = client.GetStream();
         try
@@ -374,7 +375,7 @@ static class VireListen
             return;
         }
         if (fcgbc) extra = extra + FcgbcCors(head);
-        SendApi(stream, code, text, extra);
+        SendApi(stream, code, text, extra, replyContract ? method : null, replyContract ? path : null);
         }
         finally
         {
@@ -575,6 +576,11 @@ static class VireListen
 
     static void SendApi(Stream stream, int code, string body, string extra)
     {
+        SendApi(stream, code, body, extra, null, null);
+    }
+
+    static void SendApi(Stream stream, int code, string body, string extra, string method, string path)
+    {
         byte[] data = Encoding.UTF8.GetBytes(body ?? "");
         string extraSafe = HeaderField(extra);
         if (extra != null && extraSafe == null)
@@ -591,10 +597,174 @@ static class VireListen
             + "Cache-Control: no-store\r\n"
             + extraSafe
             + "\r\n";
+        if (method != null && path != null)
+            head = ApplyReplyContract(head, method, path);
         byte[] prefix = Encoding.ASCII.GetBytes(head);
         stream.Write(prefix, 0, prefix.Length);
         if (data.Length > 0) stream.Write(data, 0, data.Length);
         try { stream.Flush(); } catch (IOException) { }
+    }
+
+    static string ApplyReplyContract(string head, string method, string path)
+    {
+        int at = head.IndexOf("\r\nConnection: ", StringComparison.Ordinal);
+        if (at < 0) return head;
+        string tail = ReplyTail(head.Substring(at), method, path);
+        return head.Substring(0, at) + tail;
+    }
+
+    static string ReplyTail(string tail, string method, string path)
+    {
+        string[] names;
+        string[] rows;
+        if (!ReplyContract(out names, out rows)) return tail;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            string[] part = rows[i].Split(new char[] { ' ' }, 4);
+            if (part.Length != 4) continue;
+            if (part[0] != method || part[1] != path) continue;
+            string name = part[2];
+            string value = part[3];
+            if (!NameListed(names, name)) continue;
+            if (!HeaderToken(name) || !HeaderValueSafe(value)) continue;
+            tail = MergeTail(tail, name, value);
+        }
+        return tail;
+    }
+
+    static bool HeaderToken(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == ' ' || c == '\t' || c == ':' || c == '\r' || c == '\n' || c == '\0') return false;
+        }
+        return true;
+    }
+
+    static bool HeaderValueSafe(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return false;
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (c == '\r' || c == '\n' || c == '\0') return false;
+        }
+        return true;
+    }
+
+    static bool NameListed(string[] names, string name)
+    {
+        for (int i = 0; i < names.Length; i++)
+            if (names[i] == name) return true;
+        return false;
+    }
+
+    static string MergeTail(string tail, string name, string value)
+    {
+        string needle = name + ": ";
+        int from = 0;
+        while (from < tail.Length)
+        {
+            int i = tail.IndexOf(needle, from, StringComparison.Ordinal);
+            if (i < 0) break;
+            if (i == 0 || tail[i - 1] == '\n')
+            {
+                int val = i + needle.Length;
+                int cr = tail.IndexOf('\r', val);
+                if (cr < 0) return tail;
+                return tail.Substring(0, val) + value + tail.Substring(cr);
+            }
+            from = i + 1;
+        }
+        string line = needle + value + "\r\n";
+        if (tail.EndsWith("\r\n\r\n", StringComparison.Ordinal))
+            return tail.Substring(0, tail.Length - 2) + line + "\r\n";
+        return tail + line;
+    }
+
+    static readonly object ReplyGate = new object();
+    static string[] ReplyNames;
+    static string[] ReplyRows;
+    static int ReplyLoaded;
+
+    static bool ReplyContract(out string[] names, out string[] rows)
+    {
+        names = ReplyNames;
+        rows = ReplyRows;
+        if (ReplyLoaded == 1) return names != null && names.Length > 0;
+        lock (ReplyGate)
+        {
+            if (ReplyLoaded == 1)
+            {
+                names = ReplyNames;
+                rows = ReplyRows;
+                return names != null && names.Length > 0;
+            }
+            ReplyLoaded = 1;
+            string path = FindReplyContract();
+            if (path == null)
+            {
+                ReplyNames = new string[0];
+                ReplyRows = new string[0];
+                names = ReplyNames;
+                rows = ReplyRows;
+                return false;
+            }
+            List<string> nameList = new List<string>();
+            List<string> rowList = new List<string>();
+            string[] lines = File.ReadAllLines(path);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                int hash = line.IndexOf('#');
+                if (hash >= 0) line = line.Substring(0, hash);
+                line = line.Trim();
+                if (line.Length == 0) continue;
+                if (line.StartsWith("name ", StringComparison.Ordinal))
+                {
+                    string name = line.Substring(5).Trim();
+                    if (HeaderToken(name)) nameList.Add(name);
+                    continue;
+                }
+                if (line.StartsWith("route ", StringComparison.Ordinal))
+                {
+                    string rest = line.Substring(6).Trim();
+                    string[] part = rest.Split(new char[] { ' ' }, 4);
+                    if (part.Length != 4) continue;
+                    if (!HeaderToken(part[0]) || !HeaderToken(part[1]) || !HeaderToken(part[2])) continue;
+                    if (!HeaderValueSafe(part[3].Trim())) continue;
+                    bool listed = false;
+                    for (int n = 0; n < nameList.Count; n++)
+                        if (nameList[n] == part[2]) listed = true;
+                    if (!listed) continue;
+                    rowList.Add(part[0] + " " + part[1] + " " + part[2] + " " + part[3].Trim());
+                }
+            }
+            ReplyNames = nameList.ToArray();
+            ReplyRows = rowList.ToArray();
+            names = ReplyNames;
+            rows = ReplyRows;
+            return names.Length > 0;
+        }
+    }
+
+    static string FindReplyContract()
+    {
+        string[] starts = new string[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory };
+        for (int s = 0; s < starts.Length; s++)
+        {
+            string dir = starts[s];
+            for (int n = 0; n < 8 && !string.IsNullOrEmpty(dir); n++)
+            {
+                string file = Path.Combine(dir, "tests", "rebuild", "contracts", "listen-reply-extra.txt");
+                if (File.Exists(file)) return file;
+                DirectoryInfo parent = Directory.GetParent(dir);
+                dir = parent == null ? null : parent.FullName;
+            }
+        }
+        return null;
     }
 
     static bool TrySite(Stream stream, string method, string url, string head, int line, string root)

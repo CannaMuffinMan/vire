@@ -115,6 +115,9 @@ define emitNetRuntime with image, fixes, labels, has_route, need_net, route_npar
     ~ the smaller blob plus emitTcpClient/emitLandingHttp. resolve-only guests
     ~ have route_nparams 0; without r4, finish dies: map has no key rt_resolve.
     ~ Do not pin r4's linux_flag cell (applyPackedPins skips it).
+    ~ 4-param applyextra is retargeted to the packed tail of rt-net-r4-blob.
+    ~ That tail's names and route rows are the bytes of
+    ~ tests/rebuild/contracts/listen-reply-extra.txt (pack-listen-reply-extra.py).
     if (route_nparams == 4) or (route_nparams == 0)
       let names be netNamesR4
       let image be emitHex with image, (read with "data/src/rt-net-r4-blob.txt")

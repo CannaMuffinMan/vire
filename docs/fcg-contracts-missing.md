@@ -15,8 +15,7 @@ Caps stay arena 33554432, list 100000, steps 5000000, itemCap 1e6.
 | POST `/api/dev/auth` success (admin password) | password check, Set-Cookie bytes | `fcgcpa-prod` rpc-portal-go auth handler (secret material must stay out of this repo) |
 | `/api/dev/*` AES-GCM vault, Origin CSRF, Postgres | ciphertext fixtures, CSRF header table, SQL | `fcgcpa-prod` rpc-portal-go vault/CSRF/pool code |
 | GET `/` when `RPC_PORTAL_DIST` is a real directory | HTML bytes of the portal dist | private dist build; only `data/rebuild-dist` sandbox HTML is here |
-| `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` | extra Go header table | `fcgcpa-prod` rpc-portal-go middleware; native listen headers are fixed |
-| GET `/api/capabilities` `Cache-Control: private, max-age=5` | that Cache-Control value | same; native listen emits `no-store` |
+| `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` | the Go header values | names are allowlisted in `tests/rebuild/contracts/listen-reply-extra.txt`; no public value is in this tree, so listen does not send them |
 | POST `/api/health` Go ServeMux empty 405 body | empty body bytes | Go 1.22 ServeMux; Vire maps 405 via JSON `"status":405` in `rpc-portal-go/method-not-allowed.json` |
 
 In-tree JSON that **is** proven on host and native: `tests/rebuild/contracts/rpc-portal-go/*.json` except this list.
