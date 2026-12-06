@@ -160,7 +160,74 @@ for keep in 300 470; do
   run_nearfull tt "$ROOT/tests/native/gc-list-totext-nearfull.vire" "$keep"
   run_nearfull mt "$ROOT/tests/native/gc-map-totext-nearfull.vire" "$keep"
 done
-# Full 40-loop tah at keep 470/482 is the Windows PE proof (native speed, bump
-# ~0x1fff270). Unicorn of 40 loops times out; sample keep 300 only.
-run_nearfull tah "$ROOT/tests/native/gc-tah-nearfull.vire" 300
+# Full 40-loop tah at keep 470/482 is the Windows PE proof (native-gc-loop-proof.ps1).
+# run_nearfull passes insn count 0. Unicorn treats count 0 and timeout 0 as
+# "run forever", and this guest's `while i < 40` does not exit for ~30 minutes
+# even at keep 300 (the push selfhost on da49e0e8 printed nothing from
+# 18:41:07 until EXIT 0 at 19:10:24). The PR selfhost was cancelled in that
+# silent emu. Sample one churn pass so the keep set and text/map checks still
+# run, with a finite insn cap and a wall-clock kill.
+run_tah_unicorn() {
+  local keep=300
+  local loops=1
+  python3 - "$ROOT/tests/native/gc-tah-nearfull.vire" "$WORKDIR/tah-$keep.vire" "$keep" "$loops" <<'PY'
+import sys
+src, dst, keep, loops = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+text = open(src, encoding="utf-8").read()
+text = text.replace("while n < 470", f"while n < {keep}", 1)
+old = "while i < 40"
+if old not in text:
+    raise SystemExit("tah unicorn sample missing while i < 40")
+text = text.replace(old, f"while i < {loops}", 1)
+open(dst, "w", encoding="utf-8").write(text)
+PY
+  VIRE_BUDGET= "${VIRE[@]}" --compiler compile-native.vire "data/native-gc-kind/tah-$keep.vire" "data/native-gc-kind/tah-$keep.hex" pe
+  local out code
+  echo "tah unicorn keep=$keep loops=$loops cap=400000000 wall=300s"
+  set +e
+  out="$(timeout --signal=KILL 300 python3 "$ROOT/tools/native-pe-emu.py" "$WORKDIR/tah-$keep.hex" 400000000)"
+  code=$?
+  set -e
+  if [[ "$code" -eq 124 || "$code" -eq 137 ]]; then
+    echo "tah keep=$keep unicorn exceeded 300s" >&2
+    exit 1
+  fi
+  echo "$out"
+  python3 - "tah" "$keep" "$out" <<'PY'
+import sys
+kind, keep, out = sys.argv[1], sys.argv[2], sys.argv[3]
+faults = ""
+for line in out.splitlines():
+    if line.startswith("FAULTS "):
+        faults = line[len("FAULTS "):]
+body = []
+on = False
+for line in out.splitlines():
+    if line.strip() == "STDOUT_BEGIN":
+        on = True
+        continue
+    if line.strip() == "STDOUT_END":
+        on = False
+        continue
+    if on:
+        body.append(line.replace("\r", ""))
+text = "\n".join(body)
+if faults not in ("[]",):
+    raise SystemExit(f"{kind} keep={keep} crashed faults={faults}")
+if f"{kind} corrupt" in text:
+    raise SystemExit(f"{kind} keep={keep} corrupt")
+k = int(keep)
+if k >= 490 and "out of memory" in text:
+    print(f"{kind} keep={keep} arena-full ok")
+    raise SystemExit(0)
+if "out of memory" in text:
+    raise SystemExit(f"{kind} keep={keep} OOM while live set should fit out={text!r}")
+if keep in text and f"{kind} ok" in text:
+    print(f"{kind} keep={keep} exact ok")
+    raise SystemExit(0)
+raise SystemExit(f"{kind} keep={keep} unexpected out={text!r} faults={faults}")
+PY
+}
+
+run_tah_unicorn
 echo "native gc-kind check ok"
