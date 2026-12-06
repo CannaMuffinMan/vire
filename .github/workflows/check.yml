@@ -46,25 +46,103 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
       - run: docker build -t vire .
       - run: docker run --rm vire tests.vire
-  selfhost:
+  selfhost-build:
     runs-on: ubuntu-latest
-    # The nearfull Unicorn matrix is a few hours. 330 fails a stuck emu
-    # before the 6h default. tah itself is killed at 300s inside the script.
-    timeout-minutes: 330
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
         with:
           fetch-depth: 0
+      - run: bash tools/selfhost-coverage-diff.sh
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: 10.0.x
-      - run: dotnet build vire.csproj -c Release
+      - name: unicorn for the compiler cache key
+        run: python3 -m pip install --user -q unicorn
+      - id: key
+        run: echo "key=vire-selfhost-c-$(bash tools/selfhost-compiler-key.sh)" >> "$GITHUB_OUTPUT"
+      - id: compiler-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            bin/Release/net10.0
+            selfhost-cache
+          key: ${{ steps.key.outputs.key }}
+      - name: Build compiler on cache miss
+        if: steps.compiler-cache.outputs.cache-hit != 'true'
+        run: bash tools/selfhost-compiler-build.sh
+      - name: Verify compiler cache
+        run: bash tools/selfhost-compiler-verify.sh
+      - name: Save compiler cache
+        if: steps.compiler-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            bin/Release/net10.0
+            selfhost-cache
+          key: ${{ steps.key.outputs.key }}
       - run: bash tools/selfhost-check.sh
       - run: bash tools/native-arena-check.sh
       - run: bash tools/native-sec-emu-check.sh
       - run: bash tools/l1-residuals-check.sh
       - run: bash tools/gen2-emitfix-if-check.sh
-      - run: bash tools/native-gc-kind-check.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: selfhost-compiler
+          path: bin/Release/net10.0
+          if-no-files-found: error
+  selfhost-shard:
+    needs: selfhost-build
+    runs-on: ubuntu-latest
+    # Planned heaviest shard is 1400s from run 47514221841 weights. 90 fails a stuck emu.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+      - run: python3 -m pip install --user -q unicorn
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: selfhost-compiler
+          path: bin/Release/net10.0
+      - name: native gc-kind shard
+        env:
+          VIRE_GC_SHARD: ${{ matrix.shard }}
+          VIRE_GC_SHARDS: ${{ strategy.job-total }}
+          VIRE_GC_RAN_FILE: ran.txt
+        run: bash tools/native-gc-kind-check.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: selfhost-ran-${{ matrix.shard }}
+          path: ran.txt
+          if-no-files-found: error
+  selfhost:
+    needs: [selfhost-build, selfhost-shard]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require the build and every shard
+        run: |
+          echo "selfhost-build ${{ needs.selfhost-build.result }}"
+          echo "selfhost-shard ${{ needs.selfhost-shard.result }}"
+          test "${{ needs.selfhost-build.result }}" = success
+          test "${{ needs.selfhost-shard.result }}" = success
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: selfhost-ran-*
+          path: selfhost-ran
+          merge-multiple: false
+      - run: bash tools/selfhost-coverage-diff.sh selfhost-ran
   selfhost-windows:
     runs-on: windows-latest
     steps:
