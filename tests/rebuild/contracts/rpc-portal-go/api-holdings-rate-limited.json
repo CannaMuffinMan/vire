@@ -1,0 +1,20 @@
+{
+  "id": "rpc-portal-go/api-holdings-rate-limited",
+  "source": "GET /api/holdings 429 body field error=rate_limited. No client IP in the fixture. parse_only: guest has no holdings rate table.",
+  "parse_only": true,
+  "headers_that_matter": [
+    "content-type"
+  ],
+  "cases": [
+    {
+      "name": "get_api_holdings_rate_limited",
+      "method": "GET",
+      "path": "/api/holdings",
+      "status": 429,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"error\":\"rate_limited\"}"
+    }
+  ]
+}

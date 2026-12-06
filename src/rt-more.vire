@@ -175,8 +175,7 @@ define emitMore with image, fixes, labels
   ~ first compact and AVs in rt_at (Windows 0x140004740) once gen1's heap
   ~ crosses into GC. Tip 103f189e plus one extra emitFix if still selfhosts;
   ~ the same if plus the WS emit graph (the #68 compiler) crashes.
-  emitList with image, [73, 137, 192, 72, 141, 81, 248, 72, 137, 193]
-  emitList with image, [72, 133, 210, 15, 132]
+  emitList with image, [73, 137, 192, 72, 141, 81, 248, 72, 137, 193, 72, 133, 210, 15, 132]
   emitRel with image, fixes, "try_zero_done"
   pin with labels, "try_zero_loop", image
   emitList with image, [198, 1, 0, 72, 255, 193, 72, 255, 202, 15, 133]
@@ -248,8 +247,7 @@ define emitMore with image, fixes, labels
   emitRel with image, fixes, "markn_ret"
   emitList with image, [139, 80, 4, 133, 210, 15, 133]
   emitRel with image, fixes, "markn_ret"
-  emitList with image, [131, 72, 4, 1]
-  emitList with image, [187]
+  emitList with image, [131, 72, 4, 1, 187]
   emitU32 with image, 1
   pin with labels, "markn_ret", image
   emitList with image, [195]
@@ -391,8 +389,7 @@ define emitMore with image, fixes, labels
   pin with labels, "rt_gc_fwd_one", image
   emitList with image, [139, 14, 129, 225, 248, 255, 255, 1, 139, 70, 4, 246, 192, 2, 15, 133]
   emitRel with image, fixes, "fwd_pin"
-  emitList with image, [72, 137, 248, 76, 41, 216, 131, 200, 1, 137, 70, 4, 72, 1, 207]
-  emitList with image, [72, 139, 5]
+  emitList with image, [72, 137, 248, 76, 41, 216, 131, 200, 1, 137, 70, 4, 72, 1, 207, 72, 139, 5]
   emitRel with image, fixes, "heap_cell"
   emitList with image, [72, 5]
   emitU32 with image, 33554432
@@ -424,8 +421,7 @@ define emitMore with image, fixes, labels
   emitRel with image, fixes, "heap_cell"
   emitList with image, [77, 137, 211, 73, 129, 195]
   emitU32 with image, 327680
-  emitList with image, [76, 137, 93, 224]
-  emitList with image, [77, 57, 220, 15, 134]
+  emitList with image, [76, 137, 93, 224, 77, 57, 220, 15, 134]
   emitRel with image, fixes, "gc_done"
   emitList with image, [76, 137, 222]
   pin with labels, "gc_hdr", image
@@ -452,8 +448,7 @@ define emitMore with image, fixes, labels
   emitList with image, [72, 131, 198, 16, 233]
   emitRel with image, fixes, "gc_stk"
   pin with labels, "gc_stk_done", image
-  emitList with image, [76, 137, 246]
-  emitList with image, [72, 139, 61]
+  emitList with image, [76, 137, 246, 72, 139, 61]
   emitRel with image, fixes, "frame_base"
   pin with labels, "gc_frm", image
   emitList with image, [72, 57, 254, 15, 131]
@@ -509,8 +504,7 @@ define emitMore with image, fixes, labels
   emitList with image, [139, 14, 129, 225, 248, 255, 255, 1, 72, 1, 206, 233]
   emitRel with image, fixes, "gc_fwd"
   pin with labels, "gc_fwd_d", image
-  emitList with image, [72, 137, 125, 216]
-  emitList with image, [72, 139, 53]
+  emitList with image, [72, 137, 125, 216, 72, 139, 53]
   emitRel with image, fixes, "heap_cell"
   pin with labels, "gc_ustk", image
   emitList with image, [76, 57, 238, 15, 131]
@@ -520,8 +514,7 @@ define emitMore with image, fixes, labels
   emitList with image, [72, 131, 198, 16, 233]
   emitRel with image, fixes, "gc_ustk"
   pin with labels, "gc_ustk_d", image
-  emitList with image, [76, 137, 246]
-  emitList with image, [72, 139, 61]
+  emitList with image, [76, 137, 246, 72, 139, 61]
   emitRel with image, fixes, "frame_base"
   pin with labels, "gc_ufrm", image
   emitList with image, [72, 57, 254, 15, 131]
@@ -573,8 +566,7 @@ define emitMore with image, fixes, labels
   ~ overwrote the source header, so eax would be object bytes (0x78787878
   ~ in one trace). Out of range looked like OOM; in range wrote into a live
   ~ object. r11 is the to-space base (not dest).
-  emitList with image, [76, 139, 93, 224]
-  emitList with image, [72, 139, 5]
+  emitList with image, [76, 139, 93, 224, 72, 139, 5]
   emitRel with image, fixes, "heap_cell"
   emitList with image, [72, 57, 199, 15, 130]
   emitRel with image, fixes, "memcpy_oom"
@@ -588,8 +580,7 @@ define emitMore with image, fixes, labels
   emitList with image, [72, 139, 77, 208, 72, 1, 206, 233]
   emitRel with image, fixes, "gc_mv"
   pin with labels, "gc_mv_d", image
-  emitList with image, [76, 139, 101, 216]
-  emitList with image, [76, 139, 93, 224, 76, 137, 222]
+  emitList with image, [76, 139, 101, 216, 76, 139, 93, 224, 76, 137, 222]
   pin with labels, "gc_fill", image
   emitList with image, [76, 57, 230, 15, 131]
   emitRel with image, fixes, "gc_fill_d"
@@ -666,8 +657,7 @@ define emitMore with image, fixes, labels
   emitRel with image, fixes, "memcpy_fwd"
   emitList with image, [76, 1, 193, 76, 1, 194]
   pin with labels, "memcpy_back", image
-  emitList with image, [72, 255, 201, 72, 255, 202, 138, 2, 136, 1, 73, 255, 200, 117, 241]
-  emitList with image, [195]
+  emitList with image, [72, 255, 201, 72, 255, 202, 138, 2, 136, 1, 73, 255, 200, 117, 241, 195]
   pin with labels, "memcpy_fwd", image
   pin with labels, "memcpy_loop", image
   emitList with image, [138, 2, 136, 1, 72, 255, 193, 72, 255, 194, 73, 255, 200, 117, 241]
@@ -744,8 +734,7 @@ define emitMore with image, fixes, labels
   emitCallTo with image, fixes, "rt_alloc"
   emitLeaf with image
   emitUnparkRcx with image
-  emitList with image, [72, 137, 77, 248]
-  emitList with image, [72, 137, 69, 224, 72, 139, 77, 248, 72, 139, 17, 72, 139, 69, 224, 72, 137, 16, 76, 139, 69, 232, 76, 137, 64, 8, 72, 139, 69, 224, 72, 141, 72, 16, 76, 139, 77, 248, 73, 141, 81, 16, 76, 137, 208, 77, 139, 1]
+  emitList with image, [72, 137, 77, 248, 72, 137, 69, 224, 72, 139, 77, 248, 72, 139, 17, 72, 139, 69, 224, 72, 137, 16, 76, 139, 69, 232, 76, 137, 64, 8, 72, 139, 69, 224, 72, 141, 72, 16, 76, 139, 77, 248, 73, 141, 81, 16, 76, 137, 208, 77, 139, 1]
   emitCallTo with image, fixes, "rt_memcpy"
   emitList with image, [72, 139, 69, 224]
   emitEpi with image
@@ -762,8 +751,7 @@ define emitMore with image, fixes, labels
   emitList with image, [72, 139, 77, 248, 72, 139, 85, 232]
   emitCallTo with image, fixes, "rt_buf_ensure"
   emitUnparkRcx with image
-  emitList with image, [72, 137, 77, 248]
-  emitList with image, [72, 137, 69, 224, 72, 139, 16, 72, 141, 72, 16, 72, 1, 209, 72, 139, 85, 240, 76, 139, 69, 232]
+  emitList with image, [72, 137, 77, 248, 72, 137, 69, 224, 72, 139, 16, 72, 141, 72, 16, 72, 1, 209, 72, 139, 85, 240, 76, 139, 69, 232]
   emitCallTo with image, fixes, "rt_memcpy"
   emitList with image, [72, 139, 69, 224, 72, 139, 85, 232, 72, 1, 16]
   emitEpi with image
@@ -970,8 +958,7 @@ define emitMore with image, fixes, labels
   emitCallTo with image, fixes, "rt_buf_text"
   emitUnparkSlot with image, 232
   emitUnparkSlot with image, 240
-  emitList with image, [72, 137, 69, 232]
-  emitList with image, [72, 139, 85, 240, 72, 139, 69, 216, 72, 193, 224, 5, 72, 139, 82, 16, 72, 1, 194, 72, 139, 66, 16, 76, 139, 82, 24, 76, 137, 210]
+  emitList with image, [72, 137, 69, 232, 72, 139, 85, 240, 72, 139, 69, 216, 72, 193, 224, 5, 72, 139, 82, 16, 72, 1, 194, 72, 139, 66, 16, 76, 139, 82, 24, 76, 137, 210]
   emitParkSlot with image, fixes, 240
   emitParkSlot with image, fixes, 232
   emitCallTo with image, fixes, "rt_to_text"
@@ -1003,8 +990,7 @@ define emitMore with image, fixes, labels
   emitList with image, [72, 137, 77, 248, 72, 137, 85, 240, 76, 139, 1, 76, 3, 2, 73, 129, 248]
   emitU32 with image, 1000000
   emitJcc with image, fixes, 135, "text_cat_big"
-  emitList with image, [76, 137, 69, 232]
-  emitList with image, [72, 139, 77, 248]
+  emitList with image, [76, 137, 69, 232, 72, 139, 77, 248]
   emitParkRcx with image, fixes
   emitList with image, [72, 139, 77, 240]
   emitParkRcx with image, fixes
@@ -1013,8 +999,7 @@ define emitMore with image, fixes, labels
   emitLeaf with image
   emitUnparkRdx with image
   emitUnparkRcx with image
-  emitList with image, [72, 137, 77, 248, 72, 137, 85, 240]
-  emitList with image, [72, 137, 69, 224, 76, 139, 69, 232, 76, 137, 0, 72, 141, 72, 8, 76, 139, 77, 248, 73, 141, 81, 8, 76, 137, 208, 77, 139, 1]
+  emitList with image, [72, 137, 77, 248, 72, 137, 85, 240, 72, 137, 69, 224, 76, 139, 69, 232, 76, 137, 0, 72, 141, 72, 8, 76, 139, 77, 248, 73, 141, 81, 8, 76, 137, 208, 77, 139, 1]
   emitCallTo with image, fixes, "rt_memcpy"
   emitList with image, [72, 139, 69, 224, 72, 141, 72, 8, 76, 139, 77, 248, 77, 139, 1, 76, 1, 193, 76, 139, 85, 240, 73, 141, 82, 8, 77, 139, 2]
   emitCallTo with image, fixes, "rt_memcpy"
@@ -1030,8 +1015,7 @@ define emitMore with image, fixes, labels
   emitList with image, [72, 61]
   emitU32 with image, 100000
   emitJcc with image, fixes, 135, "cat_big"
-  emitList with image, [72, 137, 69, 232]
-  emitList with image, [72, 139, 77, 248]
+  emitList with image, [72, 137, 69, 232, 72, 139, 77, 248]
   emitParkRcx with image, fixes
   emitList with image, [72, 139, 77, 240]
   emitParkRcx with image, fixes
@@ -1047,8 +1031,7 @@ define emitMore with image, fixes, labels
   emitUnparkSlot with image, 224
   emitUnparkRdx with image
   emitUnparkRcx with image
-  emitList with image, [72, 137, 77, 248, 72, 137, 85, 240]
-  emitList with image, [72, 139, 77, 224, 72, 137, 65, 16, 72, 137, 193, 76, 139, 77, 248, 73, 139, 81, 16, 77, 139, 1, 73, 193, 224, 4]
+  emitList with image, [72, 137, 77, 248, 72, 137, 85, 240, 72, 139, 77, 224, 72, 137, 65, 16, 72, 137, 193, 76, 139, 77, 248, 73, 139, 81, 16, 77, 139, 1, 73, 193, 224, 4]
   emitCallTo with image, fixes, "rt_memcpy"
   emitList with image, [72, 139, 77, 224, 72, 139, 65, 16, 76, 139, 77, 248, 77, 139, 1, 73, 193, 224, 4, 72, 1, 192, 72, 137, 193, 76, 139, 85, 240, 73, 139, 82, 16, 77, 139, 2, 73, 193, 224, 4]
   emitCallTo with image, fixes, "rt_memcpy"
@@ -1297,15 +1280,13 @@ define emitMore with image, fixes, labels
 
   pin with labels, "rt_replace", image
   emitPro with image
-  emitList with image, [73, 131, 237, 16, 77, 139, 69, 0, 77, 139, 77, 8, 73, 131, 237, 16, 73, 139, 69, 0, 73, 139, 85, 8, 73, 131, 237, 16, 73, 139, 77, 0, 77, 139, 93, 8]
-  emitList with image, [72, 131, 249, 2, 15, 133]
+  emitList with image, [73, 131, 237, 16, 77, 139, 69, 0, 77, 139, 77, 8, 73, 131, 237, 16, 73, 139, 69, 0, 73, 139, 85, 8, 73, 131, 237, 16, 73, 139, 77, 0, 77, 139, 93, 8, 72, 131, 249, 2, 15, 133]
   emitRel with image, fixes, "replace_bad"
   emitList with image, [72, 131, 248, 2, 15, 133]
   emitRel with image, fixes, "replace_bad"
   emitList with image, [73, 131, 248, 2, 15, 133]
   emitRel with image, fixes, "replace_bad"
-  emitList with image, [76, 137, 93, 248, 72, 137, 85, 240, 76, 137, 77, 232, 77, 139, 3, 76, 137, 69, 224, 72, 139, 2, 72, 137, 69, 216, 73, 139, 1, 72, 137, 69, 208]
-  emitList with image, [72, 131, 125, 216, 0, 15, 133]
+  emitList with image, [76, 137, 93, 248, 72, 137, 85, 240, 76, 137, 77, 232, 77, 139, 3, 76, 137, 69, 224, 72, 139, 2, 72, 137, 69, 216, 73, 139, 1, 72, 137, 69, 208, 72, 131, 125, 216, 0, 15, 133]
   emitRel with image, fixes, "replace_count"
   emitList with image, [72, 139, 69, 224, 72, 255, 192, 15, 128]
   emitRel with image, fixes, "replace_oom"
@@ -1351,8 +1332,7 @@ define emitMore with image, fixes, labels
   emitUnparkSlot with image, 232
   emitUnparkSlot with image, 240
   emitUnparkSlot with image, 248
-  emitList with image, [72, 137, 69, 184, 72, 139, 85, 176, 72, 137, 16, 72, 199, 69, 192, 0, 0, 0, 0, 72, 199, 69, 200, 0, 0, 0, 0]
-  emitList with image, [72, 131, 125, 160, 0, 15, 132]
+  emitList with image, [72, 137, 69, 184, 72, 139, 85, 176, 72, 137, 16, 72, 199, 69, 192, 0, 0, 0, 0, 72, 199, 69, 200, 0, 0, 0, 0, 72, 131, 125, 160, 0, 15, 132]
   emitRel with image, fixes, "replace_write"
   pin with labels, "replace_ins", image
   emitList with image, [72, 139, 77, 184, 72, 131, 193, 8, 72, 3, 77, 200, 72, 139, 85, 232, 72, 131, 194, 8, 76, 139, 69, 208]
@@ -1403,8 +1383,7 @@ define emitMore with image, fixes, labels
   emitCallTo with image, fixes, "rt_alloc"
   emitLeaf with image
   emitUnparkRcx with image
-  emitList with image, [72, 137, 77, 248]
-  emitList with image, [72, 137, 69, 232, 72, 139, 85, 240, 72, 137, 16, 72, 139, 77, 240, 72, 133, 201, 15, 132]
+  emitList with image, [72, 137, 77, 248, 72, 137, 69, 232, 72, 139, 85, 240, 72, 137, 16, 72, 139, 77, 240, 72, 133, 201, 15, 132]
   emitRel with image, fixes, "lower_term"
   emitList with image, [76, 139, 69, 248, 73, 131, 192, 8, 76, 139, 77, 232, 73, 131, 193, 8]
   pin with labels, "lower_loop", image
@@ -1833,8 +1812,7 @@ define emitMore with image, fixes, labels
   emitCallTo with image, fixes, "rt_alloc"
   emitKindPairs with image
   emitUnparkRcx with image
-  emitList with image, [72, 137, 77, 248]
-  emitList with image, [72, 137, 69, 232, 72, 139, 77, 248, 72, 139, 81, 16, 76, 139, 1, 73, 193, 224, 4, 72, 139, 77, 232]
+  emitList with image, [72, 137, 77, 248, 72, 137, 69, 232, 72, 139, 77, 248, 72, 139, 81, 16, 76, 139, 1, 73, 193, 224, 4, 72, 139, 77, 232]
   emitCallTo with image, fixes, "rt_memcpy"
   emitList with image, [72, 139, 69, 232, 72, 139, 77, 248, 72, 139, 17, 72, 193, 226, 4, 72, 1, 208, 72, 139, 77, 240, 72, 193, 225, 4, 72, 41, 209, 72, 137, 202, 72, 137, 193]
   emitCallTo with image, fixes, "rt_bzero"
@@ -1862,8 +1840,7 @@ define emitMore with image, fixes, labels
   emitCallTo with image, fixes, "rt_alloc"
   emitLeaf with image
   emitUnparkRcx with image
-  emitList with image, [72, 137, 77, 248]
-  emitList with image, [72, 137, 69, 232, 72, 139, 77, 248, 72, 139, 81, 16, 76, 139, 1, 72, 139, 77, 232]
+  emitList with image, [72, 137, 77, 248, 72, 137, 69, 232, 72, 139, 77, 248, 72, 139, 81, 16, 76, 139, 1, 72, 139, 77, 232]
   emitCallTo with image, fixes, "rt_memcpy"
   emitList with image, [72, 139, 77, 248, 72, 139, 69, 240, 72, 137, 65, 8, 72, 139, 69, 232, 72, 137, 65, 16, 72, 137, 200]
   emitEpi with image
@@ -2495,8 +2472,7 @@ define emitMore with image, fixes, labels
   emitUnparkSlot with image, 248
   emitList with image, [72, 137, 69, 184, 72, 137, 193, 72, 139, 85, 232, 76, 139, 2, 72, 141, 82, 8]
   emitCallTo with image, fixes, "rt_memcpy"
-  emitList with image, [72, 139, 69, 184, 72, 139, 77, 232, 72, 139, 9, 198, 4, 8, 46, 198, 68, 8, 1, 116, 198, 68, 8, 2, 109, 198, 68, 8, 3, 112, 198, 68, 8, 4, 0]
-  emitList with image, [72, 139, 77, 184, 186]
+  emitList with image, [72, 139, 69, 184, 72, 139, 77, 232, 72, 139, 9, 198, 4, 8, 46, 198, 68, 8, 1, 116, 198, 68, 8, 2, 109, 198, 68, 8, 3, 112, 198, 68, 8, 4, 0, 72, 139, 77, 184, 186]
   emitU32 with image, 1073741824
   emitList with image, [69, 49, 192, 69, 49, 201, 72, 199, 68, 36, 32, 1, 0, 0, 0, 199, 68, 36, 40]
   emitU32 with image, 2097280
@@ -2955,8 +2931,7 @@ define emitMore with image, fixes, labels
   emitU32 with image, 1
   emitJmpTo with image, fixes, "extend_slot"
   pin with labels, "extend_done", image
-  emitList with image, [72, 139, 85, 248, 72, 139, 69, 216]
-  emitList with image, [73, 137, 69, 0, 73, 137, 85, 8, 73, 131, 197, 16]
+  emitList with image, [72, 139, 85, 248, 72, 139, 69, 216, 73, 137, 69, 0, 73, 137, 85, 8, 73, 131, 197, 16]
   emitEpi with image
   pin with labels, "extend_bad", image
   emitFail with image, fixes, "msg_extend"
@@ -2967,69 +2942,7 @@ end
 
 define emitSha with image, fixes, labels
   pin with labels, "rt_sha256", image
-  emitList with image, [85, 72, 137, 229, 83, 86, 87, 65, 84, 65, 85, 65, 86, 65, 87, 72]
-  emitList with image, [129, 236, 136, 1, 0, 0, 73, 137, 204, 73, 137, 213, 77, 137, 198, 199]
-  emitList with image, [69, 168, 103, 230, 9, 106, 199, 69, 172, 133, 174, 103, 187, 199, 69, 176]
-  emitList with image, [114, 243, 110, 60, 199, 69, 180, 58, 245, 79, 165, 199, 69, 184, 127, 82]
-  emitList with image, [14, 81, 199, 69, 188, 140, 104, 5, 155, 199, 69, 192, 171, 217, 131, 31]
-  emitList with image, [199, 69, 196, 25, 205, 224, 91, 72, 141, 181, 72, 254, 255, 255, 72, 141]
-  emitList with image, [61, 136, 2, 0, 0, 77, 49, 255, 76, 137, 232, 76, 41, 248, 72, 131]
-  emitList with image, [248, 64, 15, 140, 22, 0, 0, 0, 75, 141, 20, 60, 72, 141, 77, 168]
-  emitList with image, [232, 233, 0, 0, 0, 73, 131, 199, 64, 233, 218, 255, 255, 255, 72, 141]
-  emitList with image, [157, 72, 255, 255, 255, 49, 192, 198, 4, 3, 0, 255, 192, 131, 248, 64]
-  emitList with image, [15, 140, 241, 255, 255, 255, 76, 137, 233, 76, 41, 249, 49, 192, 79, 141]
-  emitList with image, [20, 60, 72, 57, 200, 15, 141, 15, 0, 0, 0, 69, 138, 12, 2, 68]
-  emitList with image, [136, 12, 3, 255, 192, 233, 232, 255, 255, 255, 198, 4, 3, 128, 255, 192]
-  emitList with image, [131, 248, 56, 15, 134, 29, 0, 0, 0, 72, 137, 218, 72, 141, 77, 168]
-  emitList with image, [232, 137, 0, 0, 0, 49, 192, 198, 4, 3, 0, 255, 192, 131, 248, 64]
-  emitList with image, [15, 140, 241, 255, 255, 255, 77, 137, 233, 73, 193, 225, 3, 73, 15, 201]
-  emitList with image, [76, 137, 75, 56, 72, 137, 218, 72, 141, 77, 168, 232, 94, 0, 0, 0]
-  emitList with image, [72, 141, 77, 168, 49, 192, 68, 139, 12, 129, 187, 8, 0, 0, 0, 65]
-  emitList with image, [193, 193, 4, 69, 137, 202, 65, 131, 226, 15, 65, 131, 250, 10, 15, 131]
-  emitList with image, [9, 0, 0, 0, 65, 131, 194, 48, 233, 4, 0, 0, 0, 65, 131, 194]
-  emitList with image, [87, 69, 136, 22, 73, 255, 198, 255, 203, 15, 133, 208, 255, 255, 255, 255]
-  emitList with image, [192, 131, 248, 8, 15, 140, 188, 255, 255, 255, 72, 129, 196, 136, 1, 0]
-  emitList with image, [0, 65, 95, 65, 94, 65, 93, 65, 92, 95, 94, 91, 93, 195, 83, 49]
-  emitList with image, [192, 68, 139, 12, 130, 65, 15, 201, 68, 137, 12, 134, 255, 192, 131, 248]
-  emitList with image, [16, 15, 140, 234, 255, 255, 255, 184, 16, 0, 0, 0, 68, 139, 76, 134]
-  emitList with image, [196, 69, 137, 202, 65, 193, 202, 7, 69, 137, 203, 65, 193, 203, 18, 69]
-  emitList with image, [49, 218, 65, 193, 233, 3, 69, 49, 202, 68, 139, 76, 134, 248, 69, 137]
-  emitList with image, [203, 65, 193, 203, 17, 68, 137, 203, 193, 203, 19, 65, 49, 219, 65, 193]
-  emitList with image, [233, 10, 69, 49, 203, 69, 1, 218, 68, 3, 84, 134, 192, 68, 3, 84]
-  emitList with image, [134, 228, 68, 137, 20, 134, 255, 192, 131, 248, 64, 15, 140, 171, 255, 255]
-  emitList with image, [255, 76, 141, 69, 136, 72, 139, 1, 73, 137, 0, 72, 139, 65, 8, 73]
-  emitList with image, [137, 64, 8, 72, 139, 65, 16, 73, 137, 64, 16, 72, 139, 65, 24, 73]
-  emitList with image, [137, 64, 24, 49, 192, 69, 139, 72, 16, 69, 137, 202, 65, 193, 202, 6]
-  emitList with image, [69, 137, 203, 65, 193, 203, 11, 69, 49, 218, 69, 137, 203, 65, 193, 203]
-  emitList with image, [25, 69, 49, 218, 69, 139, 88, 20, 65, 139, 88, 24, 68, 137, 202, 68]
-  emitList with image, [33, 218, 65, 247, 209, 65, 33, 217, 68, 49, 202, 65, 3, 80, 28, 68]
-  emitList with image, [1, 210, 3, 20, 135, 3, 20, 134, 69, 139, 8, 69, 137, 202, 65, 193]
-  emitList with image, [202, 2, 69, 137, 203, 65, 193, 203, 13, 69, 49, 218, 69, 137, 203, 65]
-  emitList with image, [193, 203, 22, 69, 49, 218, 69, 139, 88, 4, 65, 139, 88, 8, 68, 137]
-  emitList with image, [157, 68, 254, 255, 255, 69, 33, 203, 68, 33, 203, 65, 49, 219, 139, 157]
-  emitList with image, [68, 254, 255, 255, 65, 35, 88, 8, 65, 49, 219, 69, 1, 218, 69, 139]
-  emitList with image, [88, 24, 69, 137, 88, 28, 69, 139, 88, 20, 69, 137, 88, 24, 69, 139]
-  emitList with image, [88, 16, 69, 137, 88, 20, 69, 139, 88, 12, 65, 1, 211, 69, 137, 88]
-  emitList with image, [16, 69, 139, 88, 8, 69, 137, 88, 12, 69, 139, 88, 4, 69, 137, 88]
-  emitList with image, [8, 69, 137, 72, 4, 68, 1, 210, 65, 137, 16, 255, 192, 131, 248, 64]
-  emitList with image, [15, 140, 47, 255, 255, 255, 49, 192, 69, 139, 12, 128, 68, 1, 12, 129]
-  emitList with image, [255, 192, 131, 248, 8, 15, 140, 237, 255, 255, 255, 91, 195, 152, 47, 138]
-  emitList with image, [66, 145, 68, 55, 113, 207, 251, 192, 181, 165, 219, 181, 233, 91, 194, 86]
-  emitList with image, [57, 241, 17, 241, 89, 164, 130, 63, 146, 213, 94, 28, 171, 152, 170, 7]
-  emitList with image, [216, 1, 91, 131, 18, 190, 133, 49, 36, 195, 125, 12, 85, 116, 93, 190]
-  emitList with image, [114, 254, 177, 222, 128, 167, 6, 220, 155, 116, 241, 155, 193, 193, 105, 155]
-  emitList with image, [228, 134, 71, 190, 239, 198, 157, 193, 15, 204, 161, 12, 36, 111, 44, 233]
-  emitList with image, [45, 170, 132, 116, 74, 220, 169, 176, 92, 218, 136, 249, 118, 82, 81, 62]
-  emitList with image, [152, 109, 198, 49, 168, 200, 39, 3, 176, 199, 127, 89, 191, 243, 11, 224]
-  emitList with image, [198, 71, 145, 167, 213, 81, 99, 202, 6, 103, 41, 41, 20, 133, 10, 183]
-  emitList with image, [39, 56, 33, 27, 46, 252, 109, 44, 77, 19, 13, 56, 83, 84, 115, 10]
-  emitList with image, [101, 187, 10, 106, 118, 46, 201, 194, 129, 133, 44, 114, 146, 161, 232, 191]
-  emitList with image, [162, 75, 102, 26, 168, 112, 139, 75, 194, 163, 81, 108, 199, 25, 232, 146]
-  emitList with image, [209, 36, 6, 153, 214, 133, 53, 14, 244, 112, 160, 106, 16, 22, 193, 164]
-  emitList with image, [25, 8, 108, 55, 30, 76, 119, 72, 39, 181, 188, 176, 52, 179, 12, 28]
-  emitList with image, [57, 74, 170, 216, 78, 79, 202, 156, 91, 243, 111, 46, 104, 238, 130, 143]
-  emitList with image, [116, 111, 99, 165, 120, 20, 120, 200, 132, 8, 2, 199, 140, 250, 255, 190]
-  emitList with image, [144, 235, 108, 80, 164, 247, 163, 249, 190, 242, 120, 113, 198]
+  emitList with image, [85, 72, 137, 229, 83, 86, 87, 65, 84, 65, 85, 65, 86, 65, 87, 72, 129, 236, 136, 1, 0, 0, 73, 137, 204, 73, 137, 213, 77, 137, 198, 199, 69, 168, 103, 230, 9, 106, 199, 69, 172, 133, 174, 103, 187, 199, 69, 176, 114, 243, 110, 60, 199, 69, 180, 58, 245, 79, 165, 199, 69, 184, 127, 82, 14, 81, 199, 69, 188, 140, 104, 5, 155, 199, 69, 192, 171, 217, 131, 31, 199, 69, 196, 25, 205, 224, 91, 72, 141, 181, 72, 254, 255, 255, 72, 141, 61, 136, 2, 0, 0, 77, 49, 255, 76, 137, 232, 76, 41, 248, 72, 131, 248, 64, 15, 140, 22, 0, 0, 0, 75, 141, 20, 60, 72, 141, 77, 168, 232, 233, 0, 0, 0, 73, 131, 199, 64, 233, 218, 255, 255, 255, 72, 141, 157, 72, 255, 255, 255, 49, 192, 198, 4, 3, 0, 255, 192, 131, 248, 64, 15, 140, 241, 255, 255, 255, 76, 137, 233, 76, 41, 249, 49, 192, 79, 141, 20, 60, 72, 57, 200, 15, 141, 15, 0, 0, 0, 69, 138, 12, 2, 68, 136, 12, 3, 255, 192, 233, 232, 255, 255, 255, 198, 4, 3, 128, 255, 192, 131, 248, 56, 15, 134, 29, 0, 0, 0, 72, 137, 218, 72, 141, 77, 168, 232, 137, 0, 0, 0, 49, 192, 198, 4, 3, 0, 255, 192, 131, 248, 64, 15, 140, 241, 255, 255, 255, 77, 137, 233, 73, 193, 225, 3, 73, 15, 201, 76, 137, 75, 56, 72, 137, 218, 72, 141, 77, 168, 232, 94, 0, 0, 0, 72, 141, 77, 168, 49, 192, 68, 139, 12, 129, 187, 8, 0, 0, 0, 65, 193, 193, 4, 69, 137, 202, 65, 131, 226, 15, 65, 131, 250, 10, 15, 131, 9, 0, 0, 0, 65, 131, 194, 48, 233, 4, 0, 0, 0, 65, 131, 194, 87, 69, 136, 22, 73, 255, 198, 255, 203, 15, 133, 208, 255, 255, 255, 255, 192, 131, 248, 8, 15, 140, 188, 255, 255, 255, 72, 129, 196, 136, 1, 0, 0, 65, 95, 65, 94, 65, 93, 65, 92, 95, 94, 91, 93, 195, 83, 49, 192, 68, 139, 12, 130, 65, 15, 201, 68, 137, 12, 134, 255, 192, 131, 248, 16, 15, 140, 234, 255, 255, 255, 184, 16, 0, 0, 0, 68, 139, 76, 134, 196, 69, 137, 202, 65, 193, 202, 7, 69, 137, 203, 65, 193, 203, 18, 69, 49, 218, 65, 193, 233, 3, 69, 49, 202, 68, 139, 76, 134, 248, 69, 137, 203, 65, 193, 203, 17, 68, 137, 203, 193, 203, 19, 65, 49, 219, 65, 193, 233, 10, 69, 49, 203, 69, 1, 218, 68, 3, 84, 134, 192, 68, 3, 84, 134, 228, 68, 137, 20, 134, 255, 192, 131, 248, 64, 15, 140, 171, 255, 255, 255, 76, 141, 69, 136, 72, 139, 1, 73, 137, 0, 72, 139, 65, 8, 73, 137, 64, 8, 72, 139, 65, 16, 73, 137, 64, 16, 72, 139, 65, 24, 73, 137, 64, 24, 49, 192, 69, 139, 72, 16, 69, 137, 202, 65, 193, 202, 6, 69, 137, 203, 65, 193, 203, 11, 69, 49, 218, 69, 137, 203, 65, 193, 203, 25, 69, 49, 218, 69, 139, 88, 20, 65, 139, 88, 24, 68, 137, 202, 68, 33, 218, 65, 247, 209, 65, 33, 217, 68, 49, 202, 65, 3, 80, 28, 68, 1, 210, 3, 20, 135, 3, 20, 134, 69, 139, 8, 69, 137, 202, 65, 193, 202, 2, 69, 137, 203, 65, 193, 203, 13, 69, 49, 218, 69, 137, 203, 65, 193, 203, 22, 69, 49, 218, 69, 139, 88, 4, 65, 139, 88, 8, 68, 137, 157, 68, 254, 255, 255, 69, 33, 203, 68, 33, 203, 65, 49, 219, 139, 157, 68, 254, 255, 255, 65, 35, 88, 8, 65, 49, 219, 69, 1, 218, 69, 139, 88, 24, 69, 137, 88, 28, 69, 139, 88, 20, 69, 137, 88, 24, 69, 139, 88, 16, 69, 137, 88, 20, 69, 139, 88, 12, 65, 1, 211, 69, 137, 88, 16, 69, 139, 88, 8, 69, 137, 88, 12, 69, 139, 88, 4, 69, 137, 88, 8, 69, 137, 72, 4, 68, 1, 210, 65, 137, 16, 255, 192, 131, 248, 64, 15, 140, 47, 255, 255, 255, 49, 192, 69, 139, 12, 128, 68, 1, 12, 129, 255, 192, 131, 248, 8, 15, 140, 237, 255, 255, 255, 91, 195, 152, 47, 138, 66, 145, 68, 55, 113, 207, 251, 192, 181, 165, 219, 181, 233, 91, 194, 86, 57, 241, 17, 241, 89, 164, 130, 63, 146, 213, 94, 28, 171, 152, 170, 7, 216, 1, 91, 131, 18, 190, 133, 49, 36, 195, 125, 12, 85, 116, 93, 190, 114, 254, 177, 222, 128, 167, 6, 220, 155, 116, 241, 155, 193, 193, 105, 155, 228, 134, 71, 190, 239, 198, 157, 193, 15, 204, 161, 12, 36, 111, 44, 233, 45, 170, 132, 116, 74, 220, 169, 176, 92, 218, 136, 249, 118, 82, 81, 62, 152, 109, 198, 49, 168, 200, 39, 3, 176, 199, 127, 89, 191, 243, 11, 224, 198, 71, 145, 167, 213, 81, 99, 202, 6, 103, 41, 41, 20, 133, 10, 183, 39, 56, 33, 27, 46, 252, 109, 44, 77, 19, 13, 56, 83, 84, 115, 10, 101, 187, 10, 106, 118, 46, 201, 194, 129, 133, 44, 114, 146, 161, 232, 191, 162, 75, 102, 26, 168, 112, 139, 75, 194, 163, 81, 108, 199, 25, 232, 146, 209, 36, 6, 153, 214, 133, 53, 14, 244, 112, 160, 106, 16, 22, 193, 164, 25, 8, 108, 55, 30, 76, 119, 72, 39, 181, 188, 176, 52, 179, 12, 28, 57, 74, 170, 216, 78, 79, 202, 156, 91, 243, 111, 46, 104, 238, 130, 143, 116, 111, 99, 165, 120, 20, 120, 200, 132, 8, 2, 199, 140, 250, 255, 190, 144, 235, 108, 80, 164, 247, 163, 249, 190, 242, 120, 113, 198]
   return image
 end
 
@@ -3071,8 +2984,7 @@ define emitHmac with image, fixes, labels
   emitRel with image, fixes, "hmac_flat_done"
   emitList with image, [76, 137, 216, 72, 193, 224, 4, 76, 1, 192, 72, 131, 56, 1, 15, 133]
   emitRel with image, fixes, "hmac_flat_bad"
-  emitList with image, [72, 139, 80, 8, 72, 139, 69, 224, 66, 136, 84, 24, 8]
-  emitList with image, [73, 255, 195, 233]
+  emitList with image, [72, 139, 80, 8, 72, 139, 69, 224, 66, 136, 84, 24, 8, 73, 255, 195, 233]
   emitRel with image, fixes, "hmac_flat_loop"
   pin with labels, "hmac_flat_fromtxt", image
   emitList with image, [72, 139, 85, 248, 72, 141, 82, 8, 72, 139, 77, 224, 72, 141, 73, 8, 76, 139, 69, 232]
@@ -3129,8 +3041,7 @@ define emitHmac with image, fixes, labels
   pin with labels, "hmac_pack_loop", image
   emitList with image, [73, 131, 251, 32, 15, 131]
   emitRel with image, fixes, "hmac_pack_done"
-  emitList with image, [76, 137, 216, 72, 193, 224, 4, 72, 3, 69, 232, 72, 199, 0, 1, 0, 0, 0]
-  emitList with image, [72, 139, 85, 248, 70, 15, 182, 4, 26, 76, 137, 64, 8, 73, 255, 195, 233]
+  emitList with image, [76, 137, 216, 72, 193, 224, 4, 72, 3, 69, 232, 72, 199, 0, 1, 0, 0, 0, 72, 139, 85, 248, 70, 15, 182, 4, 26, 76, 137, 64, 8, 73, 255, 195, 233]
   emitRel with image, fixes, "hmac_pack_loop"
   pin with labels, "hmac_pack_done", image
   emitList with image, [72, 139, 85, 240]
@@ -3162,8 +3073,7 @@ define emitHmac with image, fixes, labels
   emitPop2 with image
   emitList with image, [76, 137, 69, 200, 76, 137, 77, 192, 72, 137, 193, 232]
   emitRel with image, fixes, "rt_hmac_flat"
-  emitList with image, [72, 137, 69, 248]
-  emitList with image, [72, 139, 77, 200, 72, 139, 85, 192, 232]
+  emitList with image, [72, 137, 69, 248, 72, 139, 77, 200, 72, 139, 85, 192, 232]
   emitRel with image, fixes, "rt_hmac_flat"
   emitList with image, [72, 137, 69, 240]
   emitParkSlot with image, fixes, 248
@@ -3202,8 +3112,7 @@ define emitHmac with image, fixes, labels
   pin with labels, "hmac_xor_loop", image
   emitList with image, [61, 64, 0, 0, 0, 15, 131]
   emitRel with image, fixes, "hmac_inner"
-  emitList with image, [72, 139, 85, 232, 68, 15, 182, 4, 2, 69, 137, 193, 65, 128, 240, 54, 65, 128, 241, 92]
-  emitList with image, [68, 136, 68, 2, 64, 68, 136, 140, 2, 128, 0, 0, 0, 72, 255, 192, 233]
+  emitList with image, [72, 139, 85, 232, 68, 15, 182, 4, 2, 69, 137, 193, 65, 128, 240, 54, 65, 128, 241, 92, 68, 136, 68, 2, 64, 68, 136, 140, 2, 128, 0, 0, 0, 72, 255, 192, 233]
   emitRel with image, fixes, "hmac_xor_loop"
   pin with labels, "hmac_inner", image
   emitList with image, [72, 139, 85, 240, 72, 139, 2, 72, 131, 192, 64, 72, 137, 69, 216]

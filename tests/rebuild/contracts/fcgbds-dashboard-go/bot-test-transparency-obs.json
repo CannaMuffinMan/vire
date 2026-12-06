@@ -1,0 +1,25 @@
+{
+  "id": "fcgbds-dashboard-go/bot-test-transparency-obs",
+  "source": "GET /bot-test-transparency-obs. Guest JSON status 307. Live upstream and Stripe stay BLOCKED.",
+  "headers_that_matter": [
+    "content-type",
+    "connection",
+    "x-content-type-options",
+    "cache-control"
+  ],
+  "cases": [
+    {
+      "name": "get_bot_test_transparency_obs",
+      "method": "GET",
+      "path": "/bot-test-transparency-obs",
+      "status": 307,
+      "headers": {
+        "content-type": "application/json",
+        "connection": "close",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store"
+      },
+      "body": "{\"status\":307}"
+    }
+  ]
+}
