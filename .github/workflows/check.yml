@@ -59,6 +59,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet build vire.csproj -c Release
+      - name: gen1 ELF and PE file cap
+        run: bash tools/gen1-size-cap.sh
       - run: bash tools/selfhost-check.sh
       - run: bash tools/native-arena-check.sh
       - run: bash tools/native-sec-emu-check.sh
@@ -101,6 +103,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet build vire.csproj -c Release
+      - name: gen1 PE file cap
+        run: pwsh -File tools/gen1-size-cap.ps1
       - name: bounded native selfhost
         run: pwsh -File tools/native-selfhost-handoff.ps1
   native-pg-windows:
