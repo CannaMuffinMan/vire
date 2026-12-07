@@ -536,6 +536,13 @@ sealed class CompiledMachine
             return (int)raw;
         }
         if (name == "linux") return OperatingSystem.IsLinux();
+        if (name == "getenv")
+        {
+            if (args.Count != 1) throw new VireError("getenv takes 1 values, got " + args.Count, line, col);
+            string key = args[0] as string;
+            if (key == null) throw new VireError("getenv needs text", line, col);
+            return Environment.GetEnvironmentVariable(key) ?? "";
+        }
         if (name == "halt")
         {
             int code = 1;

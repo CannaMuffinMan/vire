@@ -210,6 +210,7 @@ public class CopilotFindingsTests
         Directory.CreateDirectory(Path.Combine(plantedRoot, "tools"));
         File.Copy(Path.Combine(root, "src", "rt.vire"), Path.Combine(plantedRoot, "src", "rt.vire"));
         File.Copy(Path.Combine(root, "src", "rt-more.vire"), Path.Combine(plantedRoot, "src", "rt-more.vire"));
+        File.Copy(Path.Combine(root, "src", "rt-env.vire"), Path.Combine(plantedRoot, "src", "rt-env.vire"));
         File.Copy(Path.Combine(root, "src", "rt-more-emit.vire"), Path.Combine(plantedRoot, "src", "rt-more-emit.vire"));
         File.Copy(Path.Combine(root, "compile-native.vire"), Path.Combine(plantedRoot, "compile-native.vire"));
         File.Copy(Path.Combine(root, "tools", "native-arena-check.sh"), Path.Combine(plantedRoot, "tools", "native-arena-check.sh"));

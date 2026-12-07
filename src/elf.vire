@@ -29,19 +29,19 @@ define pokePhdr with head, off, type, flags, offset, vaddr, filesz, memsz, align
 end
 
 define elfIatNames
-  return ["iat_gs", "iat_wf", "iat_ep", "iat_va", "iat_cf", "iat_rf", "iat_sz", "iat_ch", "iat_cl", "iat_ga", "iat_fi", "iat_ue", "iat_vh", "iat_sp", "iat_se", "iat_fp", "iat_vq", "iat_mv"]
+  return ["iat_gs", "iat_wf", "iat_ep", "iat_va", "iat_cf", "iat_rf", "iat_sz", "iat_ch", "iat_cl", "iat_ga", "iat_fi", "iat_ue", "iat_vh", "iat_sp", "iat_se", "iat_fp", "iat_vq", "iat_mv", "iat_ev"]
 end
 
 define elfStubNames
-  return ["stub_gs", "stub_wf", "stub_ep", "stub_va", "stub_cf", "stub_rf", "stub_sz", "stub_ch", "stub_cl", "stub_ga", "stub_fi", "stub_ue", "stub_vh", "stub_sp", "stub_se", "stub_fp", "stub_vq", "stub_mv"]
+  return ["stub_gs", "stub_wf", "stub_ep", "stub_va", "stub_cf", "stub_rf", "stub_sz", "stub_ch", "stub_cl", "stub_ga", "stub_fi", "stub_ue", "stub_vh", "stub_sp", "stub_se", "stub_fp", "stub_vq", "stub_mv", "stub_ev"]
 end
 
 define elfNetIatNames
-  return ["iat_gt", "iat_wsa", "iat_sk", "iat_bd", "iat_ln", "iat_ac", "iat_rv", "iat_sd", "iat_cs", "iat_ss", "iat_gn", "iat_cn", "iat_ev"]
+  return ["iat_gt", "iat_wsa", "iat_sk", "iat_bd", "iat_ln", "iat_ac", "iat_rv", "iat_sd", "iat_cs", "iat_ss", "iat_gn", "iat_cn"]
 end
 
 define elfNetStubNames
-  return ["stub_gt", "stub_wsa", "stub_sk", "stub_bd", "stub_ln", "stub_ac", "stub_rv", "stub_sd", "stub_cs", "stub_ss", "stub_gn", "stub_cn", "stub_ev"]
+  return ["stub_gt", "stub_wsa", "stub_sk", "stub_bd", "stub_ln", "stub_ac", "stub_rv", "stub_sd", "stub_cs", "stub_ss", "stub_gn", "stub_cn"]
 end
 
 define emitIatSlots with image, labels, names
