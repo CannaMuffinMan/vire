@@ -407,13 +407,15 @@ define finishImage with image, labels, fixes, hints, ilts, iats
     let image be poke32 with image, (u + 61), ((labels at "dns_pre_sk") - (u + 65))
     put 144 into image at (u + 65)
   end
-  ~ Prefer VIRE_DNS (colon host:port) over data/vire-dns. CreateFile of the
-  ~ stub map can fail or parse as :53; env is what the harness sets.
+  ~ Prefer VIRE_DNS (colon host:port) over data/vire-dns. Missing env must
+  ~ keep emitDnsNsEnv's 127.0.0.1:53 (dns_ns_env_def). Do not poke that
+  ~ label to dns_x_ns. That ExitProcess 58 made PE require a fixture map.
+  ~ GetAdaptersAddresses stays out. iphlpapi is a new DLL. Adapter NS are
+  ~ non-loopback. Native connect is loopback only.
   let image be pokeJmpTo with image, labels, "dns_ns_cf", "dns_ns_env"
   let image be pokeJmpTo with image, labels, "dns_ns_win", "dns_ns_env"
   let image be pokeJmpTo with image, labels, "dns_r_fail", "dns_fail_print"
   let image be pokeJmpTo with image, labels, "dns_u_cs", "dns_x_cn"
-  let image be pokeJmpTo with image, labels, "dns_ns_env_def", "dns_x_ns"
   ~ Packed dns_parse/dns_udp fail jccs (rel32 after patchRel). Probe-only
   ~ unique ExitProcess so one CouchStation run names the post-send site.
   ~ Blob: dns_parse=9175 dns_udp=9634. rel32 at opcode+2.
