@@ -235,9 +235,13 @@ define openNetImage
   let labels be {}
   let fixes be []
   let k32 be peK32Net
+  push with k32, "SetConsoleCtrlHandler"
   let kilt be peKiltNet
+  push with kilt, "ilt_scch"
   let kiat be peKiatNet
+  push with kiat, "iat_scch"
   let khint be peKhintNet
+  push with khint, "hint_scch"
   let ws be ["WSAStartup", "socket", "bind", "listen", "accept", "recv", "send", "closesocket", "setsockopt", "getsockname", "connect"]
   let wilt be ["ilt_wsa", "ilt_sk", "ilt_bd", "ilt_ln", "ilt_ac", "ilt_rv", "ilt_sd", "ilt_cs", "ilt_ss", "ilt_gn", "ilt_cn"]
   let wiat be ["iat_wsa", "iat_sk", "iat_bd", "iat_ln", "iat_ac", "iat_rv", "iat_sd", "iat_cs", "iat_ss", "iat_gn", "iat_cn"]

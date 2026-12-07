@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$ROOT/data/src"
 cp "$ROOT/compile-native.vire" "$ROOT/data/compile-native.vire"
 cp "$ROOT/src/asm.vire" "$ROOT/src/pe.vire" "$ROOT/src/rt.vire" "$ROOT/src/rt-more.vire" "$ROOT/src/rt-net.vire" \
-  "$ROOT/src/rt-ws.vire" "$ROOT/src/rt-dns.vire" "$ROOT/src/elf.vire" "$ROOT/src/rt-linux.vire"   "$ROOT/src/rt-tls.vire" "$ROOT/src/rt-tls-pe.vire" "$ROOT/src/rt-tls-elf.vire" \
+  "$ROOT/src/rt-ws.vire" "$ROOT/src/rt-dns.vire" "$ROOT/src/elf.vire" "$ROOT/src/rt-linux.vire" "$ROOT/src/rt-signal.vire"   "$ROOT/src/rt-tls.vire" "$ROOT/src/rt-tls-pe.vire" "$ROOT/src/rt-tls-elf.vire" \
   "$ROOT/src/rt-tls-pe-blob.txt" "$ROOT/src/rt-tls-pe-pins.txt" "$ROOT/src/rt-tls-pe-fixes.txt" "$ROOT/src/rt-tls-pe-names.txt" \
   "$ROOT/src/rt-tls-elf-blob.txt" "$ROOT/src/rt-tls-elf-pins.txt" "$ROOT/src/rt-tls-elf-fixes.txt" "$ROOT/src/rt-crypto.vire" "$ROOT/src/rt-clock.vire" \
   "$ROOT/src/rt-net-blob.txt" "$ROOT/src/rt-net-pins.txt" "$ROOT/src/rt-net-fixes.txt" \
@@ -25,6 +25,7 @@ pairs = [
     ("src/rt-dns.vire", "data/src/rt-dns.vire"),
     ("src/elf.vire", "data/src/elf.vire"),
     ("src/rt-linux.vire", "data/src/rt-linux.vire"),
+    ("src/rt-signal.vire", "data/src/rt-signal.vire"),
     ("src/rt-tls.vire", "data/src/rt-tls.vire"),
     ("src/rt-tls-pe.vire", "data/src/rt-tls-pe.vire"),
     ("src/rt-tls-elf.vire", "data/src/rt-tls-elf.vire"),

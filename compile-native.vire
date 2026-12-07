@@ -1498,6 +1498,11 @@ define emitExpr with gen, funcs, func, root
               emitCall with gen, "rt_list_drop"
             end
             if nm != "drop"
+              if nm == "listen"
+                if has with (gen at "labels"), "rt_signal"
+                  emitCall with gen, "rt_signal"
+                end
+              end
               emitCall with gen, ("rt_" + nm)
             end
           end
@@ -1940,6 +1945,9 @@ define main
   put (parkPool with (gen at "image"), (gen at "labels"), (gen at "pool")) into gen at "image"
   if (hits at "net") or (hits at "json") or (hits at "ws")
     put (parkNet with (gen at "image"), (gen at "labels")) into gen at "image"
+  end
+  if (has with (gen at "labels"), "stub_ac") or (has with (gen at "labels"), "rt_signal")
+    put (parkSignal with (gen at "image"), (gen at "labels")) into gen at "image"
   end
   if hits at "ws"
     put (parkWs with (gen at "image"), (gen at "labels")) into gen at "image"
