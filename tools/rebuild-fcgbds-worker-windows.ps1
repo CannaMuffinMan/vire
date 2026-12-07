@@ -253,7 +253,14 @@ function Assert-WorkerCases {
         if ($c.args) {
             foreach ($a in @($c.args)) { [void]$args.Add([string]$a) }
         }
+        Remove-Item Env:PAYMENTS_ENABLED -ErrorAction SilentlyContinue
+        if ($c.PSObject.Properties["env"] -and $null -ne $c.env) {
+            foreach ($ep in $c.env.PSObject.Properties) {
+                Set-Item -Path ("Env:" + $ep.Name) -Value ([string]$ep.Value)
+            }
+        }
         $got = Invoke-OwnedCli -FilePath $FilePath -ArgumentList $args.ToArray() -WorkingDirectory $Root -Stage $Stage
+        Remove-Item Env:PAYMENTS_ENABLED -ErrorAction SilentlyContinue
         $lines = @()
         foreach ($ln in @($got.Text -split "`n")) {
             $t = $ln.TrimEnd("`r")
