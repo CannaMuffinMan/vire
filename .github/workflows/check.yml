@@ -35,6 +35,8 @@ jobs:
       - run: python3 -m pip install --user -q unicorn
       - run: dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release --nologo
       - run: dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release --nologo --no-build --filter "FullyQualifiedName~HostCheckThenOpenToctouFailBeforePassAfter|FullyQualifiedName~LinuxWritableZoneCompareIsCaseSensitive|FullyQualifiedName~F13_ArenaCheckUsesOneMegHeaderReserves|FullyQualifiedName~F8_EmitU8WrapsToAnd255|FullyQualifiedName~HardLinkCannotRewriteDepsLock|FullyQualifiedName~ProcessCtrlCExitsCleanAndReleasesListenSocketFailBeforePassAfter|FullyQualifiedName~CancelBeforeBeginAcceptReleasesListenerWithoutThrowingFailBeforePassAfter|FullyQualifiedName~CancelWithCompletedAcceptClosesTcpClientFailBeforePassAfter" --logger "console;verbosity=detailed"
+      - name: portal redirect Location ELF
+        run: bash tools/portal-location-diff.sh
   tracked-binaries:
     runs-on: ubuntu-latest
     steps:
@@ -181,6 +183,8 @@ jobs:
       - run: pwsh -File tools/native-gc-loop-proof.ps1
       - run: pwsh -File tools/schema-prove-windows.ps1
       - run: pwsh -File tools/native-tcp-windows.ps1
+      - name: portal redirect Location PE
+        run: pwsh -File tools/portal-location-windows.ps1
       - run: pwsh -File tools/native-list-cap-proof.ps1
   native-selfhost-windows:
     runs-on: windows-latest
