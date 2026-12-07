@@ -50,34 +50,9 @@ function Patch-HandoffWs([string]$Tree) {
             '@("src/rt-net.vire", "data/src/rt-net.vire"),' + "`r`n" + '    @("src/rt-ws.vire", "data/src/rt-ws.vire"),')
         if ($hp -notmatch "rt-ws.vire") { throw "could not patch selfhost handoff to copy rt-ws" }
     }
-    # 103f189 stages net blobs only. Packed HEAD rt-more reads data/src/rt-more-*.txt
-    # while emitMore runs, which is line 179 of the loader (rt-more-names.txt).
-    if ($hp -notmatch "rt-more-blob.txt") {
-        $oldBlobs = @'
-    "rt-net-json-blob.txt", "rt-net-json-pins.txt", "rt-net-json-fixes.txt"
-)) {
-'@
-        $newBlobs = @'
-    "rt-net-json-blob.txt", "rt-net-json-pins.txt", "rt-net-json-fixes.txt",
-    "rt-more-blob.txt", "rt-more-pins.txt", "rt-more-fixes.txt", "rt-more-names.txt"
-)) {
-'@
-        $oldPair = @'
-    @("src/rt-net-json-fixes.txt", "data/src/rt-net-json-fixes.txt")
-)
-'@
-        $newPair = @'
-    @("src/rt-net-json-fixes.txt", "data/src/rt-net-json-fixes.txt"),
-    @("src/rt-more-blob.txt", "data/src/rt-more-blob.txt"),
-    @("src/rt-more-pins.txt", "data/src/rt-more-pins.txt"),
-    @("src/rt-more-fixes.txt", "data/src/rt-more-fixes.txt"),
-    @("src/rt-more-names.txt", "data/src/rt-more-names.txt")
-)
-'@
-        if (-not $hp.Contains($oldBlobs)) { throw "could not patch selfhost handoff blob copy for packed rt-more" }
-        if (-not $hp.Contains($oldPair)) { throw "could not patch selfhost handoff stage pairs for packed rt-more" }
-        $hp = $hp.Replace($oldBlobs, $newBlobs).Replace($oldPair, $newPair)
-    }
+    # 103f189 copies only the net blobs. Packed rt-more is already in src/ and
+    # data/src/ before this handoff runs. The old copy list does not delete
+    # those files, and a here-string match missed them on the Windows checkout.
     if ($hp -notmatch "gen_hex_first_body_diff") {
         $hp = $hp.Replace(
             'if ($h1 -ne $h2) { throw "gen1/gen2 SHA-256 differ" }',
@@ -129,6 +104,7 @@ function Install-SameCompiler([string]$Tree, [bool]$FixedGc) {
             $dst = Join-Path $Tree $rel
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
             [IO.File]::Copy((Join-Path $Root $rel), $dst, $true)
+            if (-not (Test-Path -LiteralPath $dst)) { throw "packed rt-more file missing after copy: $rel" }
         }
         # HEAD pe.vire (clock_unix) calls emitPeClockUnix. The fixture compiler
         # loads pe.vire, asm, rt, rt-more, rt-net, and rt-ws only. 103f189
