@@ -10,9 +10,9 @@ unset VIRE_BUDGET || true
 python3 - <<'PY'
 from pathlib import Path
 rt = Path("src/rt.vire").read_text()
-more = Path("src/rt-more.vire").read_text()
+more = Path("src/rt-more-emit.vire").read_text()
 assert "33554432" in rt and "33554432" in more
-assert "itemCap = 1000000" in Path("src/rt-more.vire").read_text() or "1000000" in more
+assert "1000000" in more
 print("caps_src_ok arena=33554432")
 PY
 
