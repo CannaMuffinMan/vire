@@ -18,6 +18,8 @@ FIX_NAMES = ("src/rt-net-r4-fixes.txt", "data/src/rt-net-r4-fixes.txt")
 APPLY_CALL = 0x37B5
 APPLY_DISP = 0x37B6
 APPLY_BODY = 0x37CD
+AR_SENDHTTP = 0x37C6
+SENDHTTP = 0x10D
 HDR2_ID = 333
 MAX_TAIL = 480
 
@@ -646,6 +648,60 @@ def prove(code, call_off, names, routes):
     print("unicorn ok", "names", len(names), "routes", len(routes), "tail", len(cap))
 
 
+def restore_stub(stub_at, canon_at):
+    """Call sendhttp, then put the canonical 81-byte tail back.
+
+    Route replies mutate the shared txt_hdr2. Error sends (411) call
+    sendhttp directly and would otherwise keep that value.
+    """
+    call_next = stub_at + 5
+    rel_send = (SENDHTTP - call_next) & 0xFFFFFFFF
+    out = bytearray(b"\xe8" + rel_send.to_bytes(4, "little") + b"\xfc")
+    rsi_rip = stub_at + len(out) + 7
+    rel_canon = (canon_at - rsi_rip) & 0xFFFFFFFF
+    out += b"\x48\x8d\x35" + rel_canon.to_bytes(4, "little")
+    disp_at = stub_at + len(out) + 3
+    out += b"\x48\x8d\x3d\x00\x00\x00\x00"
+    out += b"\x48\xc7\x07\x51\x00\x00\x00"
+    out += b"\x48\x83\xc7\x08"
+    out += b"\xb9\x51\x00\x00\x00"
+    out += b"\xf3\xa4\xc9\xc3"
+    return bytes(out), disp_at
+
+
+def prove_restore(stub, stub_at, canon_at, disp_at):
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_64
+    from unicorn.x86_const import UC_X86_REG_RSP, UC_X86_REG_RBP
+
+    base = 0x400000
+    hdr = 0x600000
+    stack = 0x7F0000
+    mutated = bytearray(8 + 200)
+    mutated[0:8] = (40).to_bytes(8, "little")
+    mutated[8:48] = b"Cache-Control: sticky-tail\r\n\r\n"
+    uc = Uc(UC_ARCH_X86, UC_MODE_64)
+    uc.mem_map(base, 0x20000)
+    uc.mem_map(hdr, 0x1000)
+    uc.mem_map(stack - 0x1000, 0x2000)
+    patched = bytearray(stub)
+    # lea rdi disp; next instruction is 4 bytes after the disp
+    rel = hdr - (base + disp_at + 4)
+    patched[disp_at - stub_at:disp_at - stub_at + 4] = (rel & 0xFFFFFFFF).to_bytes(4, "little")
+    uc.mem_write(base + stub_at, bytes(patched))
+    uc.mem_write(base + canon_at, hdr2_template())
+    uc.mem_write(hdr, bytes(mutated))
+    rbp = stack
+    uc.reg_write(UC_X86_REG_RBP, rbp)
+    uc.reg_write(UC_X86_REG_RSP, rbp - 0x20)
+    uc.emu_start(base + stub_at + 5, base + stub_at + len(stub) - 2, count=1000)
+    data = uc.mem_read(hdr, 8 + 90)
+    length = int.from_bytes(data[0:8], "little")
+    body = bytes(data[8:8 + length])
+    if body != hdr2_template():
+        raise SystemExit("restore stub left " + repr(body))
+    print("restore stub ok")
+
+
 def main():
     names, routes = parse_contract(CONTRACT.read_text())
     names_b, routes_b = encode_table(names, routes)
@@ -658,13 +714,21 @@ def main():
     leas = find_lea_rbx(code)
     prove(code, call_off, names, routes)
     wrapper = len(blob)
+    canon_at = wrapper + code.find(hdr2_template())
+    stub_at = wrapper + len(code)
+    stub, disp_at = restore_stub(stub_at, canon_at)
+    prove_restore(stub, stub_at, canon_at, disp_at)
+    code += stub
     rel = wrapper - (APPLY_DISP + 4)
     blob += code
     blob[APPLY_CALL] = 0xE8
     blob[APPLY_DISP:APPLY_DISP + 4] = (rel & 0xFFFFFFFF).to_bytes(4, "little")
-    fixes = [(off, idn) for off, idn in fixes if off != APPLY_DISP]
+    jmp_rel = (stub_at - (AR_SENDHTTP + 5)) & 0xFFFFFFFF
+    blob[AR_SENDHTTP:AR_SENDHTTP + 7] = b"\xe9" + jmp_rel.to_bytes(4, "little") + b"\x90\x90"
+    fixes = [(off, idn) for off, idn in fixes if off != APPLY_DISP and off != AR_SENDHTTP + 1]
     for lea in leas:
         fixes.append((wrapper + lea, HDR2_ID))
+    fixes.append((disp_at, HDR2_ID))
     fixes.sort()
     hex_blob = blob.hex()
     hex_fix = pack_fixes(fixes)

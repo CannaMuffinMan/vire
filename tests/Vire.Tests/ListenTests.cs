@@ -272,6 +272,32 @@ public class ListenTests : IDisposable
         Assert.DoesNotContain("X-Frame-Options", cap);
         Assert.DoesNotContain("charset", cap);
         Assert.Contains("Content-Type: application/json\r\n", cap);
+        string denied = RawExchange(four.Port, "POST /api/capabilities HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        Assert.Contains("HTTP/1.1 411 Length Required\r\n", denied);
+        Assert.Contains("Cache-Control: no-store\r\n", denied);
+        Assert.DoesNotContain(want, denied);
+        }
+    }
+
+    static string RawExchange(int port, string head)
+    {
+        using (TcpClient client = new TcpClient())
+        {
+            client.Connect("127.0.0.1", port);
+            NetworkStream stream = client.GetStream();
+            byte[] req = Encoding.ASCII.GetBytes(head);
+            stream.Write(req, 0, req.Length);
+            client.ReceiveTimeout = 5000;
+            MemoryStream got = new MemoryStream();
+            byte[] buf = new byte[1024];
+            try
+            {
+                int n;
+                while ((n = stream.Read(buf, 0, buf.Length)) > 0)
+                    got.Write(buf, 0, n);
+            }
+            catch (IOException) { }
+            return Encoding.ASCII.GetString(got.ToArray());
         }
     }
 
