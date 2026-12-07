@@ -14,7 +14,7 @@ public class NativeJsonPeTests
         string root = DualMode.FindRoot();
         Assert.True(File.Exists(Path.Combine(root, "tests", "fuzz", "findings", "native-pe-json-map.vire")));
         Assert.True(File.Exists(Path.Combine(root, "tests", "fuzz", "findings", "native-pe-parse-array.vire")));
-        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more-emit.vire"));
         Assert.Contains("72, 137, 208", more);
         string blob = File.ReadAllText(Path.Combine(root, "src", "rt-net-json-blob.txt")).Trim();
         Assert.Contains("4c8b024c01c148894808", blob);

@@ -199,6 +199,7 @@ define openElfNetImage
   let image be emitLinuxStart with image, fixes, labels
   let image be emitLinuxStubs with image, fixes, labels
   let image be emitLinuxNetStubs with image, fixes, labels
+  let image be emitSignalElf with image, fixes, labels
   let image be emitRuntime with image, fixes, labels
   let image be emitLinuxRtLinux with image, fixes, labels
   let iats be []

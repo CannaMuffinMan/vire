@@ -37,6 +37,10 @@ public class CompilerStageTests
         AssertSame(root, Path.Combine("src", "rt-net-r4-blob.txt"), Path.Combine("data", "src", "rt-net-r4-blob.txt"));
         AssertSame(root, Path.Combine("src", "rt-net-r4-pins.txt"), Path.Combine("data", "src", "rt-net-r4-pins.txt"));
         AssertSame(root, Path.Combine("src", "rt-net-r4-fixes.txt"), Path.Combine("data", "src", "rt-net-r4-fixes.txt"));
+        AssertSame(root, Path.Combine("src", "rt-more-blob.txt"), Path.Combine("data", "src", "rt-more-blob.txt"));
+        AssertSame(root, Path.Combine("src", "rt-more-pins.txt"), Path.Combine("data", "src", "rt-more-pins.txt"));
+        AssertSame(root, Path.Combine("src", "rt-more-fixes.txt"), Path.Combine("data", "src", "rt-more-fixes.txt"));
+        AssertSame(root, Path.Combine("src", "rt-more-names.txt"), Path.Combine("data", "src", "rt-more-names.txt"));
         string guest = Path.Combine(root, "data", "staged-use.vire");
         File.WriteAllText(guest, "use \"src/asm.vire\"\ndefine main\n  say (hexOf with [72, 300, -1])\nend\n");
         DualMode.Proc proc = DualMode.RunVire(
@@ -45,6 +49,15 @@ public class CompilerStageTests
             root);
         Assert.Equal(0, proc.Code);
         Assert.Contains("compiled", DualMode.Norm(proc.Out));
+    }
+
+    [Fact]
+    public void PackedRtMoreBlobMatchesEmitSource()
+    {
+        string root = DualMode.FindRoot();
+        DualMode.Proc p = DualMode.RunCPython(root, "tools/pack-rt-more.py --check");
+        Assert.True(p.Code == 0, DualMode.Norm(p.Out + " " + p.Err));
+        Assert.Contains("blob==pack(source) ok", p.Out);
     }
 
     static void AssertSame(string root, string a, string b)

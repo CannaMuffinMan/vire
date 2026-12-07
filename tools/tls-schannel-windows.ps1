@@ -1,7 +1,3 @@
-# TODO(VIRE-FINISH-NOW): CouchStation 50f01259 PE tls_listen exited 1. Packed PE SChannel tls_listen (pre-cleanup c813695).
-# Native PE SChannel TLS proof for CouchStation.
-# Loopback 127.0.0.1 only. Test CA / PFX generated here. Caps unchanged.
-# Does not claim success unless this script runs on Windows.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
@@ -131,6 +127,27 @@ Write-Output "pe_health_contract_ok"
 if ($LASTEXITCODE -ne 0) { throw "tls10-fail failed" }
 Write-Output "pe_tls10_fail_closed"
 
+$plainTxt = ""
+try {
+    $tcp = New-Object System.Net.Sockets.TcpClient
+    $tcp.ReceiveTimeout = 2000
+    $tcp.SendTimeout = 2000
+    $tcp.Connect("127.0.0.1", $port)
+    $ns = $tcp.GetStream()
+    $ns.ReadTimeout = 2000
+    $req = [Text.Encoding]::ASCII.GetBytes("GET /health HTTP/1.1`r`nHost: 127.0.0.1`r`nConnection: close`r`n`r`n")
+    $ns.Write($req, 0, $req.Length)
+    $buf = New-Object byte[] 512
+    $read = 0
+    try { $read = $ns.Read($buf, 0, $buf.Length) } catch { $read = 0 }
+    if ($read -gt 0) { $plainTxt = [Text.Encoding]::ASCII.GetString($buf, 0, $read) }
+    $tcp.Close()
+} catch {
+    $plainTxt = ""
+}
+if ($plainTxt -match "HTTP/1|fcgcpa") { throw "plaintext must fail closed" }
+Write-Output "pe_plaintext_fail_closed"
+
 # Vire string literals need the two-char escapes \r\n. A here-string `r`n is a raw CR/LF and the compiler reports broken string.
 Set-Content -Path (Join-Path $Data "tls-pe-client.vire") -Value @"
 define main
@@ -188,6 +205,6 @@ Write-Output "pe_untrusted_ca_fail_closed"
     Write-Output ("tls_listen_pe_stderr " + (($peErr -replace '\s+', ' ').Trim()))
 }
 Forget-NewUserCngKeys $script:cngKeysBefore "tls-schannel"
-Write-Output "PASS_AFTER at $AfterSha PE SChannel client GET /health; hostname mismatch and untrusted CA fail closed; TLS1.0 refused; contract matches"
+Write-Output "PASS_AFTER at $AfterSha PE SChannel GET /health over TLS 1.2; TLS 1.0 refused; plaintext failed closed"
 Write-Output "tls_schannel_windows ok"
 Write-Output "WINDOWS_PROOF ran on CouchStation"

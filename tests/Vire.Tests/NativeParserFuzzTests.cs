@@ -31,7 +31,7 @@ public class NativeParserFuzzTests
     {
         string root = DualMode.FindRoot();
         string pe = File.ReadAllText(Path.Combine(root, "src", "pe.vire"));
-        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more-emit.vire"));
         string rt = File.ReadAllText(Path.Combine(root, "src", "rt.vire"));
         Assert.Contains("VirtualQuery", pe);
         Assert.Contains("MoveFileExA", pe);

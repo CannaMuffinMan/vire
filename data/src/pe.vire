@@ -194,29 +194,29 @@ define appendTriple with hints, ilts, iats, h, l, a
 end
 
 define peK32Net
-  return ["GetStdHandle", "WriteFile", "ExitProcess", "VirtualAlloc", "CreateFileA", "ReadFile", "GetFileSize", "CloseHandle", "GetCommandLineA", "GetFileAttributesA", "GetFileInformationByHandle", "SetUnhandledExceptionFilter", "AddVectoredExceptionHandler", "SetFilePointerEx", "SetEndOfFile", "GetFinalPathNameByHandleA", "VirtualQuery", "MoveFileExA", "GetTickCount", "GetEnvironmentVariableA"]
+  return ["GetStdHandle", "WriteFile", "ExitProcess", "VirtualAlloc", "CreateFileA", "ReadFile", "GetFileSize", "CloseHandle", "GetCommandLineA", "GetFileAttributesA", "GetFileInformationByHandle", "SetUnhandledExceptionFilter", "AddVectoredExceptionHandler", "SetFilePointerEx", "SetEndOfFile", "GetFinalPathNameByHandleA", "VirtualQuery", "MoveFileExA", "GetTickCount", "GetEnvironmentVariableA", "GetSystemTimeAsFileTime"]
 end
 
 define peKiltNet
-  return ["ilt_gs", "ilt_wf", "ilt_ep", "ilt_va", "ilt_cf", "ilt_rf", "ilt_sz", "ilt_ch", "ilt_cl", "ilt_ga", "ilt_fi", "ilt_ue", "ilt_vh", "ilt_sp", "ilt_se", "ilt_fp", "ilt_vq", "ilt_mv", "ilt_gt", "ilt_ev"]
+  return ["ilt_gs", "ilt_wf", "ilt_ep", "ilt_va", "ilt_cf", "ilt_rf", "ilt_sz", "ilt_ch", "ilt_cl", "ilt_ga", "ilt_fi", "ilt_ue", "ilt_vh", "ilt_sp", "ilt_se", "ilt_fp", "ilt_vq", "ilt_mv", "ilt_gt", "ilt_ev", "ilt_gst"]
 end
 
 define peKiatNet
-  return ["iat_gs", "iat_wf", "iat_ep", "iat_va", "iat_cf", "iat_rf", "iat_sz", "iat_ch", "iat_cl", "iat_ga", "iat_fi", "iat_ue", "iat_vh", "iat_sp", "iat_se", "iat_fp", "iat_vq", "iat_mv", "iat_gt", "iat_ev"]
+  return ["iat_gs", "iat_wf", "iat_ep", "iat_va", "iat_cf", "iat_rf", "iat_sz", "iat_ch", "iat_cl", "iat_ga", "iat_fi", "iat_ue", "iat_vh", "iat_sp", "iat_se", "iat_fp", "iat_vq", "iat_mv", "iat_gt", "iat_ev", "iat_gst"]
 end
 
 define peKhintNet
-  return ["hint_gs", "hint_wf", "hint_ep", "hint_va", "hint_cf", "hint_rf", "hint_sz", "hint_ch", "hint_cl", "hint_ga", "hint_fi", "hint_ue", "hint_vh", "hint_sp", "hint_se", "hint_fp", "hint_vq", "hint_mv", "hint_gt", "hint_ev"]
+  return ["hint_gs", "hint_wf", "hint_ep", "hint_va", "hint_cf", "hint_rf", "hint_sz", "hint_ch", "hint_cl", "hint_ga", "hint_fi", "hint_ue", "hint_vh", "hint_sp", "hint_se", "hint_fp", "hint_vq", "hint_mv", "hint_gt", "hint_ev", "hint_gst"]
 end
 
 define openImage
   let image be bytes
   let labels be {}
   let fixes be []
-  let names be ["GetStdHandle", "WriteFile", "ExitProcess", "VirtualAlloc", "CreateFileA", "ReadFile", "GetFileSize", "CloseHandle", "GetCommandLineA", "GetFileAttributesA", "GetFileInformationByHandle", "SetUnhandledExceptionFilter", "AddVectoredExceptionHandler", "SetFilePointerEx", "SetEndOfFile", "GetFinalPathNameByHandleA", "VirtualQuery", "MoveFileExA", "GetEnvironmentVariableA"]
-  let ilts be ["ilt_gs", "ilt_wf", "ilt_ep", "ilt_va", "ilt_cf", "ilt_rf", "ilt_sz", "ilt_ch", "ilt_cl", "ilt_ga", "ilt_fi", "ilt_ue", "ilt_vh", "ilt_sp", "ilt_se", "ilt_fp", "ilt_vq", "ilt_mv", "ilt_ev"]
-  let iats be ["iat_gs", "iat_wf", "iat_ep", "iat_va", "iat_cf", "iat_rf", "iat_sz", "iat_ch", "iat_cl", "iat_ga", "iat_fi", "iat_ue", "iat_vh", "iat_sp", "iat_se", "iat_fp", "iat_vq", "iat_mv", "iat_ev"]
-  let hints be ["hint_gs", "hint_wf", "hint_ep", "hint_va", "hint_cf", "hint_rf", "hint_sz", "hint_ch", "hint_cl", "hint_ga", "hint_fi", "hint_ue", "hint_vh", "hint_sp", "hint_se", "hint_fp", "hint_vq", "hint_mv", "hint_ev"]
+  let names be ["GetStdHandle", "WriteFile", "ExitProcess", "VirtualAlloc", "CreateFileA", "ReadFile", "GetFileSize", "CloseHandle", "GetCommandLineA", "GetFileAttributesA", "GetFileInformationByHandle", "SetUnhandledExceptionFilter", "AddVectoredExceptionHandler", "SetFilePointerEx", "SetEndOfFile", "GetFinalPathNameByHandleA", "VirtualQuery", "MoveFileExA", "GetEnvironmentVariableA", "GetSystemTimeAsFileTime"]
+  let ilts be ["ilt_gs", "ilt_wf", "ilt_ep", "ilt_va", "ilt_cf", "ilt_rf", "ilt_sz", "ilt_ch", "ilt_cl", "ilt_ga", "ilt_fi", "ilt_ue", "ilt_vh", "ilt_sp", "ilt_se", "ilt_fp", "ilt_vq", "ilt_mv", "ilt_ev", "ilt_gst"]
+  let iats be ["iat_gs", "iat_wf", "iat_ep", "iat_va", "iat_cf", "iat_rf", "iat_sz", "iat_ch", "iat_cl", "iat_ga", "iat_fi", "iat_ue", "iat_vh", "iat_sp", "iat_se", "iat_fp", "iat_vq", "iat_mv", "iat_ev", "iat_gst"]
+  let hints be ["hint_gs", "hint_wf", "hint_ep", "hint_va", "hint_cf", "hint_rf", "hint_sz", "hint_ch", "hint_cl", "hint_ga", "hint_fi", "hint_ue", "hint_vh", "hint_sp", "hint_se", "hint_fp", "hint_vq", "hint_mv", "hint_ev", "hint_gst"]
   let image be emitU64Row with image, labels, ilts
   let image be emitU64Row with image, labels, iats
   let image be emitDescWords with image, labels, "desc", 10
@@ -235,9 +235,13 @@ define openNetImage
   let labels be {}
   let fixes be []
   let k32 be peK32Net
+  push with k32, "SetConsoleCtrlHandler"
   let kilt be peKiltNet
+  push with kilt, "ilt_scch"
   let kiat be peKiatNet
+  push with kiat, "iat_scch"
   let khint be peKhintNet
+  push with khint, "hint_scch"
   let ws be ["WSAStartup", "socket", "bind", "listen", "accept", "recv", "send", "closesocket", "setsockopt", "getsockname", "connect"]
   let wilt be ["ilt_wsa", "ilt_sk", "ilt_bd", "ilt_ln", "ilt_ac", "ilt_rv", "ilt_sd", "ilt_cs", "ilt_ss", "ilt_gn", "ilt_cn"]
   let wiat be ["iat_wsa", "iat_sk", "iat_bd", "iat_ln", "iat_ac", "iat_rv", "iat_sd", "iat_cs", "iat_ss", "iat_gn", "iat_cn"]
@@ -407,13 +411,15 @@ define finishImage with image, labels, fixes, hints, ilts, iats
     let image be poke32 with image, (u + 61), ((labels at "dns_pre_sk") - (u + 65))
     put 144 into image at (u + 65)
   end
-  ~ Prefer VIRE_DNS (colon host:port) over data/vire-dns. CreateFile of the
-  ~ stub map can fail or parse as :53; env is what the harness sets.
+  ~ Prefer VIRE_DNS (colon host:port) over data/vire-dns. Missing env must
+  ~ keep emitDnsNsEnv's 127.0.0.1:53 (dns_ns_env_def). Do not poke that
+  ~ label to dns_x_ns. That ExitProcess 58 made PE require a fixture map.
+  ~ GetAdaptersAddresses stays out. iphlpapi is a new DLL. Adapter NS are
+  ~ non-loopback. Native connect is loopback only.
   let image be pokeJmpTo with image, labels, "dns_ns_cf", "dns_ns_env"
   let image be pokeJmpTo with image, labels, "dns_ns_win", "dns_ns_env"
   let image be pokeJmpTo with image, labels, "dns_r_fail", "dns_fail_print"
   let image be pokeJmpTo with image, labels, "dns_u_cs", "dns_x_cn"
-  let image be pokeJmpTo with image, labels, "dns_ns_env_def", "dns_x_ns"
   ~ Packed dns_parse/dns_udp fail jccs (rel32 after patchRel). Probe-only
   ~ unique ExitProcess so one CouchStation run names the post-send site.
   ~ Blob: dns_parse=9175 dns_udp=9634. rel32 at opcode+2.

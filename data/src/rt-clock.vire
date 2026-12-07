@@ -1,0 +1,106 @@
+~ Wall-clock RFC3339 (UTC, second precision) for guest JSON `ts`.
+~ clock_unix is a builtin. ELF is clock_gettime seconds. PE is
+~ GetSystemTimeAsFileTime. ticks stays the uptime counter.
+
+define clock_pad2 with n
+  if n < 10
+    return "0" + (text with n)
+  end
+  return text with n
+end
+
+define clock_pad4 with n
+  if n < 10
+    return "000" + (text with n)
+  end
+  if n < 100
+    return "00" + (text with n)
+  end
+  if n < 1000
+    return "0" + (text with n)
+  end
+  return text with n
+end
+
+define clock_leap with y
+  if (y % 400) == 0
+    return 1
+  end
+  if (y % 100) == 0
+    return 0
+  end
+  if (y % 4) == 0
+    return 1
+  end
+  return 0
+end
+
+define clock_dim with y, m
+  if m == 1
+    return 31
+  end
+  if m == 2
+    return 28 + (clock_leap with y)
+  end
+  if m == 3
+    return 31
+  end
+  if m == 4
+    return 30
+  end
+  if m == 5
+    return 31
+  end
+  if m == 6
+    return 30
+  end
+  if m == 7
+    return 31
+  end
+  if m == 8
+    return 31
+  end
+  if m == 9
+    return 30
+  end
+  if m == 10
+    return 31
+  end
+  if m == 11
+    return 30
+  end
+  return 31
+end
+
+define clock_from_unix with sec
+  let days be idiv with sec, 86400
+  let rem be sec % 86400
+  let hh be idiv with rem, 3600
+  let rem be rem % 3600
+  let mm be idiv with rem, 60
+  let ss be rem % 60
+  let y be 1970
+  while days >= 365
+    let yl be 365 + (clock_leap with y)
+    if days < yl
+      stop
+    end
+    let days be days - yl
+    let y be y + 1
+  end
+  let m be 1
+  while m <= 12
+    let dim be clock_dim with y, m
+    if days < dim
+      stop
+    end
+    let days be days - dim
+    let m be m + 1
+  end
+  let d be days + 1
+  return (clock_pad4 with y) + "-" + (clock_pad2 with m) + "-" + (clock_pad2 with d) + "T" + (clock_pad2 with hh) + ":" + (clock_pad2 with mm) + ":" + (clock_pad2 with ss) + "Z"
+end
+
+define clock_rfc3339
+  return clock_from_unix with clock_unix
+end

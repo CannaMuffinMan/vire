@@ -102,17 +102,23 @@ sealed class CompiledMachine
         return Call(name, args, 1, 1);
     }
 
+    bool RouteReplyContract()
+    {
+        Dictionary<string, object> routeFn = (Dictionary<string, object>)funcs["route"];
+        return ((List<object>)routeFn["params"]).Count >= 4;
+    }
+
     internal void ListenCore(int port, int line, CancellationToken stop)
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
-        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p);
+        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, RouteReplyContract());
     }
 
     internal void ListenCoreTls(int port, int line, CancellationToken stop, string certPath, string keyPath)
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
         X509Certificate2 cert = VireTls.LoadPemPair(certPath, keyPath, line, 1);
-        try { VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert); }
+        try { VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert, RouteReplyContract()); }
         finally { VireTls.ReleaseListenCertificate(cert); }
     }
 
@@ -322,7 +328,7 @@ sealed class CompiledMachine
             string called = (string)expr[1];
             object found;
             if (env.TryGetValue(called, out found)) return found;
-            if (called == "args" || called == "bytes" || called == "now" || called == "ticks" || called == "linux" || called == "term" || called == "screen" || called == "show" || called == "marks" || called == "clear")
+            if (called == "args" || called == "bytes" || called == "now" || called == "ticks" || called == "linux" || called == "clock_unix" || called == "term" || called == "screen" || called == "show" || called == "marks" || called == "clear")
                 return Builtin(called, new List<object>(), AsLine(expr), AsCol(expr));
             if (funcs.ContainsKey(called))
             {
@@ -522,6 +528,13 @@ sealed class CompiledMachine
         if (name == "bytes") return new List<object>();
         if (name == "now") return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         if (name == "ticks") return Machine.ClockTicks();
+        if (name == "clock_unix")
+        {
+            long raw = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (raw < 1) return 1;
+            if (raw > int.MaxValue) return int.MaxValue;
+            return (int)raw;
+        }
         if (name == "linux") return OperatingSystem.IsLinux();
         if (name == "getenv")
         {
@@ -1002,7 +1015,7 @@ sealed class CompiledMachine
         {
             if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line, col);
             int port = Machine.RequirePort(args[0], line);
-            VireListen.WithCancel(port, line, root, DispatchRoute, Show, p => ListenPort = p);
+            VireListen.WithCancel(port, line, root, DispatchRoute, Show, p => ListenPort = p, RouteReplyContract());
             return null;
         }
         if (name == "connect")
@@ -1055,7 +1068,7 @@ sealed class CompiledMachine
             if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line, col);
             int tlsPort = Machine.RequirePort(args[0], line);
             X509Certificate2 cert = VireTls.LoadPemPair(Safe(args[1], line, col), Safe(args[2], line, col), line, col);
-            try { VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert); }
+            try { VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert, RouteReplyContract()); }
             finally { VireTls.ReleaseListenCertificate(cert); }
             return null;
         }
