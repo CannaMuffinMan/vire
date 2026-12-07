@@ -1057,6 +1057,9 @@ define emitRuntime with image, fixes, labels
   let image be emitList with image, [201, 195]
   let image be emitMore with image, fixes, labels
   let image be emitEnv with image, fixes, labels
+  if has with labels, "iat_scch"
+    let image be emitSignalPe with image, fixes, labels
+  end
   return image
 end
 

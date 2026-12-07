@@ -1275,7 +1275,7 @@ define emitBoolAcc with gen
 end
 
 define builtinArity with nm
-  if nm == "args" or nm == "ticks" or nm == "linux"
+  if nm == "args" or nm == "ticks" or nm == "linux" or nm == "clock_unix"
     return 0
   end
   if nm == "length" or nm == "text" or nm == "number" or nm == "halt" or nm == "read" or nm == "lower" or nm == "keys" or nm == "drop" or nm == "hash" or nm == "digest" or nm == "hex" or nm == "shl8" or nm == "chr" or nm == "json" or nm == "parse" or nm == "listen" or nm == "resolve" or nm == "close" or nm == "tls_close" or nm == "tls_peer_cert" or nm == "tls_end_point" or nm == "ws_listen" or nm == "getenv"
@@ -1392,6 +1392,10 @@ define emitAtom with gen, funcs, func, expr
       emitCall with gen, "rt_linux"
       return true
     end
+    if nm == "clock_unix"
+      emitCall with gen, "rt_clock_unix"
+      return true
+    end
     let found be findFunc with gen, nm
     if found at "ok"
       if ((found at "func") at "nparams") == 0
@@ -1494,6 +1498,11 @@ define emitExpr with gen, funcs, func, root
               emitCall with gen, "rt_list_drop"
             end
             if nm != "drop"
+              if nm == "listen"
+                if has with (gen at "labels"), "rt_signal"
+                  emitCall with gen, "rt_signal"
+                end
+              end
               emitCall with gen, ("rt_" + nm)
             end
           end
@@ -1887,6 +1896,9 @@ define main
     end
   end
   let gen be {"image": opened at "image", "labels": opened at "labels", "fixes": opened at "fixes", "pool": [], "j": 0, "s": 0, "breaks": [], "counters": [], "c": 0, "bad": false, "why": "", "byName": byName}
+  if not wantElf
+    put (emitPeClockUnix with (gen at "image"), (gen at "fixes"), (gen at "labels")) into gen at "image"
+  end
   let i be 0
   let hasRoute be false
   let routeNparams be 0
@@ -1933,6 +1945,9 @@ define main
   put (parkPool with (gen at "image"), (gen at "labels"), (gen at "pool")) into gen at "image"
   if (hits at "net") or (hits at "json") or (hits at "ws")
     put (parkNet with (gen at "image"), (gen at "labels")) into gen at "image"
+  end
+  if (has with (gen at "labels"), "stub_ac") or (has with (gen at "labels"), "rt_signal")
+    put (parkSignal with (gen at "image"), (gen at "labels")) into gen at "image"
   end
   if hits at "ws"
     put (parkWs with (gen at "image"), (gen at "labels")) into gen at "image"

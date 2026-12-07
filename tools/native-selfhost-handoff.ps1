@@ -103,7 +103,8 @@ foreach ($leaf in @(
     "rt-tls-elf-blob.txt", "rt-tls-elf-pins.txt", "rt-tls-elf-fixes.txt",
     "rt-net-blob.txt", "rt-net-pins.txt", "rt-net-fixes.txt",
     "rt-net-json-blob.txt", "rt-net-json-pins.txt", "rt-net-json-fixes.txt",
-    "rt-net-r4-blob.txt", "rt-net-r4-pins.txt", "rt-net-r4-fixes.txt"
+    "rt-net-r4-blob.txt", "rt-net-r4-pins.txt", "rt-net-r4-fixes.txt",
+    "rt-more-blob.txt", "rt-more-pins.txt", "rt-more-fixes.txt", "rt-more-names.txt"
 )) {
     Copy-Item (Join-Path $Root "src/$leaf") (Join-Path $Src $leaf) -Force
 }
@@ -137,7 +138,11 @@ $pairs = @(
     @("src/rt-net-json-fixes.txt", "data/src/rt-net-json-fixes.txt"),
     @("src/rt-net-r4-blob.txt", "data/src/rt-net-r4-blob.txt"),
     @("src/rt-net-r4-pins.txt", "data/src/rt-net-r4-pins.txt"),
-    @("src/rt-net-r4-fixes.txt", "data/src/rt-net-r4-fixes.txt")
+    @("src/rt-net-r4-fixes.txt", "data/src/rt-net-r4-fixes.txt"),
+    @("src/rt-more-blob.txt", "data/src/rt-more-blob.txt"),
+    @("src/rt-more-pins.txt", "data/src/rt-more-pins.txt"),
+    @("src/rt-more-fixes.txt", "data/src/rt-more-fixes.txt"),
+    @("src/rt-more-names.txt", "data/src/rt-more-names.txt")
 )
 foreach ($pair in $pairs) {
     $ha = (Get-FileHash -Algorithm SHA256 (Join-Path $Root $pair[0])).Hash

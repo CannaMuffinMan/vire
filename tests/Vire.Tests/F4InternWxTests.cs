@@ -25,7 +25,7 @@ public class F4InternWxTests
         Assert.True(intern >= 0 && intern < frame, "pass-after intern_tab before frame_base");
         Console.WriteLine("f4_intern_pass_after intern_before_frame_base");
 
-        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more-emit.vire"));
         int ok = more.IndexOf("pin with labels, \"path_ok\"", StringComparison.Ordinal);
         string slice = more.Substring(ok, 900);
         Assert.Contains("rt_alloc", slice);

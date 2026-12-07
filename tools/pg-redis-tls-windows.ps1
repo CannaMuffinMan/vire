@@ -1,4 +1,4 @@
-# TODO(VIRE-FINISH-NOW): CouchStation 50f01259 PE tls_wrap ping missing PONG. Packed PE tls_wrap (pre-cleanup c813695).
+# GHA native-pg-redis-tls-windows on 53381573: PE tls_wrap ping returned PONG. Do not reopen wrap codegen.
 # Native PE Postgres/Redis TLS through SChannel for CouchStation.
 # Loopback 127.0.0.1 only. Throwaway test CA. Caps 32MB / 100000 / 5M.
 # Linux agents cannot execute PE; this script is the Windows execute proof.

@@ -1,0 +1,16 @@
+~ L20 sidecar copy of fcgbds-go GET /health with a real RFC3339 `ts`.
+~ Does not edit guest-fcgbds.vire. Field match plus parseable ts, not Go-equal.
+use "src/rt-clock.vire"
+
+define route with method, path, body
+  if method == "GET"
+    if path == "/health"
+      return "{\"dbConfigured\":false,\"ok\":true,\"paymentsEnabled\":false,\"service\":\"fcgbds-core\",\"ts\":\"" + clock_rfc3339 + "\"}"
+    end
+  end
+  return "{\"ok\":false,\"status\":404,\"error\":\"not found\"}"
+end
+
+define main
+  listen with 18080
+end

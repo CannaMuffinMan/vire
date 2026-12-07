@@ -1,0 +1,10 @@
+# Listen reply extras. Names and route rows in this file are the only source.
+# append when the name is not already on the header tail, otherwise replace the value.
+# No route row for X-Frame-Options, Referrer-Policy, Permissions-Policy, or Content-Type:
+# this tree has no public value for those, and JSON goldens reject charset.
+name X-Frame-Options
+name Referrer-Policy
+name Permissions-Policy
+name Cache-Control
+name Content-Type
+route GET /api/capabilities Cache-Control private, max-age=5

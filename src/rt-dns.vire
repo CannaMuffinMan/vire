@@ -343,7 +343,9 @@ define emitDnsUdp with image, fixes, labels
 end
 
 define emitDnsNs with image, fixes, labels
-  ~ eax=ipv4 (LE 127.0.0.1), edx=port. Prefers data/vire-dns "127.0.0.1 PORT".
+  ~ eax=ipv4 (LE 127.0.0.1), edx=port. Linux prefers data/vire-dns then
+  ~ /etc/resolv.conf. PE skips this CreateFile (finishImage jmp to
+  ~ dns_ns_env). Missing VIRE_DNS is 127.0.0.1:53. No GetAdaptersAddresses.
   pin with labels, "dns_ns", image
   emitDnsProRbx with image
   emitList with image, [72, 139, 5]
@@ -430,6 +432,8 @@ define emitDnsNs with image, fixes, labels
   emitSys with image, 3
   emitList with image, [88, 184, 127, 0, 0, 1, 186, 53, 0, 0, 0, 91, 201, 195]
   pin with labels, "dns_ns_win", image
+  ~ Hardcoded loopback DNS. PE overlays this pin with jmp dns_ns_env, whose
+  ~ default is the same 127.0.0.1:53. Adapters blocked (see docs/native-dns.md).
   emitList with image, [184, 127, 0, 0, 1, 186, 53, 0, 0, 0, 91, 201, 195]
   return image
 end

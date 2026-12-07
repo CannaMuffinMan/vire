@@ -243,13 +243,13 @@ Harnesses: `tools/rebuild-health-diff.sh`, `tools/rebuild-sidecar-diff.sh`, `too
 - Native POST `/block` body read is proven (bounded leaf heap text). Chain rotate/507/503/migrate is in this integration.
 - Native `erase` of `data/chain.json` after migrate (guest writes empty text; host `api/fcgcpa.vire` unlinks)
 - Remaining sidecar routes beyond the five GET goldens plus unauth rpc-portal-go / edge-go / dev-portal-go / fcgbds-dashboard-go JSON (JWT, reverse-proxy, static files, holdings outbound still blocked)
-- Native listen does not emit Go extra security headers (`X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) or per-route Cache-Control / charset=utf-8; contracts match the native header set (`application/json` without charset, `nosniff`, `no-store`)
+- Extra reply header names are allowlisted in `tests/rebuild/contracts/listen-reply-extra.txt`. 4-param GET `/api/capabilities` sends that file's Cache-Control. 3-param listen stays `no-store`. X-Frame-Options, Referrer-Policy, and Permissions-Policy have no public value here, so they are not sent. JSON stays `application/json` without charset.
 - HTTP 405 and 502: `StatusOf` / `rt_net_statusof` needles do not include those codes. Guest JSON may still carry `"status":405` / `"status":502` at HTTP 200.
 - `landing-go` Shopify/media-lab still **Blocked**. SOP HMAC cookie gate is ported with a **fixture** secret (`src/sop-cookie.vire`). Listen `route` may take `head` with Cookie/Host/Authorization. HTTPS `LANDING_UPSTREAM` and `*.railway.internal` Host maps stay **Blocked**.
 - Reverse-proxy **primitive** is in `src/http-client.vire`. Loopback route ports: landing `/api/upstream/*`, dev-portal `/fcg-api/`, edge-go Host-arg `www`/`dev`.
 - Rank 8a–8d: portal JWT cookie gates, 307 login with `Location: /login`, dashboard `/obs` `"status":307`, 405, sandbox dist. AES-GCM vault, FCGBC node fan-out, admin password compare, HTTPS `DEV_PORTAL_API_PROXY_TARGET` stay **Blocked**. Native `rt_net_find` refuses a needle longer than the haystack (unsigned wrap used to scan `.data` and 500 `/obs`). Outbound `proxy` host=ELF matches on `tools/rebuild-proxy-diff.sh`. listen+`proxy_reply` GET `/proxy` is host=native on `tools/proxy-reply-proof.sh` (packed 3-param `lea txt_empty` at blob+2728).
 - Guest reply headers other than Set-Cookie, Location, WWW-Authenticate, and Cache-Control are dropped on host and native. Host still emits Connection / nosniff / default Cache-Control: no-store. `tools/rebuild-header-diff.sh` proves Cookie/Set-Cookie/Location host-vs-native on this SHA.
-- Go `Cache-Control: public` on `/api/capabilities` (Vire listen stays `no-store`)
+- 4-param GET `/api/capabilities` Cache-Control is the value in `tests/rebuild/contracts/listen-reply-extra.txt`. 3-param listen stays `no-store`
 - `api-go GET /api/health` (`status`/`version`/`ready`) — keep separate from Node/fcgcpa health and from `/healthz`
 - Guest clock / RFC3339 `ts` on `fcgbds-go` health
 - Public bind / DNS. Loopback WS hijack and loopback `tls_listen` / wss are in this lane; chat/live *product* routes are not.

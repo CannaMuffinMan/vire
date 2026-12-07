@@ -12,7 +12,7 @@ unset VIRE_BUDGET || true
 python3 - <<'PY'
 from pathlib import Path
 rt = Path("src/rt.vire").read_text()
-more = Path("src/rt-more.vire").read_text()
+more = Path("src/rt-more-emit.vire").read_text()
 assert "33554432" in rt and "33554432" in more
 assert Path("src/rt.vire").read_text() == Path("data/src/rt.vire").read_text()
 assert Path("compile-native.vire").read_text() == Path("data/compile-native.vire").read_text()

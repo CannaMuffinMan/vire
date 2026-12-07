@@ -292,7 +292,12 @@ function Apply-SecWiden([string]$Tree) {
         "  emitCallTo with image, fixes, `"rt_check_path`"`n  emitList with image, [72, 139, 77, 232]`n  emitCallTo with image, fixes, `"rt_banned`""
     )
     $hit = 0
-    foreach ($more in @((Join-Path $Tree "src/rt-more.vire"), (Join-Path $Tree "data/src/rt-more.vire"))) {
+    $moreFiles = @(
+        (Join-Path $Tree "src/rt-more-emit.vire"),
+        (Join-Path $Tree "src/rt-more.vire"),
+        (Join-Path $Tree "data/src/rt-more.vire")
+    )
+    foreach ($more in $moreFiles) {
         if (-not (Test-Path -LiteralPath $more)) { continue }
         $t = [IO.File]::ReadAllText($more).Replace("`r`n", "`n")
         if ($t.Contains("iat_sl")) { $hit = $hit + 1; continue }
@@ -305,9 +310,25 @@ function Apply-SecWiden([string]$Tree) {
                 break
             }
         }
-        if (-not $matched) { throw "sec widen insert point missing in $more" }
+        if (-not $matched) {
+            if ($more.EndsWith("rt-more.vire") -and (Test-Path -LiteralPath (Join-Path $Tree "src/rt-more-emit.vire"))) {
+                continue
+            }
+            throw "sec widen insert point missing in $more"
+        }
         [IO.File]::WriteAllText($more, $t.Replace("`n", "`r`n"))
         $hit = $hit + 1
+    }
+    $pack = Join-Path $Tree "tools/pack-rt-more.py"
+    if ((Test-Path -LiteralPath $pack) -and (Test-Path -LiteralPath (Join-Path $Tree "src/rt-more-emit.vire"))) {
+        Push-Location $Tree
+        try {
+            python3 $pack
+            if ($LASTEXITCODE -ne 0) { python $pack }
+            if ($LASTEXITCODE -ne 0) { throw "sec widen pack-rt-more failed" }
+        } finally {
+            Pop-Location
+        }
     }
     if ($hit -lt 1) { throw "sec widen applied to no rt-more.vire in $Tree" }
     Write-Host ("sec_widen applied " + $Tree)

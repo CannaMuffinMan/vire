@@ -171,6 +171,8 @@ jobs:
       - run: dotnet build vire.csproj -c Release
       - run: pwsh -File tools/native-hello-handoff.ps1
       - run: dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release --nologo --filter "FullyQualifiedName~HostCheckThenOpenToctouFailBeforePassAfter|FullyQualifiedName~TlsListenDisposeLeavesNoPersistedPrivateKey|FullyQualifiedName~ReleaseOtherListenCertKeepsLoadedKeyFailBeforePassAfter|FullyQualifiedName~ListenDisposeReturnsKeyMapsToBaselineFailBeforePassAfter|FullyQualifiedName~CancelBeforeBeginAcceptReleasesListenerWithoutThrowingFailBeforePassAfter|FullyQualifiedName~CancelWithCompletedAcceptClosesTcpClientFailBeforePassAfter|FullyQualifiedName~ProcessCtrlCExitsCleanAndReleasesListenSocketFailBeforePassAfter|FullyQualifiedName~F6_CrashLogAndRipMatchOnWindowsPe" --logger "console;verbosity=detailed"
+      - name: PE tls_listen SChannel
+        run: pwsh -File tools/tls-schannel-windows.ps1
       - run: pwsh -File tools/native-sec-windows.ps1
       - run: pwsh -File tools/native-smoke.ps1
       - run: pwsh -File tools/native-oom.ps1
