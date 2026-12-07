@@ -10,6 +10,7 @@ cp "$ROOT/src/asm.vire" "$ROOT/src/pe.vire" "$ROOT/src/rt.vire" "$ROOT/src/rt-mo
   "$ROOT/src/rt-net-blob.txt" "$ROOT/src/rt-net-pins.txt" "$ROOT/src/rt-net-fixes.txt" \
   "$ROOT/src/rt-net-json-blob.txt" "$ROOT/src/rt-net-json-pins.txt" "$ROOT/src/rt-net-json-fixes.txt" \
   "$ROOT/src/rt-net-r4-blob.txt" "$ROOT/src/rt-net-r4-pins.txt" "$ROOT/src/rt-net-r4-fixes.txt" \
+  "$ROOT/src/rt-more-blob.txt" "$ROOT/src/rt-more-pins.txt" "$ROOT/src/rt-more-fixes.txt" "$ROOT/src/rt-more-names.txt" \
   "$ROOT/data/src/"
 python3 - <<PY
 import hashlib, os
@@ -47,6 +48,10 @@ pairs = [
     ("src/rt-net-r4-blob.txt", "data/src/rt-net-r4-blob.txt"),
     ("src/rt-net-r4-pins.txt", "data/src/rt-net-r4-pins.txt"),
     ("src/rt-net-r4-fixes.txt", "data/src/rt-net-r4-fixes.txt"),
+    ("src/rt-more-blob.txt", "data/src/rt-more-blob.txt"),
+    ("src/rt-more-pins.txt", "data/src/rt-more-pins.txt"),
+    ("src/rt-more-fixes.txt", "data/src/rt-more-fixes.txt"),
+    ("src/rt-more-names.txt", "data/src/rt-more-names.txt"),
 ]
 for a, b in pairs:
     ha = hashlib.sha256(open(os.path.join(root, a), "rb").read()).hexdigest()

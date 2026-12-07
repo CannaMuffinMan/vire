@@ -50,6 +50,9 @@ function Patch-HandoffWs([string]$Tree) {
             '@("src/rt-net.vire", "data/src/rt-net.vire"),' + "`r`n" + '    @("src/rt-ws.vire", "data/src/rt-ws.vire"),')
         if ($hp -notmatch "rt-ws.vire") { throw "could not patch selfhost handoff to copy rt-ws" }
     }
+    # 103f189 copies only the net blobs. Packed rt-more is already in src/ and
+    # data/src/ before this handoff runs. The old copy list does not delete
+    # those files, and a here-string match missed them on the Windows checkout.
     if ($hp -notmatch "gen_hex_first_body_diff") {
         $hp = $hp.Replace(
             'if ($h1 -ne $h2) { throw "gen1/gen2 SHA-256 differ" }',
@@ -90,8 +93,18 @@ function Install-SameCompiler([string]$Tree, [bool]$FixedGc) {
         [IO.File]::WriteAllBytes($path, $ws)
     }
     if ($FixedGc) {
-        foreach ($rel in @("src/rt-more.vire", "data/src/rt-more.vire", "src/pe.vire", "data/src/pe.vire")) {
-            [IO.File]::Copy((Join-Path $Root $rel), (Join-Path $Tree $rel), $true)
+        foreach ($rel in @(
+            "src/rt-more.vire", "data/src/rt-more.vire",
+            "src/rt-more-blob.txt", "data/src/rt-more-blob.txt",
+            "src/rt-more-pins.txt", "data/src/rt-more-pins.txt",
+            "src/rt-more-fixes.txt", "data/src/rt-more-fixes.txt",
+            "src/rt-more-names.txt", "data/src/rt-more-names.txt",
+            "src/pe.vire", "data/src/pe.vire"
+        )) {
+            $dst = Join-Path $Tree $rel
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+            [IO.File]::Copy((Join-Path $Root $rel), $dst, $true)
+            if (-not (Test-Path -LiteralPath $dst)) { throw "packed rt-more file missing after copy: $rel" }
         }
         # HEAD pe.vire (clock_unix) calls emitPeClockUnix. The fixture compiler
         # loads pe.vire, asm, rt, rt-more, rt-net, and rt-ws only. 103f189
@@ -175,11 +188,12 @@ function Invoke-FixtureSelfhost([string]$Dir) {
 }
 
 Assert-Fixture
-$more = Get-Content -Raw (Join-Path $Root "src/rt-more.vire")
-if ($more -notmatch 'rt_gc_mark_pin') { throw "HEAD rt-more missing pin mark" }
-if ($more -notmatch 'rt_gc_fwd_one') { throw "HEAD rt-more missing pin-aware compact" }
-if ($more -notmatch 'emitKindHdr') { throw "HEAD rt-more missing header kind" }
-if ($more -notmatch 'try_zero_loop') { throw "HEAD rt-more missing payload zero" }
+$more = Get-Content -Raw (Join-Path $Root "src/rt-more-emit.vire")
+$loader = Get-Content -Raw (Join-Path $Root "src/rt-more.vire")
+if ($more -notmatch 'rt_gc_mark_pin') { throw "HEAD rt-more-emit missing pin mark" }
+if ($more -notmatch 'rt_gc_fwd_one') { throw "HEAD rt-more-emit missing pin-aware compact" }
+if ($loader -notmatch 'emitKindHdr') { throw "HEAD rt-more missing header kind" }
+if ($more -notmatch 'try_zero_loop') { throw "HEAD rt-more-emit missing payload zero" }
 
 git cat-file -t $FailSha 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) { git fetch origin $FailSha 2>&1 | Out-Host }
