@@ -769,7 +769,7 @@ sealed class Machine
             string certPath = SafePath(args[1], line, col);
             string keyPath = SafePath(args[2], line, col);
             X509Certificate2 cert = VireTls.LoadPemPair(certPath, keyPath, line, col);
-            try { VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert); }
+            try { VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert, funcs["route"].Params.Count >= 4); }
             finally { VireTls.ReleaseListenCertificate(cert); }
             return null;
         }
@@ -1432,20 +1432,20 @@ sealed class Machine
     void Listen(int port, int line)
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
-        VireListen.WithCancel(port, line, root, DispatchRoute, Show, p => ListenPort = p);
+        VireListen.WithCancel(port, line, root, DispatchRoute, Show, p => ListenPort = p, funcs["route"].Params.Count >= 4);
     }
 
     internal void ListenCore(int port, int line, CancellationToken stop)
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
-        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p);
+        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, funcs["route"].Params.Count >= 4);
     }
 
     internal void ListenCoreTls(int port, int line, CancellationToken stop, string certPath, string keyPath)
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
         X509Certificate2 cert = VireTls.LoadPemPair(certPath, keyPath, line, 1);
-        try { VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert); }
+        try { VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert, funcs["route"].Params.Count >= 4); }
         finally { VireTls.ReleaseListenCertificate(cert); }
     }
 
