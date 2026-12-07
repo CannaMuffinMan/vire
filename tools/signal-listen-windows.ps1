@@ -51,7 +51,7 @@ public static class SignalListenWake {
         SetHandleInformation(inWrite, 1, 0);
         STARTUPINFO startup = new STARTUPINFO();
         startup.cb = Marshal.SizeOf<STARTUPINFO>();
-        startup.dwFlags = STARTF_USESTDHANDLES;
+        startup.dwFlags = (int)STARTF_USESTDHANDLES;
         startup.hStdInput = inRead;
         startup.hStdOutput = outWrite;
         startup.hStdError = errWrite;
