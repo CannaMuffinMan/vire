@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Append rt_net_locprefix to the 3-param listen blob.
-
-A 307 JSON body keeps Content-Type, and the Location value is the
-route's "location" field. Unsafe bytes yield no Location header.
-"""
 import re
 from pathlib import Path
 
@@ -165,7 +160,6 @@ def asm_code():
 
 
 def sites(code):
-    """Displacements that the listen linker fills."""
     from capstone import Cs, CS_ARCH_X86, CS_MODE_64
     md = Cs(CS_ARCH_X86, CS_MODE_64)
     calls = []

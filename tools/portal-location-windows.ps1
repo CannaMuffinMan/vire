@@ -1,6 +1,3 @@
-# PE: dev-portal session_login_redirect Location is the route's /login.
-# landing-go redirects keep the contract Location, including /sop.
-# One Location field line. Windows PE. Linux ELF is tools/portal-location-diff.sh.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
@@ -23,6 +20,7 @@ Copy-Item (Join-Path $Root "src/rt-crypto.vire") (Join-Path $Stage "rt-crypto.vi
 Copy-Item (Join-Path $Root "src/dist-static.vire") (Join-Path $Stage "dist-static.vire") -Force
 Copy-Item (Join-Path $Root "src/portal-jwt.vire") (Join-Path $Stage "portal-jwt.vire") -Force
 Copy-Item (Join-Path $Root "tests/rebuild/guests/dev-portal-go.vire") (Join-Path $Stage "dev-portal-go.vire") -Force
+Copy-Item (Join-Path $Root "tests/rebuild/guests/location-field-go.vire") (Join-Path $Stage "location-field-go.vire") -Force
 $land = Get-Content -Raw -LiteralPath (Join-Path $Root "tests/rebuild/guests/landing-go.vire")
 $land = $land.Replace("listen with 18080", "listen with 0")
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -47,6 +45,18 @@ function Assert-ContractLocation([int]$Port, [string]$DocPath, [string[]]$Only) 
         $want = $null
         if ($c.headers -and $c.headers.PSObject.Properties["location"]) {
             $want = [string]$c.headers.location
+        }
+        $bare = $false
+        if ($c.PSObject.Properties["noLocation"]) { $bare = [bool]$c.noLocation }
+        if ($bare) {
+            $splitBare = $got.Raw.IndexOf("`r`n`r`n")
+            if ($splitBare -lt 0) { throw ("no header end " + $c.name) }
+            $headBare = $got.Raw.Substring(0, $splitBare)
+            foreach ($line in ($headBare -split "`r`n")) {
+                if ($line.StartsWith("Location:")) { throw ($c.name + " unexpected Location " + $headBare) }
+            }
+            Write-Host ("LOCATION_ABSENT " + $c.name)
+            continue
         }
         if (-not $want) { continue }
         $split = $got.Raw.IndexOf("`r`n`r`n")
@@ -79,5 +89,13 @@ try {
     Assert-ContractLocation $port (Join-Path $Root "tests/rebuild/contracts/landing-go/redirects.json") @("get_sop_checkin", "get_sop_report", "get_partnership", "get_sop_media-lab")
 } finally {
     Stop-OwnedProcessTree $landProc.Id
+}
+$field = Compile-Loc "location-field-go"
+$fieldProc = Start-OwnedProcess -FilePath $field -ArgumentList @() -WorkingDirectory $Root
+try {
+    $port = Get-ListenPort $fieldProc
+    Assert-ContractLocation $port (Join-Path $Root "tests/rebuild/contracts/location-field-go.json") @()
+} finally {
+    Stop-OwnedProcessTree $fieldProc.Id
 }
 Write-Host "PASS portal location PE"

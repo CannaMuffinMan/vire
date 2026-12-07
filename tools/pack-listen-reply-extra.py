@@ -535,7 +535,6 @@ def location_names(text):
 
 
 def drop_canned_location(blob, fixes):
-    """307 JSON keeps the plain JSON header. Location comes from guestextra."""
     names = location_names((ROOT / "src" / "rt-net.vire").read_text())
     keep = names.index("land_ct_keep")
     if blob[LOC_CMP_AT:LOC_CMP_AT + len(LOC_CMP)] != LOC_CMP:

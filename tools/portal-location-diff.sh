@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# ELF: dev-portal session_login_redirect Location is the route's /login.
-# landing-go redirects keep the contract Location, including /sop.
-# One Location field line. Linux ELF. Windows PE is tools/portal-location-windows.ps1.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -27,7 +24,7 @@ PY
 }
 
 cp "$ROOT/src/http-client.vire" "$ROOT/src/rt-crypto.vire" "$ROOT/src/dist-static.vire" "$ROOT/src/portal-jwt.vire" \
-  "$ROOT/tests/rebuild/guests/dev-portal-go.vire" "$STAGE/"
+  "$ROOT/tests/rebuild/guests/dev-portal-go.vire" "$ROOT/tests/rebuild/guests/location-field-go.vire" "$STAGE/"
 python3 - "$ROOT/tests/rebuild/guests/landing-go.vire" "$STAGE/landing-go.vire" <<'PY'
 from pathlib import Path
 import sys
@@ -46,6 +43,7 @@ compile_guest() {
 
 compile_guest dev-portal-go
 compile_guest landing-go
+compile_guest location-field-go
 
 run_listen() {
   local name="$1"
@@ -134,6 +132,10 @@ for case in doc["cases"]:
     if status != case["status"] or body != case["body"]:
         bad.append(f"{label} {name} got {status} {body!r} want {case['status']} {case['body']!r}\n{head}")
         continue
+    if case.get("noLocation"):
+        if loc_lines:
+            bad.append(f"{label} {name} Location lines {loc_lines!r} want none\n{head}")
+        continue
     want = case.get("headers", {}).get("location")
     if want is None:
         continue
@@ -155,5 +157,9 @@ stop_guest "$DEV_PID"
 read LAND_PID LAND_PORT < <(run_listen land "$STAGE/landing-go.elf")
 check_cases "$LAND_PORT" native "$ROOT/tests/rebuild/contracts/landing-go/redirects.json" "get_sop_checkin,get_sop_report,get_partnership,get_sop_media-lab"
 stop_guest "$LAND_PID"
+
+read FIELD_PID FIELD_PORT < <(run_listen field "$STAGE/location-field-go.elf")
+check_cases "$FIELD_PORT" native "$ROOT/tests/rebuild/contracts/location-field-go.json"
+stop_guest "$FIELD_PID"
 
 echo "PASS portal location ELF"
