@@ -93,6 +93,7 @@ def asm_overlay(at, names_b, routes_b):
     names_db = ",".join(str(b) for b in names_b)
     routes_db = ",".join(str(b) for b in routes_b)
     src = r"""
+    mov rax, rcx
     mov r11, rbx
     cld
     lea rbx, [rip+0]
@@ -102,6 +103,7 @@ def asm_overlay(at, names_b, routes_b):
     mov ecx, 81
     rep movsb
     mov rbx, r11
+    mov rcx, rax
     call 0x%x
     push rbx
     push r12
@@ -484,9 +486,9 @@ def unwrap(blob, fixes):
 
 
 def overlay_tail(blob, wrapper):
-    if wrapper < 0x4B43 or wrapper + 48 > len(blob):
+    if wrapper < 0x4B43 or wrapper >= len(blob):
         return False
-    window = blob[wrapper:wrapper + 48]
+    window = blob[wrapper:min(len(blob), wrapper + 256)]
     for i in range(len(window) - 5):
         if window[i] != 0xE8:
             continue
@@ -512,6 +514,45 @@ def find_lea_rbx(code):
     return found
 
 
+LOC_CMP = bytes([0x3D, 0x33, 0x30, 0x37, 0x00])
+LOC_CMP_AT = 0x3122
+LOC_BRANCH_AT = 0x312D
+LOC_BRANCH_END = 0x3148
+LOC_ARM_AT = 0x3171
+LOC_ARM_END = 0x3195
+LOC_DROP_FIXES = {
+    0x3134, 0x313F, 0x3144,
+    0x3174, 0x3179, 0x3180, 0x3185, 0x318C, 0x3191,
+}
+
+
+def location_names(text):
+    import re
+    match = re.search(r'define netNamesR4 \n  return \[(.*?)\]\nend', text, re.S)
+    if match is None:
+        raise SystemExit("netNamesR4 missing")
+    return re.findall(r'"([^"]+)"', match.group(1))
+
+
+def drop_canned_location(blob, fixes):
+    names = location_names((ROOT / "src" / "rt-net.vire").read_text())
+    keep = names.index("land_ct_keep")
+    if blob[LOC_CMP_AT:LOC_CMP_AT + len(LOC_CMP)] != LOC_CMP:
+        raise SystemExit("307 compare moved")
+    already = blob[LOC_BRANCH_AT] == 0xE9 and any(off == LOC_BRANCH_AT + 1 and idn == keep for off, idn in fixes)
+    if not already:
+        blob[LOC_BRANCH_AT:LOC_BRANCH_END] = b"\xe9\x00\x00\x00\x00" + (b"\x90" * (LOC_BRANCH_END - LOC_BRANCH_AT - 5))
+        blob[LOC_ARM_AT:LOC_ARM_END] = b"\x90" * (LOC_ARM_END - LOC_ARM_AT)
+        fixes = [(off, idn) for off, idn in fixes if off not in LOC_DROP_FIXES and off != LOC_BRANCH_AT + 1]
+        fixes.append((LOC_BRANCH_AT + 1, keep))
+    else:
+        fixes = [(off, idn) for off, idn in fixes if off not in LOC_DROP_FIXES]
+    for off, idn in fixes:
+        if names[idn] in ("txt_hdrs_locs", "txt_hdrs_locp", "txt_hdrs_locm", "land_ct_locs", "land_ct_locp", "land_ct_locm"):
+            raise SystemExit("canned location reloc remains at %#x %s" % (off, names[idn]))
+    return blob, fixes
+
+
 def hdr2_template():
     # applyextra's empty-extra result is the parked hdr2 bytes, length 81.
     raw = (
@@ -532,6 +573,7 @@ def prove(code, call_off, names, routes):
         UC_X86_REG_R12, UC_X86_REG_R13, UC_X86_REG_R14, UC_X86_REG_R15,
         UC_X86_REG_RIP,
     )
+    from unicorn import UC_HOOK_CODE
 
     base = 0x400000
     wrapper = base + 0x8000
@@ -597,10 +639,22 @@ def prove(code, call_off, names, routes):
         uc.reg_write(UC_X86_REG_R13, 0x1313)
         uc.reg_write(UC_X86_REG_R14, 0x1414)
         uc.reg_write(UC_X86_REG_R15, 0x1515)
+        uc.reg_write(UC_X86_REG_RCX, 0x530000)
+
+    seen = {}
+
+    def on_code(uc, address, size, user):
+        if address == stub:
+            seen["rcx"] = uc.reg_read(UC_X86_REG_RCX)
+
+    uc.hook_add(UC_HOOK_CODE, on_code)
 
     def run(method, path, reset=True):
+        seen.clear()
         plant(method, path, reset)
         uc.emu_start(wrapper, 0x40E000, count=200000)
+        if seen.get("rcx") != 0x530000:
+            raise SystemExit("applyextra lost guest extra rcx %s" % hex(seen.get("rcx", 0)))
         data = uc.mem_read(hdr, 8 + 500)
         length = int.from_bytes(data[0:8], "little")
         body = bytes(data[8:8 + length])
@@ -710,6 +764,7 @@ def main():
     blob = load_blob(blob_path)
     fixes = parse_fixes(fix_path.read_text())
     blob, fixes = unwrap(blob, fixes)
+    blob, fixes = drop_canned_location(blob, fixes)
     code, call_off = asm_overlay(len(blob), names_b, routes_b)
     leas = find_lea_rbx(code)
     prove(code, call_off, names, routes)
