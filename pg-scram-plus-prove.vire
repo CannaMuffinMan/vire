@@ -50,6 +50,9 @@ define main
   let noPlus be pg_scram_select with 1, 0, 0, 1, ""
   proveBad with "no mechs", (noPlus at "why"), "unsupported SASL", box
 
+  let down be pg_scram_select with 1, 1, 0, 1, "tls-server-end-point"
+  proveBad with "tls plain is downgrade", (down at "why"), "auth downgrade", box
+
   let e be pg_scram_attr with "e=server-does-support-channel-binding", "e"
   proveOk with "server requires cbind", (e == "server-does-support-channel-binding"), box
 
@@ -80,7 +83,10 @@ define main
   proveOk with "RFC7677 client-final", ((plain at "msg") == "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=+8IuI+Z9YyDzU8xInNL2c22amQl0062aatEYJyAY3k4="), box
   proveOk with "RFC7677 errata v", ((plain at "v") == "ndAdrh5TECKakHzPBk4un3277PJn0A8uU1LbVR2ya5w="), box
   proveOk with "RFC7677 c=biws", ((plain at "c") == "biws"), box
-  say "RFC7677 i=4096 published p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ= (guest xor8 cannot run i=4096 under 5M while)"
+  let sf4096 be "r=" + sn + ",s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096"
+  let full be pg_scram_final with "pencil", "user", cn, sf4096, tab, "n,,", ""
+  proveOk with "RFC7677 i=4096 p", ((find with (full at "msg"), "p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=") >= 0), box
+  proveOk with "RFC7677 i=4096 v", ((full at "v") == "6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4="), box
 
   if (box at 0) == 1
     say "PG SCRAM PLUS PROVE pass"
