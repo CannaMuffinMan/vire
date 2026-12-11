@@ -64,8 +64,8 @@ The clients are in this tree.
 - Host TLS server: `tests/Vire.Tests/TlsServerTests.cs` (`GET /health` vs `tests/rebuild/contracts/health.json`; plaintext, TLS 1.0, truncated handshake, bad cert path).
 - Native ELF: `tools/native-elf-tls.sh` (`tls_connect` ping; `tls_listen` `/health`; negatives fail-closed).
 - Windows host: `tools/tls-server-windows.ps1` (SslStream `/health`).
-- Windows PE SChannel: `tools/tls-schannel-windows.ps1` (PENDING Windows proof PC).
-- Windows PE Postgres/Redis TLS: `tools/pg-tls-prove-windows.ps1` and `tools/redis-tls-prove-windows.ps1` start `vire-proof pg-tls-stub` / `redis-tls-stub` on loopback (no PostgreSQL 16 or redis-server on Windows proof PC). Combined wrap ping: `tools/pg-redis-tls-windows.ps1`. PE execute is Windows proof PC-only.
+- Windows PE SChannel: `tools/tls-schannel-windows.ps1`, workflow `check` job `native-windows` on `windows-latest`.
+- Windows PE Postgres/Redis TLS: `tools/pg-tls-prove-windows.ps1` and `tools/redis-tls-prove-windows.ps1` start `vire-proof pg-tls-stub` / `redis-tls-stub` on loopback. They do not install PostgreSQL 16 or `redis-server`. Combined wrap ping: `tools/pg-redis-tls-windows.ps1`. Those scripts run in `check.yml` on `windows-latest`.
 
 ## Shared files
 

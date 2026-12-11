@@ -243,4 +243,4 @@ Runtime `vire.csproj`: no PackageReference. SDK pin `10.0.403`. Test-only xunit 
 - Native `read` is `data/`|`site/` only; compiler `use` files live in `src/`.
 - Host VC selfhost stage2 `files stay in data or site`.
 - 32MB / 5M / list 100000 caps unchanged. A later cap change needs an explicit policy, not a silent raise.
-- Windows gen1/gen2 hash proof is a separate local gate.
+- Windows gen1/gen2 SHA-256 is `check.yml` job `native-selfhost-windows` (`tools/native-selfhost-handoff.ps1`).

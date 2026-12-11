@@ -8,7 +8,7 @@ This file does not list an email contact. Whether one should be added is Canna's
 
 ## Supported version
 
-The supported line is the current Phase 0 runner: .NET 10, this repository's `vire.csproj` / published single-file artifacts from CI. Older XOR `VIRE1` `.vc` files are not supported.
+The supported tree is the .NET 10 interpreter (`vire.csproj` and the single-file artifacts from CI), sealed `VC2` bytecode, Linux x64 ELF, and Windows x64 PE. Older XOR `VIRE1` `.vc` files are not supported.
 
 ## Guarantees (Phase 0)
 

@@ -141,7 +141,7 @@ define main
 end
 ```
 
-Call a definition with `with`. Separate arguments with commas. `return` hands a value back. Without `return`, a definition yields `0`. Calls cannot nest more than 64 deep. Each definition has its own names.
+Call a definition with `with`. Separate arguments with commas. `return` hands a value back. Without `return`, a definition yields `none`. Calls cannot nest more than 64 deep. Each definition has its own names.
 
 ## 6. Lists and maps
 
