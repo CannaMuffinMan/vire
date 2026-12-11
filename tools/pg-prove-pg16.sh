@@ -196,12 +196,13 @@ else
   elif command -v docker >/dev/null 2>&1; then
     TLS_DOCKER="vire-pg16-tls-$$"
     docker rm -f "$TLS_DOCKER" >/dev/null 2>&1 || true
-    sudo chown 999:999 "$CERT/server.key" || chown 999:999 "$CERT/server.key"
-    chmod 600 "$CERT/server.key"
+    cp "$CERT/server.key" "$CERT/docker.key"
+    chmod 600 "$CERT/docker.key"
+    sudo chown 999:999 "$CERT/docker.key"
     docker run -d --name "$TLS_DOCKER" -p "127.0.0.1:${TLSPORT}:5432" \
       -e POSTGRES_USER="$PGUSER" -e POSTGRES_PASSWORD="$PGPASSWORD" -e POSTGRES_DB="$PGDB" \
       -v "$CERT/server.crt:/certs/server.crt:ro" \
-      -v "$CERT/server.key:/certs/server.key:ro" \
+      -v "$CERT/docker.key:/certs/server.key:ro" \
       postgres:16 \
       -c ssl=on -c ssl_cert_file=/certs/server.crt -c ssl_key_file=/certs/server.key \
       -c ssl_min_protocol_version=TLSv1.2 >/dev/null
