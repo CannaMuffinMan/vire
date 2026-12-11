@@ -1,6 +1,6 @@
 # Native DNS
 
-Linux ELF and Windows PE share one UDP codec. A guest `resolve` asks the system resolver for A and AAAA, retries the exchange once, and follows a CNAME at most four times. `connect` stays loopback-only. DNS UDP goes only to port 53 of the configured nameserver.
+Linux ELF and Windows PE share one UDP codec. A guest `resolve` reads the OS nameserver list and sends its own query for A and AAAA. It does not call `getaddrinfo`. `tests/Vire.Tests/NativeNetTests.cs` asserts that string is absent from the PE. The exchange retries once and follows a CNAME at most four times. `connect` stays loopback-only. DNS UDP goes only to port 53 of the configured nameserver.
 
 The query id comes from `rdtsc` and is forced odd. Each attempt waits 3 seconds. A reply whose id does not match, or a packet that is short, oversized, or compressed in a loop, is tried once more and then fails. rcode 3 on the A query is `no such name`. Timeout, SERVFAIL, a missing nameserver, and a malformed reply are `could not resolve`. A name the guest rejects before the query is `that name is not valid`.
 

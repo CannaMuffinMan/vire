@@ -1,44 +1,42 @@
 # Vire
 
-Vire is a small programming language. Programs are `.vire` files. Anyone with Docker, or the .NET 10 SDK, can run the interpreter. A Windows desktop build can also open a window. Native execution is a separate Windows x64 PE or Linux x64 ELF image, not `dotnet`. Binaries are not stored in git. GitHub Actions uploads single-file interpreter builds as workflow artifacts.
+Vire is a programming language. Source files end in `.vire`. Four runtimes exist, and they are not aliases.
 
-The manual is [GUIDE.md](GUIDE.md).
+The interpreter runs on .NET 10. `dotnet run` and a published `vire` binary execute source on that runtime. They are not native images.
 
-## Runtimes
+`compiler.vire` seals bytecode as a `VC2` file (AES-256-GCM). A `VC2` file is not an ELF and not a PE. `tests/Vire.Tests/SealTests.cs` refuses an old XOR seal.
 
-These four names are not aliases.
+`compile-native.vire` emits a Linux x64 ELF or a Windows x64 PE. The self-host check compiles the compiler, compiles it again, and requires the two hex images to match. Linux proof is `tools/native-elf-selfhost.sh` (workflow `native-elf`, job `native-elf-linux`). Windows proof is `tools/native-selfhost-handoff.ps1` (workflow `check`, job `native-selfhost-windows`). Git does not store those binaries.
 
-| Runtime | Meaning | Proof on this tree |
-|---|---|---|
-| Interpreter | .NET 10 host. `dotnet run` and a published `vire` or `vire.exe` execute `.vire` on the .NET runtime. This is not native. | Commands in this file. Host tests in `.github/workflows/check.yml`. |
-| VC bytecode | Sealed `.vc` stages from `compiler.vire`. Example: `dotnet exec vire.dll run data/stage1.vc`. Not a PE image and not an ELF image. | `check.yml` job `selfhost` runs `tools/selfhost-check.sh`. Windows twin: job `selfhost-windows` and `tools/selfhost-check.ps1`. |
-| Native Windows x64 PE | gen1 PE at `data/gen1.exe`, emitted by `compile-native.vire`. | `check.yml` job `native-selfhost-windows` runs `tools/native-selfhost-handoff.ps1`. |
-| Native Linux x64 ELF | gen1 ELF at `data/gen1.elf`, emitted by `compile-native.vire`. | `.github/workflows/native-elf.yml` job `native-elf-linux` last step `tools/native-elf-selfhost.sh`. |
+The language manual is [GUIDE.md](GUIDE.md). Limits and reporting are [SECURITY.md](SECURITY.md).
 
-Linux PE is unsupported. `native-elf.yml` job `native-elf-windows-hello` has Windows gen1 emit a Linux ELF hello. That job does not execute a PE on Linux.
+## What the tree proves
 
-Docker and `dotnet publish` in the sections below still start the interpreter.
+| Behavior | Proof |
+| --- | --- |
+| Interpreter runs `.vire` | `dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release`. Workflow `check`, job `test`. |
+| Docker image runs the interpreter | `Dockerfile` publishes `vire` and sets `ENTRYPOINT ["vire"]`. `tests.vire` prints `pass` when its checks pass. |
+| Sealed `VC2` stages match | `tools/selfhost-check.sh`. Job `selfhost`. Windows twin `tools/selfhost-check.ps1`, job `selfhost-windows`. |
+| Linux x64 ELF, gen1 hex equals gen2 hex | `tools/native-elf-selfhost.sh`. Job `native-elf-linux`. Hello stdout is `hello from stage`. The ELF must be at most 999424 bytes. |
+| Windows x64 PE self-host | `tools/native-selfhost-handoff.ps1`. Job `native-selfhost-windows`. |
+| Windows gen1 emits a Linux ELF hello, and Linux runs it | `tools/native-elf-win-hello.ps1`, then `tools/native-elf-cross.sh`. Jobs `native-elf-windows-hello` and `native-elf-cross`. |
+| Loopback HTTP `listen` | `serve.vire` calls `listen with 0`. `tools/rebuild-health-diff.sh` checks `GET /health` on native ELF. `tests/Vire.Tests/ListenTests.cs` covers the host. |
+| PostgreSQL 16 on loopback, with SCRAM and TLS | `tools/pg-prove-pg16.sh` against the `postgres:16` service in job `native-pg16-linux`. Host stdout must match the ELF. |
+| PostgreSQL TLS and Redis TLS on Windows PE | `tools/pg-tls-prove-windows.ps1` and `tools/redis-tls-prove-windows.ps1` talk to loopback stubs. They do not install PostgreSQL 16 or `redis-server`. Jobs `native-pg-tls-windows` and `native-redis-tls-windows`. |
+| Redis RESP2 over TLS on Linux | `tools/redis-tls-prove-linux.sh`. Throwaway CA. `127.0.0.1` only. |
+| DNS query to the OS nameserver list | Guest `resolve` does not call `getaddrinfo`. `tests/Vire.Tests/NativeNetTests.cs` asserts that string is absent from the PE. Linux reads `/etc/resolv.conf` (`src/rt-dns.vire`). Windows calls `GetNetworkParams` (`src/pe.vire`, `src/rt-net.vire`). `tools/native-elf-dns-public.sh` and `tools/native-dns-public-windows.ps1` require an address for `one.one.one.one` and `no such name` for `no-such-name-vire-dns.invalid`. |
+| SHA-256, HMAC-SHA256, JWT HS256 | `tools/crypto-prove.sh` and `crypto-mb.vire`. Workflow `crypto`. `tests/Vire.Tests/CryptoKatTests.cs`. |
+| PBKDF2 | `tests/Vire.Tests/KdfKatTests.cs` runs `pbkdf2-prove.vire` on the host and as an ELF. |
+| Path sandbox | File builtins must land in `data/` or `site/`. `tests/Vire.Tests/PathSsrfTests.cs`. |
+| Windows desktop window | Interpreter project `windows/vire.windows.csproj` with `work.vire`. This host is not a native PE. |
 
-## Run with Docker
+Native TCP `connect` and `tls_connect` stay on `127.0.0.1` ([docs/native-tls.md](docs/native-tls.md)). Host `fetch` and `post` call `Dns.GetHostAddresses` (`VireNet.cs`), require `https`, and refuse private addresses.
 
-This does not depend on a Windows PC. The image runs the interpreter.
+## Quick start
 
-```text
-docker build -t vire .
-docker run --rm vire tests.vire
-```
+You need the .NET 10 SDK. `global.json` pins SDK `10.0.403` and rolls forward on the 10.0 feature band. CI installs `10.0.x`.
 
-`tests.vire` is inside the image. It should print `pass`.
-
-To run your own program, mount the folder that contains it:
-
-```text
-docker run --rm -v "$PWD":/work vire my.vire
-```
-
-On Windows PowerShell, if Docker cannot mount the drive, copy the program into a folder on `C:` or keep using the files already in the image: `tests.vire`, `count.vire`, `term.vire`, and `vault.vire`.
-
-## Interpreter (.NET 10)
+### Linux interpreter
 
 ```text
 dotnet build -c Release
@@ -46,30 +44,128 @@ dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release
 dotnet run -c Release -- tests.vire
 ```
 
-That runner uses the terminal. `open` and `show` do not draw a desktop window.
+`tests.vire` prints `pass`. `open` and `show` do not draw a window in this host.
 
-Publish a single-file interpreter for another machine:
+Publish a single-file interpreter. The output still runs on .NET, not as gen1 ELF or PE.
 
 ```text
 dotnet publish -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o dist/linux-x64
-dotnet publish -c Release -r linux-arm64 --self-contained true -p:PublishSingleFile=true -o dist/linux-arm64
-dotnet publish -c Release -r osx-x64 --self-contained true -p:PublishSingleFile=true -o dist/osx-x64
-dotnet publish -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true -o dist/osx-arm64
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist/win-x64
 ```
 
-Those outputs are still the interpreter. They are not gen1 PE and not gen1 ELF.
+Job `publish` in `.github/workflows/check.yml` publishes `linux-x64` and `win-x64`. This tree has no native ARM image and no native macOS image.
 
-## Windows desktop window
+### Windows interpreter
 
-`vire.windows.csproj` opens a real window for `work.vire` and `board.vire`. Build it with:
+Use the same `dotnet build`, `dotnet test`, and `dotnet run` commands. A desktop window uses the other project.
 
 ```text
 dotnet build windows/vire.windows.csproj -c Release
 dotnet publish windows/vire.windows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist/win-x64-windows
 ```
 
-This is the interpreter with a desktop host, not native PE.
+Run `work.vire` or `board.vire` with that published `vire.exe`. `term.vire` is the terminal sample.
+
+### Docker
+
+The image runs the interpreter.
+
+```text
+docker build -t vire .
+docker run --rm vire tests.vire
+```
+
+`tests.vire` is in the image. It prints `pass`.
+
+Mount a folder when you want your own program.
+
+```text
+docker run --rm -v "$PWD":/work vire my.vire
+```
+
+`compose.yaml` builds the same image and runs `tests.vire`.
+
+## Build a native binary
+
+On Linux, from the repo root:
+
+```text
+dotnet build vire.csproj -c Release
+bash tools/native-elf-selfhost.sh
+```
+
+The script writes `data/gen1.elf`, runs the hello guest, and checks that a second compile of `compile-native.vire` has the same SHA-256 as the first.
+
+On Windows:
+
+```text
+dotnet build vire.csproj -c Release
+pwsh -File tools/native-selfhost-handoff.ps1
+```
+
+That writes `data/gen1.exe`. Run it on Windows. Linux does not execute this PE.
+
+A machine that already has `data/gen1.elf` or `data/gen1.exe` can compile hello with `dotnet` removed from `PATH`. The recipe is [docs/native-clean-machine.md](docs/native-clean-machine.md).
+
+## Security model
+
+Guest paths go through one gate, `VirePaths.CheckName`. [SECURITY.md](SECURITY.md) calls that gate `SafeName`. It refuses a rooted path, `..`, an NTFS alternate data stream, a Windows device name, a trailing dot or space, and a reparse point. `read` and `write` must then sit under `data/` or `site/`. The error is `files stay in data or site`. `run` and `use` stay out of those two folders.
+
+Caps from `Vire.cs` and `src/rt.vire`:
+
+| Cap | Value |
+| --- | --- |
+| Steps, default | 1000000 |
+| `VIRE_BUDGET` on the interpreter | 1 through 5000000. That value is both the step cap and the while-pass cap. |
+| Compiler host budget | 50000000 (`CompilerStepCap`) |
+| Call depth | 64 |
+| Nested `run` | 8 |
+| List and map items | 100000. Compiler mode uses 1000000. |
+| Text | 1000000 characters |
+| Native arena | 33554432 bytes |
+| Native tight loop | `rt_loop_tick` stops at 2000000 trips. A wait resets that counter (`src/rt-more-emit.vire`). `VIRE_BUDGET` does not change it. |
+| `listen` | 64 in flight. Headers wait 5 seconds. Bodies wait 10 seconds and must be at most 1 MB. |
+| `fetch` | Body at most 1000000 bytes. Wait 8 seconds. At most 3 redirects, and each hop is checked again. |
+
+`listen` binds `127.0.0.1` unless `VIRE_BIND` is `public` and `VIRE_API_TOKEN` is at least 16 characters. `POST /block` needs `Authorization: Bearer` of at least 16 characters. These caps stop a runaway program. They do not make a program safe to expose on the internet.
+
+The `VC2` seal stops casual reading and casual patches. A person who has the interpreter and the seal key can still read the program.
+
+`tls_connect` and `tls_wrap` keep certificate checks on. Linux ELF treats an empty CA as the system store (`SSL_CTX_set_default_verify_paths` in `src/rt-tls.vire`). A Windows PE empty CA skips `tls_loadca`. `tls_verify` then fails because `tls_store` is null (`src/rt-tls-pe.vire`). Run the PE TLS proofs on Windows (`tools/tls-schannel-windows.ps1`).
+
+## Not landed
+
+[Pull request #222](https://github.com/CannaMuffinMan/vire/pull/222) is open and not merged. It is the CI proof for WebSocket over TLS and for one-line JSON logs. This tree has a loopback WebSocket upgrade path, and `src/rt-log.vire` redacts secrets in a host test (`LogRedactGuestHidesGeneratedToken` in `tests/Vire.Tests/HarnessTests.cs`). The log helper is not linked into the gen1 image. No workflow runs `tools/rebuild-listen-wss-diff.sh`.
+
+An audit still in flight is adding hashing, signatures, a CSPRNG, and content identifiers on top of the SHA-256, HMAC-SHA256, and JWT HS256 checks above. Guest programs have no CSPRNG builtin and no content identifier. The host calls `RandomNumberGenerator` for the seal key, the seal nonce (`VireSeal.cs`), and host DNS query ids (`VireDns.NewId`).
+
+## CI proof matrix
+
+| Workflow | What the jobs prove |
+| --- | --- |
+| `check` | Interpreter tests, VC self-host, Windows PE self-host, PostgreSQL 16 on Linux, PostgreSQL and Redis TLS on Windows, single-file interpreter publish. |
+| `native-elf` | ELF hello, files, `O_NOFOLLOW`, loopback TCP, public DNS, `GET /health`, gen1 equals gen2, and a Windows-emitted ELF hello that Linux runs. |
+| `native-net` | Windows PE network handoff and public DNS. |
+| `native-security` | `tools/native-security-linux.sh`, `tools/native-sec-emu-check.sh`, and the Windows pair. |
+| `native-limits` | `tools/native-limits-check.sh` and `tools/native-limits-windows.ps1`. |
+| `native-json` | `tools/json-prove.sh` and `tools/json-prove-windows.ps1`. |
+| `native-at` | `tools/at-map-check.sh` and `tools/at-map-windows.ps1`. |
+| `native-gen2-heap` | `tools/gen2-heap-check.sh` and `tools/gen2-heap-windows.ps1`. |
+| `crypto` | `tools/crypto-prove.sh`, the 1 MB SHA-256 vector, and `tools/crypto-prove-windows.ps1`. |
+| `fuzz` | Nightly in-process campaign and a short native PE run under Unicorn. Not a pull-request check. |
+
+## More documents
+
+- [GUIDE.md](GUIDE.md) is the language manual.
+- [SECURITY.md](SECURITY.md) is how to report a vulnerability, and what is guaranteed.
+- [NATIVE-COMPILER.md](NATIVE-COMPILER.md) is the self-host status.
+- [docs/native-clean-machine.md](docs/native-clean-machine.md) compiles hello with gen1 and no `dotnet` on `PATH`.
+- [docs/native-dns.md](docs/native-dns.md) is the DNS query rules.
+- [docs/native-tls.md](docs/native-tls.md) is the TLS guest API.
+- [docs/native-limits.md](docs/native-limits.md) is the native numeric caps.
+- [docs/LANGUAGE.md](docs/LANGUAGE.md) is the `at` grammar.
+- [CHANGELOG.md](CHANGELOG.md) records what landed on this line.
+- [FINDINGS-LEDGER.md](FINDINGS-LEDGER.md) and [FUZZ-CAMPAIGN.md](FUZZ-CAMPAIGN.md) are the security evidence.
 
 ## License
 
