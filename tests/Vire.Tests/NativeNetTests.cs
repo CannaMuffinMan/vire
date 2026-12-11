@@ -74,6 +74,7 @@ public class NativeNetTests
         Assert.DoesNotContain("let buf be emitU8 with buf, (ord with (raw at i))", pe);
         string guest = File.ReadAllText(Path.Combine(root, "guest-health.vire"));
         Assert.Contains("path == \"/health\"", guest);
+        Assert.Contains("path == \"/api/health\"", guest);
         Assert.Contains("service", guest);
         Assert.Contains("demo", guest);
         Assert.Contains("payments", guest);

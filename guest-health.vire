@@ -6,6 +6,9 @@ define route with method, path, body
     if path == "/health"
       return "{\"ok\":true,\"service\":\"demo\",\"payments\":false}"
     end
+    if path == "/api/health"
+      return "{\"ok\":true,\"service\":\"demo\",\"payments\":false}"
+    end
   end
   return "{\"ok\":false,\"status\":404,\"error\":\"not found\"}"
 end
