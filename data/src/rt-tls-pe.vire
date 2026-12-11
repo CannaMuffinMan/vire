@@ -881,10 +881,12 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [139, 69, 184, 133, 192, 126, 22, 59, 69, 192, 119, 17, 72, 1, 69, 240, 41, 69, 192]
   emitJmpTo with image, fixes, "tenc_more"
   pin with labels, "tenc_ok", image
-  ~ tls_enc packs the record through tls_plain. A leftover plain_len from
-  ~ the request would hand that ciphertext to the next tls_dec as bytes.
+  ~ tls_enc packs the record through tls_plain. A leftover plain_len would
+  ~ hand that ciphertext to the next tls_dec as bytes. A stale tls_dec_have
+  ~ decrypts the previous record again and SChannel faults.
   emitMovImm32At with image, fixes, "tls_plain_len", 0
   emitMovImm32At with image, fixes, "tls_plain_off", 0
+  emitMovImm32At with image, fixes, "tls_dec_have", 0
   emitList with image, [139, 69, 248]
   emitEpi with image
   pin with labels, "tenc_fail", image
