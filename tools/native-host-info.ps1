@@ -264,7 +264,7 @@ function Start-VireDetached {
         [Parameter(Mandatory = $true)][string]$ErrLog
     )
     # File redirects, not anonymous pipes. A pipe-backed child inherits the
-    # caller's stdout handle; if this script dies, CouchStation WaitForExit
+    # caller's stdout handle; if this script dies, Windows proof PC WaitForExit
     # hangs until that orphan is killed. Manual isolation used Start-Process
     # -RedirectStandardOutput to a file and the stub answered UDP.
     foreach ($p in @($OutLog, $ErrLog)) {

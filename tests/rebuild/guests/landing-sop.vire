@@ -1,4 +1,4 @@
-~ landing-go SOP HMAC cookie gate. Fixture secret only (args).
+~ HMAC cookie gate. Fixture secret only (args).
 ~ HTTPS LANDING_UPSTREAM / Shopify stay blocked. Loopback proxy is landing-proxy.vire
 ~ (native HMAC runtime + outbound HTTP in one image currently SEGV on Linux ELF).
 use "sop-cookie.vire"

@@ -91,7 +91,7 @@ public class VireTlsFailClosedTests
             catch (IOException) { n = 0; }
             string text = n > 0 ? Encoding.ASCII.GetString(buf, 0, n) : "";
             Assert.DoesNotContain("HTTP/", text);
-            Assert.DoesNotContain("fcgcpa", text);
+            Assert.DoesNotContain("demo", text);
         }
     }
 
@@ -101,7 +101,7 @@ public class VireTlsFailClosedTests
         {
             "define route with method, path, body",
             "  if path == \"/health\"",
-            "    return \"{\\\"ok\\\":true,\\\"service\\\":\\\"fcgcpa\\\"}\"",
+            "    return \"{\\\"ok\\\":true,\\\"service\\\":\\\"demo\\\"}\"",
             "  end",
             "  return \"{\\\"ok\\\":false,\\\"status\\\":404}\"",
             "end",

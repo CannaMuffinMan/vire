@@ -31,7 +31,7 @@ echo "$out" | grep -q "PBKDF2 PROVE pass"
 echo "$out" | grep -q "RFC7914 11 c=1 PASS"
 echo "$out" | grep -q "RFC6070-SHA256 c=4096 PASS"
 echo "$out" | grep -q "RFC7914 11 c=80000 PASS"
-echo "$out" | grep -q "FCG login verify PASS"
+echo "$out" | grep -q "password verify PASS"
 
 mkdir -p data/src
 cp src/rt-crypto.vire data/src/rt-crypto.vire

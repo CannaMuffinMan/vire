@@ -26,6 +26,7 @@ publish/
 *.pdb
 *.hex
 pg-tls-run.vire
+pg-pg16-run.vire
 pg-tls-neg-run.vire
 pg-tls-verify-run.vire
 redis-tls-run.vire
@@ -37,7 +38,6 @@ redis-tls-verify-run.vire
 .env.*
 .env*
 *.vc.key
-*.fcgbc
 *.pem
 *.key
 *.pfx

@@ -6,7 +6,7 @@ define route with method, path, body
   if path == "/healthz"
     return "ok"
   end
-  return "{\"code\":\"maintenance_mode\",\"error\":\"maintenance\",\"message\":\"Forever Couch Gang is down for maintenance. Please try again soon.\",\"status\":503}"
+  return "{\"code\":\"maintenance_mode\",\"error\":\"maintenance\",\"message\":\"This service is down for maintenance. Please try again soon.\",\"status\":503}"
 end
 
 define main

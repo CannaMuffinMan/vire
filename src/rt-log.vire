@@ -2,12 +2,13 @@
 ~ ts is UTC RFC3339 from clock_unix. level, msg, and fields are redacted
 ~ then passed through the json builtin so quotes, backslashes, and every
 ~ byte below 0x20 become escapes. Guests have no getenv; secrets come from
-~ argv KEY=VALUE. Values shorter than 8 characters are not secrets: a
-~ mask of *** cannot hide "*", "**", or "***", and a one-character secret
-~ would be rewritten through the timestamp. A field whose name ends in
-~ _token, _secret, _password, _passwd, or _auth is stored as ***.
-~ Staged with the gen1 compiler sources. A guest uses this file, and the
-~ formatter is in the native image that compiler emits.
+~ argv KEY=VALUE. VIRE_API_TOKEN and names ending in _token, _secret,
+~ _password, _passwd, or _auth are secrets. Values shorter than 8 characters
+~ are not: a mask of *** cannot hide "*", "**", or "***", and a one-character
+~ secret would be rewritten through the timestamp. A field whose name is a
+~ secret name is stored as ***.
+~ Staged with the gen1 compiler sources. A guest uses this file. The
+~ formatter is not linked into the gen1 image.
 
 use "src/rt-clock.vire"
 
@@ -31,6 +32,9 @@ end
 
 define log_secret_name with name
   let u be lower with name
+  if u == "vire_api_token"
+    return true
+  end
   if ends with u, "_token"
     return true
   end

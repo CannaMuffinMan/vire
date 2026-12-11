@@ -214,8 +214,8 @@ try {
         Write-Output "pg host pe match"
         Write-Output "PASS_AFTER at $AfterSha host and gen1 PE pg stdout identical against vire-proof pg-stub"
     } else {
-        Write-Output "pe_execute_skipped linux agent cannot run PE; CouchStation runs pg-prove-windows.ps1"
-        Write-Output "PASS_AFTER at $AfterSha host pg-client against vire-proof pg-stub; PE IAT ws2_32; PE execute is CouchStation"
+        Write-Output "pe_execute_skipped linux agent cannot run PE; Windows proof PC runs pg-prove-windows.ps1"
+        Write-Output "PASS_AFTER at $AfterSha host pg-client against vire-proof pg-stub; PE IAT ws2_32; PE execute is Windows proof PC"
     }
     Write-Output "pg windows prove ok"
 } catch {

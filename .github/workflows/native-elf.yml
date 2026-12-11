@@ -29,7 +29,7 @@ jobs:
         run: bash tools/ws-proto-linux.sh
       - name: capabilities 411 no-store
         run: bash tools/listen-reply-411.sh
-      - name: FCG health contract vs native ELF
+      - name: health contract vs native ELF
         run: bash tools/rebuild-health-diff.sh
       - name: selfhost gen1=gen2
         run: bash tools/native-elf-selfhost.sh

@@ -7,7 +7,7 @@ Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 
 $AfterSha = (git rev-parse HEAD).Trim()
 Write-Host "FAIL_BEFORE at 6693e0e5d78c9df775d0531a39a14a574239cfac: tools/rebuild-proxy-ws-windows.ps1 stub exit 1; MZ-only is not a WS proof"

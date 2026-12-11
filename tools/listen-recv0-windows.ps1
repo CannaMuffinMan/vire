@@ -1,4 +1,4 @@
-# CouchStation Windows PE: packed 4-param listen GET /api/health matches host.
+# Windows PE: packed 4-param listen GET /api/health matches host.
 # Empty connect must not kill the process. Split headers must serve.
 # This Linux agent cannot execute PE. Do not claim PE proof from this run.
 $ErrorActionPreference = "Stop"
@@ -7,7 +7,7 @@ Set-Location $Root
 . (Join-Path $PSScriptRoot "native-host-info.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 
 $AfterSha = (git rev-parse HEAD).Trim()
 Write-Host "FAIL_BEFORE packed r4 jmp cl_route_push landed at 0xa84 (mid cl_nobody); GET /api/health SIGSEGV raw_len 0"

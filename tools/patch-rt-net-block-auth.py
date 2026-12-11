@@ -117,7 +117,7 @@ def emit_gate(a):
     a.park("txt_infop", "/info")
     a.park("txt_chainp", "/chain")
     a.park("txt_blockp", "/block")
-    a.park("txt_blockenv", "FCG_BLOCK_TOKEN", cstr=True)
+    a.park("txt_blockenv", "VIRE_AUTH_TOKEN", cstr=True)
     a.park("txt_bearer", "bearer")
     a.park("txt_authznm", "authorization")
 
@@ -164,7 +164,7 @@ def emit_gate(a):
     a.iat("iat_ev")
     a.emit(0x85, 0xC0)
     a.jcc(0x85, "bg_have")
-    a.lea_rcx("txt_fcgenv")
+    a.lea_rcx("txt_apienv")
     a.emit(0x48, 0x83, 0xC1, 0x08)
     a.lea_rdx("token_env")
     a.emit(0x41, 0xB8, 0x00, 0x10, 0x00, 0x00)
@@ -181,7 +181,7 @@ def emit_gate(a):
     a.jmp("bg_scan")
 
     a.pin("bg_other")
-    a.lea_rcx("txt_fcgenv")
+    a.lea_rcx("txt_apienv")
     a.emit(0x48, 0x83, 0xC1, 0x08)
     a.lea_rdx("token_env")
     a.emit(0x41, 0xB8, 0x00, 0x10, 0x00, 0x00)
@@ -189,7 +189,7 @@ def emit_gate(a):
     a.emit(0x89, 0x45, 0xB0)
     a.emit(0x83, 0xF8, 0x10)
     a.jcc(0x82, "tg_route")  # non-write keep fail-open if API token short
-    a.lea_rdx("txt_xfctoken")
+    a.lea_rdx("txt_apitoken")
     a.lea_rcx("token_right")
     a.emit(0x48, 0x89, 0x91, 0xF8, 0, 0, 0)
     a.emit(0xC6, 0x81, 0xF7, 0, 0, 0, 12)

@@ -32,7 +32,7 @@
         "x-content-type-options": "nosniff",
         "cache-control": "no-store"
       },
-      "body": "{\"code\":\"maintenance_mode\",\"error\":\"maintenance\",\"message\":\"Forever Couch Gang is down for maintenance. Please try again soon.\",\"status\":503}"
+      "body": "{\"code\":\"maintenance_mode\",\"error\":\"maintenance\",\"message\":\"This service is down for maintenance. Please try again soon.\",\"status\":503}"
     }
   ]
 }

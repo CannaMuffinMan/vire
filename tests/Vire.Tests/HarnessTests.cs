@@ -183,14 +183,14 @@ public class HarnessTests
     }
 
     [Fact]
-    public void CouchStationAllReferencedFilesExist()
+    public void WindowsProofPcAllReferencedFilesExist()
     {
         string root = FindRoot();
-        string all = File.ReadAllText(Path.Combine(root, "tools", "couchstation-windows-all.ps1"));
+        string all = File.ReadAllText(Path.Combine(root, "tools", "windows-proof-all.ps1"));
         HashSet<string> scripts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (Match m in Regex.Matches(all, @"Run-Script\s+""(tools/[^""]+\.ps1)"""))
             scripts.Add(m.Groups[1].Value.Replace('/', Path.DirectorySeparatorChar));
-        Assert.Contains("tools" + Path.DirectorySeparatorChar + "rebuild-fcgbds-heartbeat-windows.ps1", scripts);
+        Assert.Contains("tools" + Path.DirectorySeparatorChar + "post-block-auth-windows.ps1", scripts);
         Assert.Contains("tools" + Path.DirectorySeparatorChar + "rebuild-chain-limits-windows.ps1", scripts);
         foreach (string rel in scripts)
         {
@@ -214,8 +214,8 @@ public class HarnessTests
                 Assert.True(File.Exists(target) || Directory.Exists(target), rel + " references missing " + inner);
             }
         }
-        Assert.True(File.Exists(Path.Combine(root, "tests", "rebuild", "guests", "fcgbds-heartbeat.vire")));
-        Assert.True(File.Exists(Path.Combine(root, "tests", "rebuild", "guests", "fcgbds-heartbeat-fail.vire")));
+        Assert.True(File.Exists(Path.Combine(root, "guest-chain.vire")));
+        Assert.True(File.Exists(Path.Combine(root, "guest-health.vire")));
         string hostInfo = File.ReadAllText(Path.Combine(root, "tools", "native-host-info.ps1"));
         Assert.Contains("ConvertTo-ProcessArguments", hostInfo);
         Assert.Contains("Get-ListenPort", hostInfo);
@@ -329,7 +329,7 @@ public class HarnessTests
         {
             ProcessStartInfo info = new ProcessStartInfo();
             info.FileName = "dotnet";
-            info.Arguments = "exec \"" + dll + "\" \"" + Path.Combine(stage, "log-redact.vire") + "\" \"API_TOKEN=" + fixture + "\"";
+            info.Arguments = "exec \"" + dll + "\" \"" + Path.Combine(stage, "log-redact.vire") + "\" \"VIRE_API_TOKEN=" + fixture + "\"";
             info.WorkingDirectory = stage;
             info.RedirectStandardOutput = true;
             info.RedirectStandardError = true;

@@ -15,7 +15,7 @@ No CVE IDs. Caps/sandbox/Defender unchanged.
 | F1 | yes | 7c7c8ea TIMEOUT 3s vs after `[1, 2, 1, 2]` exit 0 | — |
 | F2 | yes | linux-x64 + ARM F2; ARM filter now also `HardLinkCannotRewriteDepsLock` | full ARM suite unrun |
 | F3 | yes | before `that expression is not ready`; after Unicorn `3` | — |
-| F4 | yes | Unicorn + Windows `f4_double_read` / intern section; **W^X** PE `.text` `0x60000020` / `.data` `0xC0000040` + `VirtualQuery` / SEC_IMAGE + silent `rt_wx_check`; intern_tab before `frame_base` (L22) | copy-before-NUL still required; PE execute of intern RX is CouchStation |
+| F4 | yes | Unicorn + Windows `f4_double_read` / intern section; **W^X** PE `.text` `0x60000020` / `.data` `0xC0000040` + `VirtualQuery` / SEC_IMAGE + silent `rt_wx_check`; intern_tab before `frame_base` (L22) | copy-before-NUL still required; PE execute of intern RX is Windows proof PC |
 | F5 | yes | Unicorn nlink; Windows hardlink; **until-hit then fixed==0**; dest nlink==1 then **tmp + MoveFileExA** atomic replace under `data/` | Linux dir-then-leaf `openat` residual (L21); `rt-more` code fix waits on #178 |
 | F6 | yes | stdout `crash code/rip/off`; startup `rt_crash_prepare` bind+no-reparse into `crash_abs`; VEH CreateFile only that absolute path | log skipped if prepare fails (junctioned `data\`) or `CREATE_NEW` exists |
 | F7 | yes | `42770835327` printed `files stay inside the program folder` | — |
@@ -26,7 +26,7 @@ No CVE IDs. Caps/sandbox/Defender unchanged.
 | F12 | yes | Unicorn EXIT 1 numbers message | — |
 | F13 | yes | forbids 32MB at PE 224 **and** 240; planted 240 write must fail; CI `native-arena-check.sh` | — |
 | walk-then-open | yes | Unicorn + Windows Sleep-widener job `129796755075` vuln `outside_hits=1` / fixed `0` | host C# TOCTOU is a separate gate |
-| host TOCTOU | yes | `HostCheckThenOpenToctouFailBeforePassAfter`: `File.AppendAllText` after swap writes outside; `AppendAllTextInside` file-id refuses. Windows junction setup uses `mklink /J` with full paths; teardown uses `rmdir` on the reparse point only (does not follow). Property: after a parent-directory swap, host `AppendAllTextInside` must not write `PWN` into the outside tree. Residual: replace-`data`-with-junction *after* CreateFile handle bind is still a handle-vs-path class; fail-closed on final-path check. | Windows PE unproven until CouchStation `tools/couchstation-windows-all.ps1`; GitHub Actions billing-locked |
+| host TOCTOU | yes | `HostCheckThenOpenToctouFailBeforePassAfter`: `File.AppendAllText` after swap writes outside; `AppendAllTextInside` file-id refuses. Windows junction setup uses `mklink /J` with full paths; teardown uses `rmdir` on the reparse point only (does not follow). Property: after a parent-directory swap, host `AppendAllTextInside` must not write `PWN` into the outside tree. Residual: replace-`data`-with-junction *after* CreateFile handle bind is still a handle-vs-path class; fail-closed on final-path check. | Windows PE unproven until Windows proof PC `tools/windows-proof-all.ps1`; GitHub Actions billing-locked |
 | Linux case | yes | `LinuxWritableZoneCompareIsCaseSensitive`; `use Data/` is not `data/` | — |
 | trailing dots | yes | emu `payload.bat.` CREATE []; Windows `native_trailing_dot refused`; Win32 `WriteAllText` strips to `payload.bat` (fail-before) | — |
 | F8 wrap | yes | host+Unicorn `[0, 0, 1]`; compile-native `72, 185` imm64 | 7c7c8ea native wrap mismatch in emu-check |
@@ -232,15 +232,15 @@ Delivered runtime is **.NET 10** (`dotnet exec` / `dotnet publish` single-file `
 - Fail-before: `6d5414b2e0a26ef2f8148846edc59cf5dbded278` ELF write through `data -> outside` sets outside=`HACKED` (`tools/native-elf-nofollow.sh`).
 - Pass-after: HEAD ELF refuses; outside=`KEEP`; host compiler leaf symlink on `data/*.hex` stays `KEEP`.
 - Residual TOCTOU: bind is open-then-check on Windows (`rt_bind_path` + `readlink` `/proc/self/fd` via `stub_fp`). Linux leaf/parent follow is closed at open. Replace-`data`-with-symlink *after* `openat` of `data` but *before* leaf `openat` can still race; that is the remaining TOCTOU, same class as handle-vs-path, fail-closed on `O_NOFOLLOW` of the leaf. Caps 32MB / list 100000 / 5M / MaxCalls 64 unchanged.
-- L21 (this lane): `tools/native-sec-linux-toctou.sh` races that window. Fail-before is the documented dir-then-leaf `openat` gap. `outside_hits` above 0 prints `RESIDUAL` and exits 1. Zero hits prints `INCONCLUSIVE` and does not close the window. A tighter bind cannot land in `src/rt-more.vire` until PR #178. Do not raise caps. Windows PE of the same race still needs CouchStation `tools/native-sec-windows.ps1` `f_walk_then_open`.
+- L21 (this lane): `tools/native-sec-linux-toctou.sh` races that window. Fail-before is the documented dir-then-leaf `openat` gap. `outside_hits` above 0 prints `RESIDUAL` and exits 1. Zero hits prints `INCONCLUSIVE` and does not close the window. A tighter bind cannot land in `src/rt-more.vire` until PR #178. Do not raise caps. Windows PE of the same race still needs Windows proof PC `tools/native-sec-windows.ps1` `f_walk_then_open`.
 
 ## Dependency inventory
 
 Runtime `vire.csproj`: no PackageReference. SDK pin `10.0.403`. Test-only xunit 2.9.3 / Microsoft.NET.Test.Sdk. `dotnet list package --vulnerable` to be recorded in the PR report. No CVE IDs invented.
 
-## FCG stack readiness blockers (no FCG implementation)
+## Public runtime readiness blockers
 
 - Native `read` is `data/`|`site/` only; compiler `use` files live in `src/`.
 - Host VC selfhost stage2 `files stay in data or site`.
-- 32MB / 5M / list 100000 caps unchanged — a full FCG rebuild may need a later explicit cap policy, not a silent raise.
+- 32MB / 5M / list 100000 caps unchanged. A later cap change needs an explicit policy, not a silent raise.
 - Windows gen1/gen2 hash proof is a separate local gate.

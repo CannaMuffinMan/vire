@@ -21,7 +21,7 @@ public class ChainTests : IDisposable
         ListenHooks.OverrideEnv = true;
         ListenHooks.BlockToken = WriteToken;
         string root = FindRoot();
-        string source = File.ReadAllText(Path.Combine(root, "api", "fcgcpa.vire"));
+        string source = File.ReadAllText(Path.Combine(root, "guest-chain.vire"));
         host = ListenHost.Start(source);
         folder = host.Folder;
     }
@@ -102,7 +102,7 @@ public class ChainTests : IDisposable
         host.Dispose();
         host = null;
         string root = FindRoot();
-        string source = File.ReadAllText(Path.Combine(root, "api", "fcgcpa.vire"));
+        string source = File.ReadAllText(Path.Combine(root, "guest-chain.vire"));
         string work = Path.Combine(Path.GetTempPath(), "vire-chain-full-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(work, "data", "chain"));
         WriteFullChain(Path.Combine(work, "data", "chain"));
@@ -256,7 +256,7 @@ public class ChainTests : IDisposable
         string dir = AppContext.BaseDirectory;
         for (int i = 0; i < 8; i++)
         {
-            if (File.Exists(Path.Combine(dir, "api", "fcgcpa.vire"))) return dir;
+            if (File.Exists(Path.Combine(dir, "guest-chain.vire"))) return dir;
             DirectoryInfo parent = Directory.GetParent(dir);
             if (parent == null) break;
             dir = parent.FullName;

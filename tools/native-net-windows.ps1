@@ -271,7 +271,7 @@ function Get-JsonBody([string]$Raw) {
     if ($Raw -notmatch '(?s)(\{.*\})\s*$') { return "" }
     return $Matches[1].Trim()
 }
-$want = '{"ok":true,"service":"fcgcpa","payments":false}'
+$want = '{"ok":true,"service":"demo","payments":false}'
 if ($health -notmatch "HTTP/1.1 200 ") { throw "health status not 200" }
 if ($health -notmatch "(?i)content-type:\s*application/json") { throw "health content-type not application/json" }
 $healthBody = Get-JsonBody $health
@@ -280,7 +280,7 @@ if ($health -match "(?i)set-cookie") { throw "unexpected set-cookie" }
 Write-Output "contract_health_status 200"
 Write-Output "contract_health_content_type application/json"
 Write-Output "contract_health_body $healthBody"
-Write-Output "contract_source fcgcpa-prod main 5cc110206f8f42ee25c127f2bfbe0f8bcd6067f4 inventory (unauth GET /health and GET /api/health) plus in-tree api/fcgcpa.vire body fields; this token cannot re-open the private Node handler"
+Write-Output "contract_source guest-health.vire GET /health"
 
 $apiReq = [System.Text.Encoding]::ASCII.GetBytes("GET /api/health HTTP/1.1`r`nHost: 127.0.0.1`r`n`r`n")
 $apiBytes = Send-RawBytes $port $apiReq

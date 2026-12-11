@@ -1,4 +1,4 @@
-# CouchStation Windows PE: refused WebSocket upgrade must never be 101.
+# Windows PE: refused WebSocket upgrade must never be 101.
 # This Linux agent cannot execute PE. Do not claim PE proof from this run.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -6,7 +6,7 @@ Set-Location $Root
 . (Join-Path $PSScriptRoot "native-host-info.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 
 $AfterSha = (git rev-parse HEAD).Trim()
 $FailBefore = "a64cfe5fdb398ac7c8049bd41ac431d780a0b09e"

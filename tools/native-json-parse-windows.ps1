@@ -8,8 +8,8 @@ $env:VIRE_HEADLESS = "1"
 $Data = Join-Path $Root "data"
 $VireDll = Join-Path $Root "bin/Release/net10.0/vire.dll"
 if (-not (Test-Path $VireDll)) { throw "missing $VireDll" }
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_AUTH_TOKEN -ErrorAction SilentlyContinue
 $FailBlob = "6e969fc2e9c94f537bad69b948e56670096c2a1b"
 $curBlob = (Get-Content -Raw (Join-Path $Root "src/rt-net-json-blob.txt")).Trim()
 git cat-file -e "$FailBlob^{commit}" 2>$null
@@ -31,7 +31,7 @@ function Compile-Native($Src, $Stem) {
     return [string]$exe
 }
 
-Write-Host "CouchStation PE json/parse"
+Write-Host "Windows proof PC PE json/parse"
 $parseExe = Compile-Native (Join-Path $Root "tests/fuzz/findings/native-pe-json-map.vire") "json-map-pe"
 $parseOut = & $parseExe
 if ($LASTEXITCODE -ne 0) { throw "json-map PE exit $LASTEXITCODE" }
@@ -110,4 +110,4 @@ try {
     if ($proc -and -not $proc.HasExited) { Stop-Process -ErrorAction SilentlyContinue -Id $proc.Id -Force }
     if ($hostProc -and -not $hostProc.HasExited) { Stop-Process -ErrorAction SilentlyContinue -Id $hostProc.Id -Force }
 }
-Write-Host "PASS_AFTER Windows PE json/parse and listen+parse completed on this CouchStation. Linux is not PE proof."
+Write-Host "PASS_AFTER Windows PE json/parse and listen+parse completed on this Windows proof PC. Linux is not PE proof."

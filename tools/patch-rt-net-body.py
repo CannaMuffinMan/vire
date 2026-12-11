@@ -206,7 +206,7 @@ def main():
     a.jmp("cl_nobody")
 
     a.pin("cl_tokengate")
-    a.lea_rcx("txt_fcgenv")
+    a.lea_rcx("txt_apienv")
     a.emit(0x48, 0x83, 0xC1, 0x08)  # +8 C string
     a.lea_rdx("token_env")
     a.emit(0x41, 0xB8, 0x00, 0x01, 0x00, 0x00)  # r8d = 256
@@ -258,7 +258,7 @@ def main():
     a.emit(0x48, 0x8B, 0x4D, 0xF8)
     a.emit(0x48, 0x8B, 0x49, 0x08)
     a.emit(0x48, 0x03, 0x4D, 0xA8)  # rcx = buf+i
-    a.lea_rdx("txt_xfctoken")
+    a.lea_rdx("txt_apitoken")
     a.call("rt_net_prefixci")
     a.emit(0x48, 0x85, 0xC0)
     a.jcc(0x84, "tg_nexti")

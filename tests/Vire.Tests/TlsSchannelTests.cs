@@ -1956,7 +1956,7 @@ public class TlsSchannelTests
         try
         {
             File.WriteAllText(Path.Combine(work, "guest.vire"),
-                "define route with method, path, body\n  if path == \"/health\"\n    return \"{\\\"ok\\\":true,\\\"service\\\":\\\"fcgcpa\\\",\\\"payments\\\":false}\"\n  end\n  return \"{\\\"error\\\":\\\"not found\\\"}\"\nend\n" +
+                "define route with method, path, body\n  if path == \"/health\"\n    return \"{\\\"ok\\\":true,\\\"service\\\":\\\"demo\\\",\\\"payments\\\":false}\"\n  end\n  return \"{\\\"error\\\":\\\"not found\\\"}\"\nend\n" +
                 "define main\n  tls_listen with 0, \"data/tls-health.pfx\", \"x\"\nend\n");
             DualMode.Proc compiled = DualMode.RunVire(
                 root,
@@ -2035,7 +2035,7 @@ public class TlsSchannelTests
                 {
                     client.Timeout = TimeSpan.FromSeconds(15);
                     string body = client.GetStringAsync("https://127.0.0.1:" + port + "/health").GetAwaiter().GetResult();
-                    Assert.Contains("fcgcpa", body);
+                    Assert.Contains("demo", body);
                     Assert.Contains("\"ok\":true", body);
                 }
                 Assert.False(proc.HasExited, "listener must still be running after health GET");
@@ -2078,7 +2078,7 @@ public class TlsSchannelTests
         try
         {
             File.WriteAllText(Path.Combine(work, "guest.vire"),
-                "define route with method, path, body\n  if path == \"/health\"\n    return \"{\\\"ok\\\":true,\\\"service\\\":\\\"fcgcpa\\\",\\\"payments\\\":false}\"\n  end\n  return \"{\\\"error\\\":\\\"not found\\\"}\"\nend\n" +
+                "define route with method, path, body\n  if path == \"/health\"\n    return \"{\\\"ok\\\":true,\\\"service\\\":\\\"demo\\\",\\\"payments\\\":false}\"\n  end\n  return \"{\\\"error\\\":\\\"not found\\\"}\"\nend\n" +
                 "define main\n  tls_listen with 0, \"data/tls-health.pfx\", \"x\"\nend\n");
             DualMode.Proc compiled = DualMode.RunVire(
                 root,
@@ -2127,7 +2127,7 @@ public class TlsSchannelTests
                 {
                     client.Timeout = TimeSpan.FromSeconds(15);
                     string body = client.GetStringAsync("https://127.0.0.1:" + port + "/health").GetAwaiter().GetResult();
-                    Assert.Contains("fcgcpa", body);
+                    Assert.Contains("demo", body);
                     Assert.Contains("\"ok\":true", body);
                 }
             }

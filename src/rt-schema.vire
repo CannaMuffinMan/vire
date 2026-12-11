@@ -1,6 +1,6 @@
 ~ Guest JSON body validation. parse only checks syntax; this checks a shape.
 ~ Caps stay inside the host list/text limits (100000 / 1e6). Depth 16 is
-~ stricter than host parse (256) so a future FCG route fails closed.
+~ stricter than host parse (256) so an unknown route fails closed.
 ~ Expected types come from the shape so native PE does not need kind/try.
 
 define schema_ok with value

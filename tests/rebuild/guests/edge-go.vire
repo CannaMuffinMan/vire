@@ -1,5 +1,5 @@
 ~ edge-go loopback port: /healthz local; other paths proxy to 127.0.0.1.
-~ railway.internal and public Host maps stay blocked (no TLS/DNS). Fixture host is args[1]:
+~ Non-loopback hosts stay blocked (no TLS/DNS). Fixture host is args[1]:
 ~ "www" and "dev" proxy; anything else 404 (unknown Host).
 use "http-client.vire"
 
