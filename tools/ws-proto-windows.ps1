@@ -99,12 +99,18 @@ try {
     try {
         & python tools/ws_proto.py server-suite $wss.Port 1 (Join-Path $Root "data/ws-ci-cert.pem")
         if ($LASTEXITCODE -ne 0) {
-            $wssLog = ""
-            $wssOut = Join-Path $Root "data/ws-wss-echo.exe.out"
-            $wssErr = Join-Path $Root "data/ws-wss-echo.exe.err"
-            if (Test-Path $wssOut) { $wssLog += (Get-Content -Raw $wssOut -ErrorAction SilentlyContinue) }
-            if (Test-Path $wssErr) { $wssLog += (Get-Content -Raw $wssErr -ErrorAction SilentlyContinue) }
-            throw "wss suite failed: $wssLog"
+            foreach ($name in @("data/ws-wss-echo.exe.out", "data/ws-wss-echo.exe.err", "data/crash.log", "crash.log")) {
+                $p = Join-Path $Root $name
+                if (-not (Test-Path $p)) { continue }
+                Write-Host "---- $name ----"
+                $text = Get-Content -Raw $p -ErrorAction SilentlyContinue
+                if ($null -eq $text) { continue }
+                for ($i = 0; $i -lt $text.Length; $i += 400) {
+                    $n = [Math]::Min(400, $text.Length - $i)
+                    Write-Host $text.Substring($i, $n)
+                }
+            }
+            throw "wss suite failed"
         }
     } finally {
         Stop-Process -Id $wss.Proc.Id -Force -ErrorAction SilentlyContinue
