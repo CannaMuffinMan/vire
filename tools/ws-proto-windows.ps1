@@ -73,17 +73,19 @@ $wssExe = Compile-Pe "data/ws-wss-echo-pe.vire" "ws-wss-echo"
 $client = Compile-Pe "data/ws-client-prove.vire" "ws-client-prove"
 
 function Start-Listener([string]$Exe) {
-    $out = Join-Path $Root ("data/" + [IO.Path]::GetFileName($Exe) + ".out")
-    $p = Start-Process -FilePath $Exe -WorkingDirectory $Root -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $out
+    $stem = [IO.Path]::GetFileName($Exe)
+    $out = Join-Path $Root ("data/" + $stem + ".out")
+    $err = Join-Path $Root ("data/" + $stem + ".err")
+    $p = Start-VireDetached -FilePath $Exe -WorkingDirectory $Root -OutLog $out -ErrLog $err
     $deadline = (Get-Date).AddSeconds(15)
     while ((Get-Date) -lt $deadline) {
-        if (Test-Path $out) {
-            $text = Get-Content -Raw $out -ErrorAction SilentlyContinue
-            if ($text -match "listening on 127.0.0.1:(\d+)") {
-                return @{ Proc = $p; Port = [int]$Matches[1] }
-            }
+        $text = ""
+        if (Test-Path $out) { $text += (Get-Content -Raw $out -ErrorAction SilentlyContinue) }
+        if (Test-Path $err) { $text += (Get-Content -Raw $err -ErrorAction SilentlyContinue) }
+        if ($text -match "listening on 127.0.0.1:(\d+)") {
+            return @{ Proc = $p; Port = [int]$Matches[1] }
         }
-        if ($p.HasExited) { throw "listener exited early" }
+        if ($p.HasExited) { throw "listener exited early: $text" }
         Start-Sleep -Milliseconds 50
     }
     throw "no listen line"
