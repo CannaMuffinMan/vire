@@ -1,0 +1,754 @@
+~ Token bucket, replay window, canonical bytes, hash-chained audit log,
+~ constant-time byte compare, in-place zero, and argv redaction.
+~ os_random stays in sec-random.vire so this file compiles on gen1.
+
+define sec_ct_eq with left, right
+  let n be length with left
+  let m be length with right
+  let d be (n - m) * (n - m)
+  let lim be n
+  if m > lim
+    let lim be m
+  end
+  let i be 0
+  while i < lim
+    let a be 0
+    let b be 0
+    if i < n
+      let a be left at i
+    end
+    if i < m
+      let b be right at i
+    end
+    let diff be a - b
+    let d be d + (diff * diff)
+    let i be i + 1
+  end
+  if d == 0
+    return 1
+  end
+  return 0
+end
+
+define zero_bytes with buf
+  let i be 0
+  let n be length with buf
+  while i < n
+    put 0 into buf at i
+    let i be i + 1
+  end
+  return buf
+end
+
+define bucket_new with rate, burst
+  if rate < 1
+    return ["bad", "rate"]
+  end
+  if burst < 1
+    return ["bad", "burst"]
+  end
+  return ["ok", [burst, 0, rate, burst]]
+end
+
+define bucket_take with state, when, cost
+  if cost < 1
+    return ["bad", "cost"]
+  end
+  let tokens be state at 0
+  let updated be state at 1
+  let rate be state at 2
+  let burst be state at 3
+  if when < updated
+    return ["bad", "clock"]
+  end
+  let elapsed be when - updated
+  if elapsed > 1000000
+    let elapsed be 1000000
+  end
+  let grown be tokens + (elapsed * rate)
+  if grown > burst
+    let grown be burst
+  end
+  if grown < cost
+    return ["no", [grown, when, rate, burst]]
+  end
+  return ["ok", [(grown - cost), when, rate, burst]]
+end
+
+define nonce_new
+  return [[], []]
+end
+
+define nonce_accept with store, nonce, when, window
+  let nlen be length with nonce
+  if nlen < 1
+    return ["bad", "nonce"]
+  end
+  if nlen > 64
+    return ["bad", "nonce"]
+  end
+  if window < 1
+    return ["bad", "window"]
+  end
+  let items be store at 0
+  let times be store at 1
+  let keep_i be []
+  let keep_t be []
+  let seen be 0
+  let i be 0
+  let n be length with items
+  while i < n
+    let age be when - (times at i)
+    let live be 0
+    if age <= window
+      let live be 1
+    end
+    let hit be sec_ct_eq with (items at i), nonce
+    let seen be seen + (live * hit)
+    if live == 1
+      push with keep_i, (items at i)
+      push with keep_t, (times at i)
+    end
+    let i be i + 1
+  end
+  if seen > 0
+    return ["bad", "replay"]
+  end
+  if (length with keep_i) >= 64
+    return ["bad", "full"]
+  end
+  push with keep_i, nonce
+  push with keep_t, when
+  return ["ok", [keep_i, keep_t]]
+end
+
+define canon_cap
+  return 4096
+end
+
+define canon_u32 with n
+  return [(idiv with n, 16777216), ((idiv with n, 65536) % 256), ((idiv with n, 256) % 256), (n % 256)]
+end
+
+define canon_push with out, extra
+  let i be 0
+  let n be length with extra
+  while i < n
+    push with out, (extra at i)
+    let i be i + 1
+  end
+  return out
+end
+
+define canon_u64 with n
+  let out be [0, 0, 0, 0, 0, 0, 0, 0]
+  let v be n
+  let i be 7
+  while i >= 0
+    put (v % 256) into out at i
+    let v be idiv with v, 256
+    let i be i - 1
+  end
+  return out
+end
+
+define canon_text_less with a, b
+  let table be " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+  let n be length with a
+  let m be length with b
+  let lim be n
+  if m < lim
+    let lim be m
+  end
+  let i be 0
+  while i < lim
+    let ca be find with table, (a at i)
+    let cb be find with table, (b at i)
+    if ca < cb
+      return 1
+    end
+    if ca > cb
+      return 0
+    end
+    let i be i + 1
+  end
+  if n < m
+    return 1
+  end
+  return 0
+end
+
+define canon_sort with names
+  let out be []
+  let i be 0
+  let n be length with names
+  while i < n
+    push with out, (names at i)
+    let i be i + 1
+  end
+  let i be 0
+  while i < n
+    let j be i + 1
+    while j < n
+      if (canon_text_less with (out at j), (out at i)) == 1
+        let tmp be out at i
+        put (out at j) into out at i
+        put tmp into out at j
+      end
+      let j be j + 1
+    end
+    let i be i + 1
+  end
+  return out
+end
+
+define canon_shape with value
+  if value == true
+    return "bad"
+  end
+  if value == false
+    return "bad"
+  end
+  if value == none
+    return "bad"
+  end
+  try
+    let ks be keys with value
+    return "map"
+  miss problem
+  end
+  try
+    length with value
+  miss problem
+    try
+      let n be value + 0
+      return "number"
+    miss problem
+      return "bad"
+    end
+  end
+  try
+    let t be value + ""
+    if t == value
+      return "text"
+    end
+  miss problem
+  end
+  return "list"
+end
+
+define canon_bytes with value, depth
+  if depth > 8
+    return ["bad", "depth"]
+  end
+  let k be canon_shape with value
+  if k == "number"
+    if value < 0
+      return ["bad", "number"]
+    end
+    if value >= 9007199254740992
+      return ["bad", "number"]
+    end
+    if (idiv with value, 1) != value
+      return ["bad", "number"]
+    end
+    let out be [3]
+    canon_push with out, (canon_u64 with value)
+    return ["ok", out]
+  end
+  if k == "text"
+    let n be length with value
+    if n > 1024
+      return ["bad", "text"]
+    end
+    let out be [2]
+    canon_push with out, (canon_u32 with n)
+    let i be 0
+    while i < n
+      let ch be value at i
+      let code be find with " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", ch
+      if code < 0
+        return ["bad", "text"]
+      end
+      push with out, (code + 32)
+      let i be i + 1
+    end
+    return ["ok", out]
+  end
+  if k == "list"
+    let n be length with value
+    if n > 64
+      return ["bad", "list"]
+    end
+    let body be []
+    let i be 0
+    while i < n
+      let item be canon_bytes with (value at i), (depth + 1)
+      if (item at 0) != "ok"
+        return item
+      end
+      canon_push with body, (item at 1)
+      let i be i + 1
+    end
+    if (length with body) > 4096
+      return ["bad", "list"]
+    end
+    let out be [4]
+    canon_push with out, (canon_u32 with n)
+    canon_push with out, body
+    return ["ok", out]
+  end
+  if k == "map"
+    let names be canon_sort with (keys with value)
+    let n be length with names
+    if n > 64
+      return ["bad", "map"]
+    end
+    let i be 1
+    while i < n
+      if (names at i) == (names at (i - 1))
+        return ["bad", "map"]
+      end
+      let i be i + 1
+    end
+    let body be []
+    let i be 0
+    while i < n
+      let key be canon_bytes with (names at i), (depth + 1)
+      if (key at 0) != "ok"
+        return key
+      end
+      canon_push with body, (key at 1)
+      let item be canon_bytes with (value at (names at i)), (depth + 1)
+      if (item at 0) != "ok"
+        return item
+      end
+      canon_push with body, (item at 1)
+      let i be i + 1
+    end
+    if (length with body) > 4096
+      return ["bad", "map"]
+    end
+    let out be [5]
+    canon_push with out, (canon_u32 with n)
+    canon_push with out, body
+    return ["ok", out]
+  end
+  return ["bad", "kind"]
+end
+
+define canon_encode with value
+  let got be canon_bytes with value, 0
+  if (got at 0) != "ok"
+    return got
+  end
+  if (length with (got at 1)) > 4096
+    return ["bad", "size"]
+  end
+  return got
+end
+
+define canon_need with cur, n
+  if n < 0
+    return false
+  end
+  let raw be cur at 0
+  let i be cur at 1
+  if i < 0
+    return false
+  end
+  if i + n > (length with raw)
+    return false
+  end
+  return true
+end
+
+define canon_take with cur, n
+  let raw be cur at 0
+  let i be cur at 1
+  let out be []
+  let j be 0
+  while j < n
+    push with out, (raw at (i + j))
+    let j be j + 1
+  end
+  put (i + n) into cur at 1
+  return out
+end
+
+define canon_u32r with raw
+  let n be raw at 0
+  let n be (n * 256) + (raw at 1)
+  let n be (n * 256) + (raw at 2)
+  let n be (n * 256) + (raw at 3)
+  return n
+end
+
+define canon_u64r with raw
+  let n be 0
+  let i be 0
+  while i < 8
+    let n be (n * 256) + (raw at i)
+    let i be i + 1
+  end
+  return n
+end
+
+define canon_read with cur, depth
+  if depth > 8
+    return ["bad", "depth"]
+  end
+  if not (canon_need with cur, 1)
+    return ["bad", "short"]
+  end
+  let tag be canon_take with cur, 1
+  let tag be tag at 0
+  if tag == 3
+    if not (canon_need with cur, 8)
+      return ["bad", "short"]
+    end
+    let num be canon_u64r with (canon_take with cur, 8)
+    if num >= 9007199254740992
+      return ["bad", "number"]
+    end
+    return ["ok", num]
+  end
+  if tag == 2
+    if not (canon_need with cur, 4)
+      return ["bad", "short"]
+    end
+    let n be canon_u32r with (canon_take with cur, 4)
+    if n > 1024
+      return ["bad", "text"]
+    end
+    if not (canon_need with cur, n)
+      return ["bad", "short"]
+    end
+    let bytes be canon_take with cur, n
+    let text be ""
+    let table be " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+    let i be 0
+    while i < n
+      let code be bytes at i
+      if code < 32
+        return ["bad", "text"]
+      end
+      if code > 126
+        return ["bad", "text"]
+      end
+      let text be text + (table at (code - 32))
+      let i be i + 1
+    end
+    return ["ok", text]
+  end
+  if tag == 4
+    if not (canon_need with cur, 4)
+      return ["bad", "short"]
+    end
+    let n be canon_u32r with (canon_take with cur, 4)
+    if n > 64
+      return ["bad", "list"]
+    end
+    let out be []
+    let i be 0
+    while i < n
+      let item be canon_read with cur, (depth + 1)
+      if (item at 0) != "ok"
+        return item
+      end
+      push with out, (item at 1)
+      let i be i + 1
+    end
+    return ["ok", out]
+  end
+  if tag == 5
+    if not (canon_need with cur, 4)
+      return ["bad", "short"]
+    end
+    let n be canon_u32r with (canon_take with cur, 4)
+    if n > 64
+      return ["bad", "map"]
+    end
+    let out be {}
+    let prev be ""
+    let i be 0
+    while i < n
+      let key be canon_read with cur, (depth + 1)
+      if (key at 0) != "ok"
+        return key
+      end
+      if (canon_shape with (key at 1)) != "text"
+        return ["bad", "map"]
+      end
+      if i > 0
+        if (canon_text_less with prev, (key at 1)) != 1
+          return ["bad", "order"]
+        end
+      end
+      let prev be key at 1
+      let item be canon_read with cur, (depth + 1)
+      if (item at 0) != "ok"
+        return item
+      end
+      put (item at 1) into out at (key at 1)
+      let i be i + 1
+    end
+    return ["ok", out]
+  end
+  return ["bad", "tag"]
+end
+
+define canon_raw_ok with raw
+  let n be length with raw
+  if n > 4096
+    return 0
+  end
+  let i be 0
+  while i < n
+    try
+      let v be raw at i
+      if v < 0
+        return 0
+      end
+      if v > 255
+        return 0
+      end
+      if (idiv with v, 1) != v
+        return 0
+      end
+    miss problem
+      return 0
+    end
+    let i be i + 1
+  end
+  return 1
+end
+
+define canon_parse with raw
+  if (canon_raw_ok with raw) != 1
+    return ["bad", "byte"]
+  end
+  let cur be [raw, 0]
+  let got be canon_read with cur, 0
+  if (got at 0) != "ok"
+    return got
+  end
+  if (cur at 1) != (length with raw)
+    return ["bad", "trail"]
+  end
+  return got
+end
+
+define audit_zeros
+  let out be []
+  let i be 0
+  while i < 32
+    push with out, 0
+    let i be i + 1
+  end
+  return out
+end
+
+define audit_cat with a, b
+  let out be []
+  let i be 0
+  let n be length with a
+  while i < n
+    push with out, (a at i)
+    let i be i + 1
+  end
+  let i be 0
+  let m be length with b
+  while i < m
+    push with out, (b at i)
+    let i be i + 1
+  end
+  return out
+end
+
+define audit_append with chain, key, payload
+  if (length with key) == 0
+    return ["bad", "key"]
+  end
+  if (length with payload) > 1024
+    return ["bad", "payload"]
+  end
+  let prev be audit_zeros
+  let seq be 1
+  let n be length with chain
+  if n > 0
+    let last be chain at (n - 1)
+    if (length with last) < 72
+      return ["bad", "chain"]
+    end
+    let prev be []
+    let i be (length with last) - 32
+    while i < (length with last)
+      push with prev, (last at i)
+      let i be i + 1
+    end
+    let seq be 0
+    let i be 32
+    while i < 36
+      let seq be (seq * 256) + (last at i)
+      let i be i + 1
+    end
+    let seq be seq + 1
+  end
+  if seq > 1000000
+    return ["bad", "seq"]
+  end
+  let body be audit_cat with prev, (canon_u32 with seq)
+  let body be audit_cat with body, (canon_u32 with (length with payload))
+  let body be audit_cat with body, payload
+  let mac be hmac with key, body
+  let rec be audit_cat with body, mac
+  let out be []
+  let i be 0
+  while i < n
+    push with out, (chain at i)
+    let i be i + 1
+  end
+  push with out, rec
+  return ["ok", out]
+end
+
+define audit_verify with chain, key
+  let prev be audit_zeros
+  let expect be 1
+  let i be 0
+  let n be length with chain
+  while i < n
+    let rec be chain at i
+    let rn be length with rec
+    if rn < 72
+      return ["bad", "short"]
+    end
+    let body_n be rn - 32
+    let body be []
+    let j be 0
+    while j < body_n
+      push with body, (rec at j)
+      let j be j + 1
+    end
+    let mac be []
+    while j < rn
+      push with mac, (rec at j)
+      let j be j + 1
+    end
+    let got be hmac with key, body
+    if (sec_ct_eq with got, mac) != 1
+      return ["bad", "mac"]
+    end
+    let seq be 0
+    let j be 32
+    while j < 36
+      let seq be (seq * 256) + (body at j)
+      let j be j + 1
+    end
+    if seq != expect
+      return ["bad", "seq"]
+    end
+    let plen be 0
+    while j < 40
+      let plen be (plen * 256) + (body at j)
+      let j be j + 1
+    end
+    if j + plen != body_n
+      return ["bad", "len"]
+    end
+    let p be 0
+    while p < 32
+      if (body at p) != (prev at p)
+        return ["bad", "prev"]
+      end
+      let p be p + 1
+    end
+    let prev be mac
+    let expect be expect + 1
+    let i be i + 1
+  end
+  return ["ok", n, (hex with prev)]
+end
+
+define audit_open with chain, key, count, tip
+  let got be audit_verify with chain, key
+  if (got at 0) != "ok"
+    return got
+  end
+  if (got at 1) != count
+    return ["bad", "count"]
+  end
+  if (got at 2) != tip
+    return ["bad", "tip"]
+  end
+  return got
+end
+
+define sec_secret_name with name
+  let u be lower with name
+  if u == "vire_api_token"
+    return true
+  end
+  if ends with u, "_token"
+    return true
+  end
+  if ends with u, "_secret"
+    return true
+  end
+  if ends with u, "_password"
+    return true
+  end
+  if ends with u, "_passwd"
+    return true
+  end
+  if ends with u, "_auth"
+    return true
+  end
+  if ends with u, "_key"
+    return true
+  end
+  if ends with u, "_nonce"
+    return true
+  end
+  return false
+end
+
+define sec_redact with text, argv
+  let secrets be []
+  let i be 0
+  let n be length with argv
+  while i < n
+    let item be argv at i
+    let eq be find with item, "="
+    if eq > 0
+      let name be slice with item, 0, eq
+      let val be slice with item, (eq + 1), (length with item)
+      if (sec_secret_name with name) and ((length with val) > 0)
+        push with secrets, val
+      end
+    end
+    let i be i + 1
+  end
+  let i be 0
+  let n be length with secrets
+  while i < n
+    let j be i + 1
+    while j < n
+      if (length with (secrets at j)) > (length with (secrets at i))
+        let tmp be secrets at i
+        put (secrets at j) into secrets at i
+        put tmp into secrets at j
+      end
+      let j be j + 1
+    end
+    let i be i + 1
+  end
+  let out be text
+  let i be 0
+  while i < (length with secrets)
+    let out be replace with out, (secrets at i), "***"
+    let i be i + 1
+  end
+  return out
+end

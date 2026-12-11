@@ -393,7 +393,7 @@ sealed class Machine
         "round", "pick", "clear", "hash", "digest", "hmac", "hex", "chr", "seal", "run", "sources", "args", "bytes", "listen", "halt", "foreign", "build", "idiv", "extend", "shl8",
         "connect", "send", "recv", "close", "resolve",
         "tls_connect", "tls_wrap", "tls_listen", "tls_send", "tls_recv", "tls_close", "tls_peer_cert", "tls_end_point",
-        "start", "wait", "result", "linux", "getenv", "clock_unix"
+        "start", "wait", "result", "linux", "getenv", "clock_unix", "os_random"
     });
 
     public Machine(Dictionary<string, Func> funcs, string root)
@@ -795,6 +795,7 @@ sealed class Machine
         }
         if (name == "digest") return Program.Sha256Bytes(args[0], line, col);
         if (name == "hmac") return Program.HmacSha256(args[0], args[1], line, col);
+        if (name == "os_random") return Program.OsRandomBytes(args[0], line, col);
         if (name == "seal")
         {
             string raw = args[0] as string;
@@ -3094,6 +3095,16 @@ sealed class Program
         List<object> list = new List<object>(raw.Length);
         for (int i = 0; i < raw.Length; i++) list.Add((int)raw[i]);
         return list;
+    }
+
+    internal static List<object> OsRandomBytes(object value, int line, int col)
+    {
+        if (!(value is int)) throw new VireError("os_random needs a whole number", line, col);
+        int n = (int)value;
+        if (n < 1 || n > 256) throw new VireError("os_random needs 1 to 256 bytes", line, col);
+        byte[] raw = new byte[n];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(raw);
+        return IntBytes(raw);
     }
 
     internal static List<object> Sha256Bytes(object value, int line, int col)

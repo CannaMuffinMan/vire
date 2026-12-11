@@ -228,7 +228,7 @@ define emitDnsParse with image, fixes, labels
   emitRel with image, fixes, "dns_p_no"
   emitList with image, [15, 182, 65, 2, 193, 224, 8, 15, 182, 81, 3, 9, 208, 137, 194, 129, 226, 0, 128, 0, 0, 15, 132]
   emitRel with image, fixes, "dns_p_no"
-  emitList with image, [137, 194, 129, 226, 0, 120, 0, 0, 15, 133]
+  emitList with image, [137, 194, 129, 226, 0, 122, 0, 0, 15, 133]
   emitRel with image, fixes, "dns_p_no"
   emitList with image, [131, 224, 15, 15, 133]
   emitRel with image, fixes, "dns_p_no"

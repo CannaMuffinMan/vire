@@ -636,6 +636,11 @@ sealed class CompiledMachine
             if (args.Count != 2) throw new VireError("hmac takes 2 values, got " + args.Count, line, col);
             return Program.HmacSha256(args[0], args[1], line, col);
         }
+        if (name == "os_random")
+        {
+            if (args.Count != 1) throw new VireError("os_random takes 1 values, got " + args.Count, line, col);
+            return Program.OsRandomBytes(args[0], line, col);
+        }
         if (name == "chr")
         {
             if (args.Count != 1) throw new VireError("chr takes 1 values, got " + args.Count, line, col);

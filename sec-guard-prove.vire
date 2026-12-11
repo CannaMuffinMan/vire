@@ -1,0 +1,176 @@
+use "src/sec-guard.vire"
+
+define main
+  if (sec_ct_eq with [1, 2, 3], [1, 2, 3]) != 1
+    say "ct FAIL"
+    halt with 1
+  end
+  if (sec_ct_eq with [1, 2, 3], [1, 2, 4]) != 0
+    say "ct FAIL"
+    halt with 1
+  end
+  if (sec_ct_eq with [1], [1, 0]) != 0
+    say "ct len FAIL"
+    halt with 1
+  end
+  let buf be [9, 8, 7]
+  zero_bytes with buf
+  if (buf at 0) != 0
+    say "zero FAIL"
+    halt with 1
+  end
+  if (buf at 2) != 0
+    say "zero FAIL"
+    halt with 1
+  end
+
+  let b be bucket_new with 2, 5
+  let st be b at 1
+  let took be bucket_take with st, 10, 1
+  if (took at 0) != "ok"
+    say "bucket FAIL"
+    halt with 1
+  end
+  let st be took at 1
+  let took be bucket_take with st, 10, 4
+  if (took at 0) != "ok"
+    say "bucket FAIL"
+    halt with 1
+  end
+  let st be took at 1
+  let took be bucket_take with st, 10, 1
+  if (took at 0) != "no"
+    say "bucket deny FAIL"
+    halt with 1
+  end
+  let took be bucket_take with st, 9, 1
+  if (took at 0) != "bad"
+    say "bucket clock FAIL"
+    halt with 1
+  end
+
+  let store be nonce_new
+  let once be nonce_accept with store, [7, 7, 7], 100, 50
+  if (once at 0) != "ok"
+    say "nonce FAIL"
+    halt with 1
+  end
+  let again be nonce_accept with (once at 1), [7, 7, 7], 120, 50
+  if (again at 0) != "bad"
+    say "replay FAIL"
+    halt with 1
+  end
+  let later be nonce_accept with (once at 1), [7, 7, 7], 200, 50
+  if (later at 0) != "ok"
+    say "window FAIL"
+    halt with 1
+  end
+
+  let row be {"b": 2, "a": 1}
+  let enc be canon_encode with row
+  if (enc at 0) != "ok"
+    say "canon FAIL"
+    halt with 1
+  end
+  let back be canon_parse with (enc at 1)
+  if (back at 0) != "ok"
+    say "parse FAIL"
+    halt with 1
+  end
+  if ((back at 1) at "a") != 1
+    say "map FAIL"
+    halt with 1
+  end
+  if ((back at 1) at "b") != 2
+    say "map FAIL"
+    halt with 1
+  end
+  let raw be enc at 1
+  push with raw, 0
+  if ((canon_parse with raw) at 0) != "bad"
+    say "trail FAIL"
+    halt with 1
+  end
+  if ((canon_encode with -1) at 0) != "bad"
+    say "neg FAIL"
+    halt with 1
+  end
+  if ((canon_encode with "hi\n") at 0) != "bad"
+    say "text FAIL"
+    halt with 1
+  end
+  let deep be 1
+  let di be 0
+  while di < 9
+    let deep be [deep]
+    let di be di + 1
+  end
+  if ((canon_encode with deep) at 0) != "bad"
+    say "depth FAIL"
+    halt with 1
+  end
+
+  let key be [1, 2, 3, 4]
+  let chain be []
+  let one be audit_append with chain, key, [9, 9]
+  if (one at 0) != "ok"
+    say "audit FAIL"
+    halt with 1
+  end
+  let two be audit_append with (one at 1), key, [8]
+  if (two at 0) != "ok"
+    say "audit FAIL"
+    halt with 1
+  end
+  let chk be audit_verify with (two at 1), key
+  if (chk at 0) != "ok"
+    say "verify FAIL"
+    halt with 1
+  end
+  if (chk at 1) != 2
+    say "count FAIL"
+    halt with 1
+  end
+  let cut be [((two at 1) at 0)]
+  if ((audit_verify with cut, key) at 0) != "ok"
+    say "prefix FAIL"
+    halt with 1
+  end
+  if ((audit_open with cut, key, 2, (chk at 2)) at 0) != "bad"
+    say "trunc open FAIL"
+    halt with 1
+  end
+  if ((audit_open with (two at 1), key, 2, (chk at 2)) at 0) != "ok"
+    say "open FAIL"
+    halt with 1
+  end
+  let badkey be audit_verify with (two at 1), [9]
+  if (badkey at 0) != "bad"
+    say "mac FAIL"
+    halt with 1
+  end
+
+  let line be sec_redact with "seal=s3cret nonce=n0nce ok", ["VIRE_SEAL_KEY=s3cret", "HANDSHAKE_NONCE=n0nce"]
+  if line != "seal=*** nonce=*** ok"
+    say "redact FAIL"
+    say line
+    halt with 1
+  end
+  if ((canon_parse with [4, 0, 0, 0, -1]) at 0) != "bad"
+    say "neg count FAIL"
+    halt with 1
+  end
+  if ((canon_parse with [2, 0, 0, 1, -255, 65]) at 0) != "bad"
+    say "neg text FAIL"
+    halt with 1
+  end
+  if ((canon_parse with [3, 0, 0, 0, 0, 0, 0, 0, -1]) at 0) != "bad"
+    say "neg number FAIL"
+    halt with 1
+  end
+  if ((canon_parse with [4, 0, 0, 0, 2, 2, 0, 0, 0, -110]) at 0) != "bad"
+    say "neg walk FAIL"
+    halt with 1
+  end
+  say "GUARD PROVE pass"
+end
