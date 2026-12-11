@@ -571,15 +571,19 @@ define emitTlsHs with image, fixes, labels
   emitRel with image, fixes, "ths_fail"
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_bufs8"
+  ~ ASC may leave an unused alert pointer as -1. FreeContextBuffer faults there.
+  emitList with image, [72, 131, 249, 255, 117, 3, 72, 49, 201]
   emitList with image, [72, 133, 201, 116]
   emitU8 with image, 6
   let image be emitIat with image, fixes, "iat_fcb"
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_bufs24"
+  emitList with image, [72, 131, 249, 255, 117, 3, 72, 49, 201]
   emitList with image, [72, 133, 201, 116]
   emitU8 with image, 6
   let image be emitIat with image, fixes, "iat_fcb"
   pin with labels, "ths_nosend", image
+  emitMovImm32At with image, fixes, "tls_dec_have", 0
   emitList with image, [131, 61]
   emitRelTail with image, fixes, "tls_inbuf20", 1
   emitU8 with image, 5
