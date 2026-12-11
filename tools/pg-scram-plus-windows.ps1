@@ -1,4 +1,4 @@
-# CouchStation: host RFC 7677 / SCRAM-SHA-256-PLUS guest prove. Not PE execute proof.
+# Windows proof PC: host RFC 7677 / SCRAM-SHA-256-PLUS guest prove. Not PE execute proof.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root

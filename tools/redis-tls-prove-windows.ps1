@@ -1,5 +1,5 @@
 # Host interpreter vs gen1 native PE: Redis RESP2 over TLS (rediss:// verify-full).
-# CouchStation has no redis-server tls-port. VireProof redis-tls-stub is the loopback server.
+# Windows proof PC has no redis-server tls-port. VireProof redis-tls-stub is the loopback server.
 # Caps 32MB/100000/5M. Loopback 127.0.0.1 only. Windows Defender untouched.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -68,7 +68,7 @@ if ($pinRedis -match "redis_open_tls") {
 }
 Write-Output "FAIL_BEFORE at $PinSha source pin: missing redis_open_tls (git cat-file; path absent is the pin)"
 
-# CouchStation has no Redis. This script starts a loopback rediss stub via VireProof.
+# Windows proof PC has no Redis. This script starts a loopback rediss stub via VireProof.
 $ProofDll = Get-VireProofDll
 $script:cngBefore = Snapshot-UserCngKeys
 $pfx = Join-Path $Data "redis-tls.pfx"
@@ -85,7 +85,7 @@ if ($LASTEXITCODE -ne 0) { throw "write-pfx redis untrusted failed" }
 if ($LASTEXITCODE -ne 0) { throw "write-pfx-expired failed" }
 $Secret = "x"
 Write-Output "redis_secret_len $($Secret.Length)"
-Write-Output "redis_loopback_stub vire-proof redis-tls-stub (no redis-server on CouchStation)"
+Write-Output "redis_loopback_stub vire-proof redis-tls-stub (no redis-server on Windows proof PC)"
 
 $proc = $null
 try {
@@ -183,8 +183,8 @@ try {
     } else {
         $vCompile = Invoke-Vire compile-native.vire "data/redis-tls-verify-run.vire" "data/redis-tls-verify.hex" "pe"
         if ($vCompile -ne 0) { throw "compile-native redis-tls-verify pe exit $vCompile" }
-        Write-Output "pe_execute_skipped linux agent cannot run PE; CouchStation runs redis-tls-prove-windows.ps1"
-        Write-Output "PASS_AFTER at $AfterSha host redis-tls against loopback rediss stub; PE IAT SChannel; PE execute is CouchStation"
+        Write-Output "pe_execute_skipped linux agent cannot run PE; Windows proof PC runs redis-tls-prove-windows.ps1"
+        Write-Output "PASS_AFTER at $AfterSha host redis-tls against loopback rediss stub; PE IAT SChannel; PE execute is Windows proof PC"
     }
     Write-Output "redis windows tls prove ok"
 } finally {

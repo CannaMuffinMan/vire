@@ -64,8 +64,8 @@ public class KdfKatTests
         Assert.Contains("RFC7914 11 c=80000 PASS", norm);
         Assert.Contains("PBKDF2 ct_eq same PASS", norm);
         Assert.Contains("PBKDF2 wrong password REJECT", norm);
-        Assert.Contains("FCG login dk32 PASS", norm);
-        Assert.Contains("FCG login verify PASS", norm);
+        Assert.Contains("password dk32 PASS", norm);
+        Assert.Contains("password verify PASS", norm);
         Assert.Contains("PBKDF2 rounds 0 REJECT", norm);
         Assert.Contains("not a CPU timing barrier", norm);
         Assert.Contains("PBKDF2 PROVE pass", norm);

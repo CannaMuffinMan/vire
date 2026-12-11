@@ -1,9 +1,9 @@
 use "src/rt-log.vire"
 
 define main
-  let token be log_env with "FCG_API_TOKEN"
+  let token be log_env with "VIRE_API_TOKEN"
   if (length with token) < 8
-    say "need FCG_API_TOKEN= as argv"
+    say "need VIRE_API_TOKEN= as argv"
     halt with 1
   end
   let line be log_format with "info", ("probe token=" + token)

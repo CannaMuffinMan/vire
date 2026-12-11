@@ -1,5 +1,5 @@
 ~ Structured stdout logs. Guests have no getenv; secrets come from argv
-~ KEY=VALUE (same as guest-worker). FCG_API_TOKEN and *_token / *_secret /
+~ KEY=VALUE from argv. VIRE_API_TOKEN and *_token / *_secret /
 ~ *_password / *_passwd / *_auth values are replaced with *** before say.
 ~ Caps unchanged. Not linked into gen1 (lane L11 gen1: no).
 
@@ -23,7 +23,7 @@ end
 
 define log_secret_name with name
   let u be lower with name
-  if u == "fcg_api_token"
+  if u == "vire_api_token"
     return true
   end
   if ends with u, "_token"

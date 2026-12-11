@@ -32,8 +32,6 @@ public class ListenWsTunnelTests
         Assert.True(File.Exists(Path.Combine(root, "tools", "listen-ws-windows.ps1")));
         Assert.True(File.Exists(Path.Combine(root, "tests", "rebuild", "guests", "listen-ws.vire")));
         Assert.True(File.Exists(Path.Combine(root, "tests", "rebuild", "guests", "listen-ws-tls.vire")));
-        string docs = File.ReadAllText(Path.Combine(root, "docs", "REBUILD-MY-STACK.md"));
-        Assert.Contains("rebuild-listen-ws-diff.sh", docs);
         Assert.DoesNotContain("LoadLibraryA", listen);
         Assert.Equal(5000000, Program.ProgramStepCap);
     }

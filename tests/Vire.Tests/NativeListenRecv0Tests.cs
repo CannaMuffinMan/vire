@@ -34,7 +34,7 @@ public class NativeListenRecv0Tests
         Assert.True(r3tgt >= 0 && r3tgt + 1 < r3.Length);
         Assert.Equal(0xC9, r3[r3tgt]);
         Assert.Equal(0xC3, r3[r3tgt + 1]);
-        Assert.Contains("listen-recv0-windows.ps1", File.ReadAllText(Path.Combine(root, "tools", "couchstation-windows-all.ps1")));
+        Assert.Contains("listen-recv0-windows.ps1", File.ReadAllText(Path.Combine(root, "tools", "windows-proof-all.ps1")));
         Assert.Equal(5000000, Program.ProgramStepCap);
         Assert.Contains("33554432", File.ReadAllText(Path.Combine(root, "src", "rt.vire")));
     }

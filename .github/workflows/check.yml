@@ -42,6 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
       - run: bash tools/check-tracked-binaries.sh
+      - run: bash tools/check-no-private-brand.sh
   pstack-models:
     runs-on: ubuntu-latest
     steps:

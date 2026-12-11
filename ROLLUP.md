@@ -16,14 +16,14 @@ This branch is not a merge unit. Land the source PRs, then this rollup only as a
 | #147 | `67603360` | conflict `docs/FINISH-LIST.md`. Kept 144-146 row deletions. Dropped tools-ci rows 147 implements. |
 | #148 | `880ec761` (`cursor/pg-scram-plus-e596`) | `65fc7692` then `73ad94ab` (fail-closed no bind / MITM cert). Re-merged `880ec761` clean: handshake leaf export + `tls_end_point` RFC 5929. Fail-closed kept (`channel binding` when no bind). |
 | #149 | `16f7f4f8` (`cursor/windows-tls-0630`) | first merge `ed926c6a`, then re-merged `16f7f4f8` (no PersistKeySet on ephemeral PFX). Clean both times. |
-| #150 | `8f460c49` (`cursor/pe-dns-json-chain-567f`) | conflict `tools/couchstation-windows-all.ps1`. Kept `native-forms`. Dropped MZ-only proxy block. Writes `data/couchstation-windows-all-results.md`. |
+| #150 | `8f460c49` (`cursor/pe-dns-json-chain-567f`) | conflict `tools/windows-proof-all.ps1`. Kept `native-forms`. Dropped MZ-only proxy block. Writes `data/windows-proof-all-results.md`. |
 | #151 | `36d2e644` (`cursor/native-405-proxy-ws-33ca`) | conflict `docs/FINISH-LIST.md` only. Packed blobs did not conflict in git. See below. |
 | #152 | `d1d72b4a` (`cursor/vireapk-finish-e5fe`) | clean. Closes `VireApk.Pack` FINISH-LIST row. No guest builtin. |
-| #153 | `cf7cdd07` (`cursor/fcgbds-worker-port-efbf`) | clean. JSON heartbeat `sessionId` on 4-param route plus worker env cases. |
+| #153 | `cf7cdd07` (`cursor/worker-port-efbf`) | clean. JSON heartbeat `sessionId` on 4-param route plus worker env cases. |
 | #154 | `6780fa07` (`cursor/serve-builtin-drop-54a7`) | conflict `docs/FINISH-LIST.md` and `CHANGELOG.md`. Dropped serve rows. Kept VireApk closed note. Did not restore sha256/VireApk rows from 154's stale list. |
 | #155 | `0fc7aeae` (`cursor/finish-list-closer-6bc4`) | `rt_for_more` list.buf + native-forms fixtures + `tools/native-forms-linux.sh`. Overlaps: see below. |
-| #156 | `8ae2e4a5` (`cursor/portal-edge-contracts-11a0`, later than `8bc84095`) | in-tree rpc-portal/edge/dev-portal/fcgbds-dashboard goldens host==native, `docs/fcg-contracts-missing.md`, unauth sidecar argv0 fix. Clean merge. |
-| #157 | `90a770fd` (`cursor/win-pe-pg-redis-tls-c046`) | VireProof `pg-tls-stub` / `redis-tls-stub` + Windows prove scripts. `src/rt-pg.vire` unchanged: kept #148 PLUS fail-closed (`pg_scram_select`). CouchStation already invoked `pg-tls-prove-windows.ps1` / `redis-tls-prove-windows.ps1`. Combined `vire-proof` usage with #155 `http-echo`/`ws-prove`. |
+| #156 | `8ae2e4a5` (`cursor/portal-edge-contracts-11a0`, later than `8bc84095`) | in-tree edge goldens host==native, unauth sidecar argv0 fix. Clean merge. |
+| #157 | `90a770fd` (`cursor/win-pe-pg-redis-tls-c046`) | VireProof `pg-tls-stub` / `redis-tls-stub` + Windows prove scripts. `src/rt-pg.vire` unchanged: kept #148 PLUS fail-closed (`pg_scram_select`). Windows proof PC already invoked `pg-tls-prove-windows.ps1` / `redis-tls-prove-windows.ps1`. Combined `vire-proof` usage with #155 `http-echo`/`ws-prove`. |
 | #160 | `a36edcf6` (`cursor/vire-4h-tls-segv`) | ELF `rt_tls_wrap`: hostname box at `[rbp-48]`, C string at `tls_nameptr` (was TCP handle). Clean on top of #148 `880ec761` `rt-tls` (`tls_end_point` kept). `tools/pg-tls-stub-elf.sh`. |
 | #159 | `9277ce8` (`cursor/vire-4h-auth-compare-946f`) | Folded after #160. Byte-range reconcile vs packed #150/#151/#155; see below. |
 | #162 | `a657a63d` (`cursor/vire-4h-elf-cbind`) | After #159. ELF `rt_tls_peer_cert` stores `i2d_X509` length (`mov [rdx],rcx` after second i2d). MITM guest + `pg-tls-cbind-dump.sh`. Clean merge. |
@@ -32,23 +32,23 @@ This branch is not a merge unit. Land the source PRs, then this rollup only as a
 | #164 | `4f9a337e` (`cursor/vire-4h-selfhost-listcap`) | Normal merge after #163. Packs ELF `emitTlsGuest` into a 2403-byte blob (`src/rt-tls-elf.vire` + `tools/pack-tls-elf.py`). Listen/r4 blobs untouched. |
 | #165 | `49061b7` (`cursor/vire-4h-r4-dns-rbx-1673`) | Normal merge after #164. Re-inserts the 12 #150 `push`/`pop rbx` bytes into #163's 18843 r4 and rewrites crossing baked rel32s (`tools/patch-rt-net-r4-dns.py`). Length **18855**. Recv0 `leave;ret` and `e9`→0xA78 asserted. `FILE_SHARE` 7 kept. |
 | #166 | `bf54c31` (lane R PE DNS) | Normal merge after #165. Same-length `sub rsp,0x80`→`0x88` in the four packed DNS frames after `push rbx`. Blob stays **18855**. `r4_hostok_win64_align` True. |
-| #167 | `1b067c4` (`cursor/vire-4h-win-harness-6dee`) | Normal merge after #166. `vire.csproj` `DefaultItemExcludes` `windows/** **/obj/** **/bin/**`; Compile-VireNative path-only; post-block log lock; fcgcpa unauth 401 + fixture bearer `test-block-token1`; pg-prove uses `vire-proof` stub; proxy-reply reloc blob+11444. |
+| #167 | `1b067c4` (`cursor/vire-4h-win-harness-6dee`) | Normal merge after #166. `vire.csproj` `DefaultItemExcludes` `windows/** **/obj/** **/bin/**`; Compile-VireNative path-only; post-block log lock; unauth 401 + fixture bearer `test-block-token1`; pg-prove uses `vire-proof` stub; proxy-reply reloc blob+11444. |
 | #168 | `e571cb6` (`cursor/vire-4h-win-tls-005b`) | Normal merge last. PE `tls_wrap` hostname box (`76,137,77,208` / `4c894dd0`); `tls_listen` `needWs` in `compile-native.vire`; host cert loader Exportable+Ephemeral, in-memory rebind, `SslStreamCertificateContext` offline. SChannel blob **5153** via `pack-tls-pe.py` (no hand-merge). |
 | #169 | `797c073` (`cursor/vire-4h-win-harness-r3-6dee`) | Round 3 lane Q. PS 5.1 Compile-VireNative binding, PE guest env, `win-probe-q.ps1`. Clean merge. |
 | #170 | `8d144a5` (`cursor/vire-4h-win-tls-r3-005b`) | Round 3 lane S. PE PFX virtual isolation, SChannel dwFlags offset 44, WinTlsProbe. Clean merge. |
 | #171 | `615cc38` (`cursor/vire-4h-pe-dns-r3-6961`) | Round 3 lane R2 last. One `leave` then pops (`c9 59 5f 5e 5b` + 5×`90` + `c3`); packed has no frame; `dns_skip` mask on **edx**. Clean merge (no blob conflict). |
 | #175 | `64f033b` (`cursor/vire-r4-harness-b48f`) | Round 4 lane T. Proof logs, PS 5.1 `SetValue` hex decode, `win-probe-t.ps1`, `setup-linux-toolchains.sh`. Couchy verified win-probe-t at `7d3d976`. `64f033b` drops banner lines only. |
 | #174 | `3be96d7` (`cursor/vire-r4-fuzz-0010`) | Round 4 lane W. Fuzz campaign, 500 host==ELF, query-only request line 400 (`c0a90bd`). Clean merge onto `42b2d23`. |
-| #176 | `93db5b6` (`cursor/r4-lane-v-pe-fails-faa2`) | Round 4 lane V plus stacked #173. Fail-fast no-bearer POST `/block` 401. Conflicts: `tools/couchstation-windows-all.ps1`, `tools/native-host-info.ps1`. Not folded: #172. |
+| #176 | `93db5b6` (`cursor/r4-lane-v-pe-fails-faa2`) | Round 4 lane V plus stacked #173. Fail-fast no-bearer POST `/block` 401. Conflicts: `tools/windows-proof-all.ps1`, `tools/native-host-info.ps1`. Not folded: #172. |
 
 ## Overlaps (#155 vs #146 / #147)
 
 One implementation each. No double-include.
 
 - **Windows csproj glob.** #146 and #155 both use `<Compile Include="..\*.cs" />`. Kept **#146**. Identical glob; #146 already on the rollup with `VireApk.cs` in the Windows compile set.
-- **CouchStation host-vs-PE scripts** (`rebuild-proxy-windows.ps1`, `rebuild-proxy-ws-windows.ps1`, `apigo-ws-windows.ps1`, `rebuild-obs-listen-windows.ps1`, `rebuild-sop-proxy-windows.ps1`, `native-forms.ps1`). Kept **#147**. Shared `native-loopback-proof.ps1`, FAIL_BEFORE at `6693e0e5`, host-vs-native compile. #155 rewrote the same files around `vire-proof http-echo` / `ws-upstream` from the cleanup base; weaker than the #147 harness already merged. Took #155 `tools/VireProof/ProofNet.cs` as extra helper, not as the CouchStation proof path.
+- **Windows proof PC host-vs-PE scripts** (`rebuild-proxy-windows.ps1`, `rebuild-proxy-ws-windows.ps1`, `apigo-ws-windows.ps1`, `rebuild-obs-listen-windows.ps1`, `rebuild-sop-proxy-windows.ps1`, `native-forms.ps1`). Kept **#147**. Shared `native-loopback-proof.ps1`, FAIL_BEFORE at `6693e0e5`, host-vs-native compile. #155 rewrote the same files around `vire-proof http-echo` / `ws-upstream` from the cleanup base; weaker than the #147 harness already merged. Took #155 `tools/VireProof/ProofNet.cs` as extra helper, not as the Windows proof PC proof path.
 - **native-forms fixtures.** Took **#155** `data/native-forms/try-miss.vire` and `for-list.vire`, `src/rt.vire` `rt_for_more`, `NativeFormsTests`, `tools/native-forms-linux.sh`. Harness stays #147.
-- **couchstation-windows-all.ps1.** Kept rollup one-shot (markdown results, gaps check, native-forms once). Dropped #155 duplicate `native-forms` invocation and MZ-only proxy compile block.
+- **windows-proof-all.ps1.** Kept rollup one-shot (markdown results, gaps check, native-forms once). Dropped #155 duplicate `native-forms` invocation and MZ-only proxy compile block.
 - **FINISH-LIST residuals #155 marked blocked.** On this tip they are **done** by earlier PRs: fractional lexer **#145**, guest `sha256_bytes` pad+compress+IV **#144**, packed JSON regen `tools/pack-rt-net-json.py` **#144**.
 
 ## Packed rt-net / listen blobs (#150 vs #151 vs #159)
@@ -76,30 +76,30 @@ bash tools/post-block-auth-native.sh
 - #148 is `880ec761` on this tip (leaf export + RFC 5929 `tls_end_point`). Re-merge if `cursor/pg-scram-plus-e596` moves again.
 - Packed PE `dns_hostok` `push rbx` is restored on this tip by #165 (with baked-rel32 rewrite). The naive 18855 restore without that rewrite still SIGSEGVs 4-param listen.
 
-## CouchStation one-shot (Windows PC only)
+## Windows proof PC one-shot (Windows PC only)
 
-Linux ELF is not PE proof. Do not touch Defender. Do not reboot. Unset `VIRE_BUDGET` and `FCG_API_TOKEN` first (the script also removes both).
+Linux ELF is not PE proof. Do not touch Defender. Do not reboot. Unset `VIRE_BUDGET` and `VIRE_API_TOKEN` first (the script also removes both).
 
 ```
 git fetch origin cursor/vire-4h-rollup
 git checkout cursor/vire-4h-rollup
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 $env:VIRE_HEADLESS = "1"
-powershell -NoProfile -File tools/couchstation-windows-all.ps1
+powershell -NoProfile -File tools/windows-proof-all.ps1
 ```
 
-Results: `data/couchstation-windows-all-results.md` and `data/couchstation-windows-all.log`.
+Results: `data/windows-proof-all-results.md` and `data/windows-proof-all.log`.
 
 ## Linux proof commands (this rollup)
 
 ```
 python3 tools/pe-windows-gaps-check.py
 bash tools/native-405-proxy-ws-check.sh
-bash tools/rebuild-fcgbds-worker-diff.sh
-bash tools/rebuild-fcgbds-heartbeat-diff.sh
+bash tools/rebuild-chain-diff.sh
+bash tools/rebuild-health-diff.sh
 bash tools/rebuild-unauth-sidecar-diff.sh
-bash tools/prove-fcg-portal-contracts.sh
+bash tools/portal-location-diff.sh
 bash tools/rebuild-portal-diff.sh
 bash tools/pg-scram-plus-prove.sh
 bash tools/pg-tls-stub-elf.sh
@@ -112,7 +112,7 @@ dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release --nologo --filter Full
 dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release --nologo
 ```
 
-#151 keeps POST bodies on packed 3-param listen. #153 heartbeat uses 4-param `route`. Re-run both FCGBDS scripts after both PRs are in.
+#151 keeps POST bodies on packed 3-param listen. #153 heartbeat uses 4-param `route`. Re-run both listen scripts after both PRs are in.
 
 ## Proof on tip `4ea94564` (Linux agent)
 
@@ -124,7 +124,7 @@ Caps unchanged: arena 33554432, list 100000, steps 5000000, itemCap 1e6.
 - `bash tools/pg-scram-plus-prove.sh` PASS at `880ec761` fold (`plus-only no bind REJECT` / `tls plus no bind REJECT` / handshake leaf cbind).
 - `bash tools/windows-tls-lane-check.sh` PASS (no PersistKeySet). Linux ELF is not PE proof.
 - `bash tools/native-405-proxy-ws-check.sh` PASS (host/native 405, POST `from-listen`, apigo-ws).
-- Aggregated dashboard GET 405: `tools/rebuild-portal-diff.sh` `== dashboard (no dist) == match fcgbds-dashboard-go.json` (GET `/api/challenge-verify` and `/api/reviewers-heartbeat` HTTP 405 on host and native). #156's own base still 200; this tip includes #151 packed `"status":405` overlay.
+- Aggregated GET 405: host and native agree on HTTP 405. #156's own base still 200; this tip includes #151 packed `"status":405` overlay.
 - `bash tools/native-elf-selfhost.sh` at `481c865` (post-#148 `880ec761` + #160): gen1=gen2 x3 `d38b4a9b38f91e8a00bd54eda5c7aebb467bfd69f5a9e31eff0cd1afe768245f`.
 
 ## ELF `tls_wrap` hostname box (#160)
@@ -142,7 +142,7 @@ Reproduced on this tip with the sidecar compile path (`listen with 0`, `compile-
 - Host GET `/api/health`: 159 bytes `HTTP/1.1 200 OK` … `\r\n\r\n{"ok":true}`.
 - Native ELF: **SIGSEGV (139)** on the first GET; **raw_len 0**; no header terminator because the process died, not because it sent a body-only JSON 200.
 
-Same class as FCGBDS worker/heartbeat native HTTP. Packed 1-param `listen` guest vs host `VireListen`. Do not skip. Do not treat as a 3-param POST overlay mix-up.
+Same class as the worker and heartbeat native HTTP. Packed 1-param `listen` guest vs host `VireListen`. Do not skip. Do not treat as a 3-param POST overlay mix-up.
 
 ## #159 fold proof (`52f9849`)
 
@@ -192,9 +192,9 @@ Naive re-add of the 12 bytes (restore 18855 without rewriting baked rel32s): pac
 ## #163 listen / 401 / POST proofs (18843 + share-7)
 
 - `NativeListenRecv0Tests` 2 passed (packed e9→0xA78; Linux GET /api/health, empty connect, split headers host==native).
-- `tools/post-block-auth-native.sh` **ok**: 401 matrix (none/short/wrong/oversize on `FCG_API_TOKEN` and `FCG_BLOCK_TOKEN`) and authorized POST `/block` **200** (`accepted:true`).
+- `tools/post-block-auth-native.sh` **ok**: 401 matrix (none/short/wrong/oversize on `VIRE_API_TOKEN` and `VIRE_AUTH_TOKEN`) and authorized POST `/block` **200** (`accepted:true`).
 - `tools/rebuild-unauth-sidecar-diff.sh` **ok** (FAIL_BEFORE contract mismatch; PASS_AFTER host==native including GET /api/health).
-- `tools/rebuild-fcgbds-heartbeat-diff.sh` **ok** (FAIL_BEFORE sessionId; PASS_AFTER host==native).
+- heartbeat diff **ok** (FAIL_BEFORE sessionId; PASS_AFTER host==native).
 
 ## #164 fold proof (selfhost list cap)
 
@@ -224,7 +224,7 @@ Independent re-proof on merge tip:
 - `NativeListenRecv0Tests` 2 **passed**.
 - `tools/post-block-auth-native.sh` **ok** (401 matrix + POST `/block` 200).
 - `tools/rebuild-unauth-sidecar-diff.sh` **ok**.
-- `tools/rebuild-fcgbds-heartbeat-diff.sh` **ok**.
+- heartbeat diff **ok**.
 - `tools/pg-tls-stub-elf.sh` **exit 0** including ELF MITM.
 - `tools/native-elf-selfhost.sh` gen1=gen2 x3 `27dad454a16dc7af47dc28ee121053f57a7e2b0aa8a17aef3141a9643da98661`. gen1 **966656** bytes, itemCap 1000000, headroom **33344**.
 
@@ -241,7 +241,7 @@ No real product failures on this Linux agent.
 
 ## Ready for Windows PE (round 2)
 
-e31b1a5 CouchStation was 23 PASS / 20 FAIL (PE DNS AV, Windows TLS, harness). Lanes R/Q/S folded as #166/#167/#168.
+e31b1a5 Windows proof PC was 23 PASS / 20 FAIL (PE DNS AV, Windows TLS, harness). Lanes R/Q/S folded as #166/#167/#168.
 
 ### #166 Win64 RSP (lane R)
 
@@ -249,7 +249,7 @@ Four DNS frames `55 4889e5 4881ec88000000 53` at 0x1FD4, 0x20B5, 0x23D7, 0x2731.
 
 ### #167 harness (lane Q)
 
-`dotnet msbuild -getItem:Compile` before vs after `DefaultItemExcludes`: **16 files both, dropped 0, added 0**. All 16 root `*.cs` still compile. `windows/` has no `.cs`. fcgcpa token is the fixture string `test-block-token1` (`$BlockTok`); unauth POST `/block` still expects **401** `unauthorized`; the bearer is only for the 400 not-json path. `src/rt-pg.vire` `pg_scram_select` still returns `channel binding` when PLUS has no bind. Auth not weakened.
+`dotnet msbuild -getItem:Compile` before vs after `DefaultItemExcludes`: **16 files both, dropped 0, added 0**. All 16 root `*.cs` still compile. `windows/` has no `.cs`. The write-token fixture is `test-block-token1` (`$BlockTok`); unauth POST `/block` still expects **401** `unauthorized`; the bearer is only for the 400 not-json path. `src/rt-pg.vire` `pg_scram_select` still returns `channel binding` when PLUS has no bind. Auth not weakened.
 
 ### #168 Windows TLS (lane S)
 
@@ -266,15 +266,15 @@ Four DNS frames `55 4889e5 4881ec88000000 53` at 0x1FD4, 0x20B5, 0x23D7, 0x2731.
 
 Caps unchanged: arena 33554432, list 100000, steps 5000000, itemCap 1e6.
 
-CouchStation (unset `VIRE_BUDGET` and `FCG_API_TOKEN` first):
+Windows proof PC (unset `VIRE_BUDGET` and `VIRE_API_TOKEN` first):
 
 ```
 git fetch origin cursor/vire-4h-rollup
 git checkout cursor/vire-4h-rollup
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 $env:VIRE_HEADLESS = "1"
-powershell -NoProfile -File tools/couchstation-windows-all.ps1
+powershell -NoProfile -File tools/windows-proof-all.ps1
 ```
 
 Do not merge this rollup (#158) to `native-compiler` or `main`. GitHub Actions billing-lock is ignored. Linux ELF is not Windows PE proof.
@@ -283,7 +283,7 @@ Do not merge this rollup (#158) to `native-compiler` or `main`. GitHub Actions b
 
 Folded in order as merge commits: **#169** `797c073`, **#170** `8d144a5`, **#171** `615cc38`.
 
-CouchStation at `615cc38`: `win-probe-pe-dns` ok-only prints `R1 R2 1 R3 127.0.0.1` (HAS_127, NO_CRASH); dead port exits 60 `could not resolve`; `native-dns-windows.ps1` FAIL_BEFORE `e236272` / PASS_AFTER; `machinekeys_new 0`; no leftover processes.
+Windows proof PC at `615cc38`: `win-probe-pe-dns` ok-only prints `R1 R2 1 R3 127.0.0.1` (HAS_127, NO_CRASH); dead port exits 60 `could not resolve`; `native-dns-windows.ps1` FAIL_BEFORE `e236272` / PASS_AFTER; `machinekeys_new 0`; no leftover processes.
 
 Linux on the combined tip:
 
@@ -297,7 +297,7 @@ Linux on the combined tip:
 
 Caps unchanged: arena 33554432, list 100000, steps 5000000, itemCap 1e6.
 
-Then `tools/couchstation-windows-all.ps1` (unset `VIRE_BUDGET` / `FCG_API_TOKEN`).
+Then `tools/windows-proof-all.ps1` (unset `VIRE_BUDGET` / `VIRE_API_TOKEN`).
 
 ## Round 4: #175 folded
 
@@ -329,11 +329,11 @@ Linux:
 
 ## Round 4: #176 folded (includes #173)
 
-Normal merge of `93db5b6`. CouchStation probe 14/14 at that SHA, including 1 ms no-bearer 401 and listen-parse `{"a":1}`.
+Normal merge of `93db5b6`. Windows proof PC probe 14/14 at that SHA, including 1 ms no-bearer 401 and listen-parse `{"a":1}`.
 
 Conflicts resolved (keep both tests, conservative):
 
-- `tools/couchstation-windows-all.ps1`: `Compile-VireNative` from #175 plus CR-stripped host/PE stdout compare from #176.
+- `tools/windows-proof-all.ps1`: `Compile-VireNative` from #175 plus CR-stripped host/PE stdout compare from #176.
 - `tools/native-host-info.ps1`: PS 5.1 Windows `""` quoting from #175, not unix `\"`.
 
 Linux:
@@ -343,11 +343,11 @@ Linux:
 - gen1 **999424** bytes
 - Full xUnit **311 executed, 0 skipped, 311 passed, 0 failed**. No env-only fails.
 
-## PS 5.1 CouchStation parse (`[char]96.ToString()`)
+## PS 5.1 Windows proof PC parse (`[char]96.ToString()`)
 
-Windows PowerShell 5.1 never started `tools/couchstation-windows-all.ps1` on `f091b5d`. Line 77 was `$fence = [char]96.ToString() * 3` (from `7d3d976`, kept by merge `1bccd3f`). Tokenize as `96.ToString` after `[char]`. Fail: `Unexpected token '96.ToString'`.
+Windows PowerShell 5.1 never started `tools/windows-proof-all.ps1` on `f091b5d`. Line 77 was `$fence = [char]96.ToString() * 3` (from `7d3d976`, kept by merge `1bccd3f`). Tokenize as `96.ToString` after `[char]`. Fail: `Unexpected token '96.ToString'`.
 
-Fix: `$fence = ([string][char]96) * 3`. `tools/check-ps51-parse.ps1` runs `Parser.ParseFile` on every `tools/*.ps1` and rejects `[char]N.`, coalesce, null-conditional, and `-Parallel`. CouchStation proof `ps51-parse` runs that script first. xUnit `ToolsPs1ParseOnWindowsPowerShell51` scans the same tree. Merge-resolved `native-host-info.ps1` had no PS7-only ops. All prior proofs remain. `pwsh` is not on this Linux box, so ParseFile did not run here. The C# scan did.
+Fix: `$fence = ([string][char]96) * 3`. `tools/check-ps51-parse.ps1` runs `Parser.ParseFile` on every `tools/*.ps1` and rejects `[char]N.`, coalesce, null-conditional, and `-Parallel`. Windows proof PC proof `ps51-parse` runs that script first. xUnit `ToolsPs1ParseOnWindowsPowerShell51` scans the same tree. Merge-resolved `native-host-info.ps1` had no PS7-only ops. All prior proofs remain. `pwsh` is not on this Linux box, so ParseFile did not run here. The C# scan did.
 
 Linux after the fix:
 
@@ -356,12 +356,12 @@ Linux after the fix:
 - gen1 **999424** bytes
 - Full xUnit **312 executed, 0 skipped, 312 passed, 0 failed**
 
-## CouchStation non-TLS FAILs after `bf2cf45`
+## Windows proof PC non-TLS FAILs after `bf2cf45`
 
-Official `tools/couchstation-windows-all.ps1`: PASS 38 / FAIL 8 / SKIP 0. Five FAILs are TLS (#172 not folded).
+Official `tools/windows-proof-all.ps1`: PASS 38 / FAIL 8 / SKIP 0. Five FAILs are TLS (#172 not folded).
 
 - `win-probe-t` ran before `dotnet-build` and died on missing `vire.dll`. Moved after the build.
 - `DebugStepTests.PauseStepSetThenContinue` expected `17\r\n`. Host `VireThreads.Say` and PE `rt_say` write `\n`. Assert `"17\n"`.
-- PE heartbeat 400: unread POST body plus `closesocket` is RST. The same-length r4 fini rewrite at `bd59324` (`recv` 64 into the packed listen frame) AV'd after the first HTTP reply (CouchStation PASS 30 / FAIL 16). Reverted r4 blob/fixes to `bf2cf45`. A framed `emitListenSockDrain` body cannot land: gen1 image list is already 999424 and itemCap 1e6; two extra compiler statements overflow at r4 `emitHex` (`list is too large`). Packed fini is not rewritten. Heartbeat client reads until close and reports `bytes=` / `rst=`. Replay 400 cases 20 times.
+- PE heartbeat 400: unread POST body plus `closesocket` is RST. The same-length r4 fini rewrite at `bd59324` (`recv` 64 into the packed listen frame) AV'd after the first HTTP reply (Windows proof PC PASS 30 / FAIL 16). Reverted r4 blob/fixes to `bf2cf45`. A framed `emitListenSockDrain` body cannot land: gen1 image list is already 999424 and itemCap 1e6; two extra compiler statements overflow at r4 `emitHex` (`list is too large`). Packed fini is not rewritten. Heartbeat client reads until close and reports `bytes=` / `rst=`. Replay 400 cases 20 times.
 - UserKeys: per-item `Get-UserKeyPaths` / `Remove-UserKeyDelta` (`CngKey.Open`+`Delete` then CAPI). `WinTlsProbe` `ReleaseListenCertificate` on CreateSelfSigned / Exportable_only / CreateFromPem. `tls-server-windows` Kill then GC. `TlsListenDisposeLeavesNoPersistedPrivateKey` stays Lane U.
 

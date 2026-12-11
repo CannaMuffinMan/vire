@@ -1,4 +1,4 @@
-# Host SslStream TLS listener proof for CouchStation.
+# Host SslStream TLS listener proof for Windows proof PC.
 # Self-signed certs generated at run time. Loopback 127.0.0.1 only.
 # Caps unchanged. Native PE tls_listen stays fail-closed until SChannel.
 $ErrorActionPreference = "Stop"
@@ -33,7 +33,7 @@ $keyPath = Join-Path $Data "tls-health-key.pem"
 if ($LASTEXITCODE -ne 0) { throw "write-pem failed" }
 
 $contract = Get-Content -Raw (Join-Path $Root "tests/rebuild/contracts/health.json")
-if ($contract -notmatch '"service":\s*"fcgcpa"') { throw "health contract missing fcgcpa" }
+if ($contract -notmatch '"service":\s*"demo"') { throw "health contract missing demo" }
 
 # Program folder must be the repo root so "data/tls-health-*.pem" is not data/data/.
 $proc = Start-VireProcess -FilePath "dotnet" -ArgumentList @("exec", $VireDll, "guest-health-tls.vire") -WorkingDirectory $Root
@@ -44,7 +44,7 @@ $body = & dotnet exec $ProofDll https-health $port $certPath
 if ($LASTEXITCODE -ne 0) { throw "https-health failed" }
 Write-Output $body
 if ($body -notmatch '"ok":true') { throw "health missing ok" }
-if ($body -notmatch 'fcgcpa') { throw "health missing service" }
+if ($body -notmatch 'demo') { throw "health missing service" }
 if ($body -notmatch '"payments":false') { throw "health payments must stay false" }
 Write-Output "PASS_AFTER at $AfterSha host SslStream GET /health matches contract"
 Write-Output "tls_server_windows ok"

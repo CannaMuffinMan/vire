@@ -35,7 +35,7 @@ Item "caps" { Assert-VireCaps $Root }
 
 Item "rpc_compile_without_uses_exit1" {
     $bare = Join-Path $Root "data/probe-rpc-bare.vire"
-    $text = (Get-Content -Raw (Join-Path $Root "tests/rebuild/guests/rpc-portal-go.vire")).Replace("listen with 18080", "listen with 0")
+    $text = (Get-Content -Raw (Join-Path $Root "tests/rebuild/guests/edge-go.vire")).Replace("listen with 18080", "listen with 0")
     $utf8 = New-Object System.Text.UTF8Encoding $false
     [IO.File]::WriteAllText($bare, $text, $utf8)
     if (Test-Path (Join-Path $Root "data/http-client.vire")) { Remove-Item -Force (Join-Path $Root "data/http-client.vire") }
@@ -88,7 +88,7 @@ Item "chain_pe_or_elf_shape" {
     } else {
         if ($bytes[0] -ne 0x7f) { throw "missing ELF" }
     }
-    if ($ascii -notmatch "FCG_BLOCK_TOKEN") { throw "missing FCG_BLOCK_TOKEN" }
+    if ($ascii -notmatch "VIRE_AUTH_TOKEN") { throw "missing VIRE_AUTH_TOKEN" }
     if ($ascii -notmatch "unauthorized") { throw "missing unauthorized" }
 }
 
@@ -108,7 +108,7 @@ Item "unauth_not_json_401" {
     New-Item -ItemType Directory -Force -Path (Join-Path $Root "data/chain") | Out-Null
     Copy-Item (Join-Path $Root "data/rebuild/chain/head.json") (Join-Path $Root "data/chain/head.json") -Force
     Copy-Item (Join-Path $Root "data/rebuild/chain/000001.json") (Join-Path $Root "data/chain/000001.json") -Force
-    $env:FCG_BLOCK_TOKEN = "test-block-token1"
+    $env:VIRE_AUTH_TOKEN = "test-block-token1"
     $chainOut = Join-Path $Root "data/probe-chain.out"
     $p = Start-Process -FilePath $exe -WorkingDirectory $Root -NoNewWindow -PassThru -RedirectStandardOutput $chainOut -RedirectStandardError (Join-Path $Root "data/probe-chain.err")
     $owned = $p.Id
@@ -143,7 +143,7 @@ Item "unauth_not_json_401" {
                 $w = $w + 1
             }
         }
-        Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
+        Remove-Item Env:VIRE_AUTH_TOKEN -ErrorAction SilentlyContinue
     }
 }
 
@@ -180,10 +180,8 @@ function Run-LaneScript([string]$Rel, [int]$TimeoutMs) {
     }
 }
 
-Item "rebuild-fcgcpa" { Run-LaneScript "tools/rebuild-fcgcpa-windows.ps1" 2400000 }
 Item "post-block-auth" { Run-LaneScript "tools/post-block-auth-windows.ps1" 2400000 }
-Item "rebuild-portal" { Run-LaneScript "tools/rebuild-portal-windows.ps1" 900000 }
-Item "rebuild-sop-proxy" { Run-LaneScript "tools/rebuild-sop-proxy-windows.ps1" 900000 }
+Item "portal-location" { Run-LaneScript "tools/portal-location-windows.ps1" 900000 }
 Item "rebuild-proxy" { Run-LaneScript "tools/rebuild-proxy-windows.ps1" 900000 }
 Item "rebuild-proxy-ws" { Run-LaneScript "tools/rebuild-proxy-ws-windows.ps1" 900000 }
 Item "apigo-ws" { Run-LaneScript "tools/apigo-ws-windows.ps1" 900000 }

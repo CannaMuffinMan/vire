@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FAIL_BEFORE / PASS_AFTER for native POST body + FCG_API_TOKEN gate.
+# FAIL_BEFORE / PASS_AFTER for native POST body + VIRE_API_TOKEN gate.
 # FAIL_BEFORE restores rt-net blob/pins/fixes from the stack base (PR #101 head)
 # so a guest that reads `body` still faults. PASS_AFTER uses the working tree.
 set -euo pipefail
@@ -9,10 +9,10 @@ export PATH="${HOME}/.dotnet:${PATH:-}"
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
 export VIRE_HEADLESS=1
 unset VIRE_BUDGET || true
-unset FCG_API_TOKEN || true
+unset VIRE_API_TOKEN || true
 
 AFTER_SHA="$(git rev-parse HEAD)"
-BASE_SHA="$(git rev-parse origin/cursor/rebuild-fcgcpa-payments-chain-92b8 2>/dev/null || git rev-parse cursor/rebuild-fcgcpa-payments-chain-92b8 2>/dev/null || git rev-parse HEAD~)"
+BASE_SHA="$(git rev-parse add8a46da36c42d11cf360d0ddac629381aab758 2>/dev/null || git rev-parse HEAD~)"
 VIRE_DLL="$ROOT/bin/Release/net10.0/vire.dll"
 GUEST="$ROOT/tests/rebuild/guests/body-echo.vire"
 
@@ -201,7 +201,7 @@ kill "$GPID" 2>/dev/null || true
 wait "$GPID" 2>/dev/null || true
 
 echo "PASS_AFTER token gate fixture throwaway-token-16"
-FCG_API_TOKEN=throwaway-token-16 ./data/body-echo.elf >/tmp/vire-body-token.out 2>&1 &
+VIRE_API_TOKEN=throwaway-token-16 ./data/body-echo.elf >/tmp/vire-body-token.out 2>&1 &
 TPID=$!
 for i in $(seq 1 80); do
   grep -q "listening on 127.0.0.1:" /tmp/vire-body-token.out && break
@@ -231,7 +231,7 @@ def req(raw):
 
 r = req(b"POST /echo HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello")
 assert b"401" in r and b"unauthorized" in r, r
-r = req(b"POST /echo HTTP/1.1\r\nHost: x\r\nX-FCG-Token: throwaway-token-16\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello")
+r = req(b"POST /echo HTTP/1.1\r\nHost: x\r\nX-Api-Token: throwaway-token-16\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello")
 assert b'"n":5' in r, r
 print("PASS_AFTER token 401/200 ok")
 PY

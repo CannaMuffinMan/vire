@@ -1,0 +1,38 @@
+{
+  "id": "listen-health",
+  "source": "Status comes from the JSON status field.",
+  "headers_that_matter": [
+    "content-type",
+    "connection",
+    "x-content-type-options",
+    "cache-control"
+  ],
+  "cases": [
+    {
+      "name": "get_health",
+      "method": "GET",
+      "path": "/health",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "connection": "close",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store"
+      },
+      "body": "{\"ok\":true,\"service\":\"demo\",\"payments\":false}"
+    },
+    {
+      "name": "get_nope",
+      "method": "GET",
+      "path": "/nope",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json",
+        "connection": "close",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store"
+      },
+      "body": "{\"ok\":false,\"status\":404,\"error\":\"not found\"}"
+    }
+  ]
+}

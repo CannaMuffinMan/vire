@@ -1,4 +1,4 @@
-# CouchStation probe for lane Q. Read-only of tree except data/win-probe-q.log.
+# Windows proof PC probe for lane Q. Read-only of tree except data/win-probe-q.log.
 # powershell.exe 5.1, headless, no installs, under 2 minutes.
 $ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -18,8 +18,8 @@ P ("head " + ((git rev-parse HEAD).Trim()))
 . (Join-Path $PSScriptRoot "native-host-info.ps1")
 . (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 
-P ("env_api_len " + $(if ($env:FCG_API_TOKEN) { $env:FCG_API_TOKEN.Length } else { 0 }))
-P ("env_block_len " + $(if ($env:FCG_BLOCK_TOKEN) { $env:FCG_BLOCK_TOKEN.Length } else { 0 }))
+P ("env_api_len " + $(if ($env:VIRE_API_TOKEN) { $env:VIRE_API_TOKEN.Length } else { 0 }))
+P ("env_block_len " + $(if ($env:VIRE_AUTH_TOKEN) { $env:VIRE_AUTH_TOKEN.Length } else { 0 }))
 
 $tinyHex = Join-Path $Root "data/win-probe-q.hex"
 $tinyOut = Join-Path $Root "data/win-probe-q.bin"
@@ -64,7 +64,7 @@ try {
 }
 
 $gen1 = Join-Path $Root "data/gen1.exe"
-$rpc = Join-Path $Root "tests/rebuild/guests/rpc-portal-go.vire"
+$rpc = Join-Path $Root "tests/rebuild/guests/edge-go.vire"
 if ((Test-Path $gen1) -and (Test-Path $rpc)) {
     $gSrc = Join-Path $Root "data/win-probe-rpc.vire"
     $txt = [IO.File]::ReadAllText($rpc).Replace("listen with 18080", "listen with 0")

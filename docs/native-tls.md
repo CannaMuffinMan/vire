@@ -2,7 +2,7 @@
 
 ## Goal
 
-Outbound TLS for the FCG stack: HTTPS upstream calls and (with the Postgres lane) `sslmode=require`. Inbound TLS for a loopback FCG service is `tls_listen` on the existing HTTP listener (rank 11 in `docs/REBUILD-MY-STACK.md`) so a separate proxy is not required on CouchStation. Public/edge TLS stays at Railway. Guest APIs: `tls_connect`, `tls_send`, `tls_recv`, `tls_close`, `tls_listen`. Existing TCP `connect` / `listen` / `send` / `recv` / `close` are unchanged.
+Outbound TLS for HTTPS upstream calls and (with the Postgres lane) `sslmode=require`. Inbound TLS for a loopback service is `tls_listen` on the existing HTTP listener, so a separate proxy is not required on the Windows proof PC. Guest APIs: `tls_connect`, `tls_send`, `tls_recv`, `tls_close`, `tls_listen`. Existing TCP `connect` / `listen` / `send` / `recv` / `close` are unchanged.
 
 ## Linux choice (OS TLS stack)
 
@@ -19,7 +19,7 @@ Linux has no SChannel. The kernel does not perform the handshake.
 | Minimum version | `OpenSSL_version_num() >= 0x30000000` (3.0.0). Below that, `tls_connect` fail-closes. Loading `libssl.so.3` already requires the OPENSSL_3.0 ELF version. |
 | Not used for non-TLS | If a program never calls `tls_*`, the image has no INTERP and no DT_NEEDED. |
 
-Windows native PE: `openTlsPeImage` SChannel via a fixed `secur32.dll` + `crypt32.dll` IAT (`AcquireCredentialsHandleA`, `InitializeSecurityContextA` / `AcceptSecurityContext`, `EncryptMessage` / `DecryptMessage`). Legacy `SCHANNEL_CRED` (v4) enables TLS 1.2 only on the server (`SP_PROT_TLS1_2_SERVER`). Client uses `SCH_CRED_MANUAL_CRED_VALIDATION` plus a post-handshake exclusive-root chain (`hExclusiveRoot` = the provided CA PEM store) and `CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL)` with `pszTargetName` on every ISC. Empty `ca` fail-closes. `VIRE_TLS_TRACE=1` prints ASC rounds to stderr. Host `SslStream` still runs on both OS. Windows PE execute proofs: `tools/tls-schannel-windows.ps1` and `tools/pg-redis-tls-windows.ps1` (PENDING unless CouchStation ran them).
+Windows native PE: `openTlsPeImage` SChannel via a fixed `secur32.dll` + `crypt32.dll` IAT (`AcquireCredentialsHandleA`, `InitializeSecurityContextA` / `AcceptSecurityContext`, `EncryptMessage` / `DecryptMessage`). Legacy `SCHANNEL_CRED` (v4) enables TLS 1.2 only on the server (`SP_PROT_TLS1_2_SERVER`). Client uses `SCH_CRED_MANUAL_CRED_VALIDATION` plus a post-handshake exclusive-root chain (`hExclusiveRoot` = the provided CA PEM store) and `CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL)` with `pszTargetName` on every ISC. Empty `ca` fail-closes. `VIRE_TLS_TRACE=1` prints ASC rounds to stderr. Host `SslStream` still runs on both OS. Windows PE execute proofs: `tools/tls-schannel-windows.ps1` and `tools/pg-redis-tls-windows.ps1` (PENDING unless Windows proof PC ran them).
 
 ## Guest API
 
@@ -64,8 +64,8 @@ Do not implement SQL on this branch. `#95` owns the native database client. Desi
 - Host TLS server: `tests/Vire.Tests/TlsServerTests.cs` (`GET /health` vs `tests/rebuild/contracts/health.json`; plaintext, TLS 1.0, truncated handshake, bad cert path).
 - Native ELF: `tools/native-elf-tls.sh` (`tls_connect` ping; `tls_listen` `/health`; negatives fail-closed).
 - Windows host: `tools/tls-server-windows.ps1` (SslStream `/health`).
-- Windows PE SChannel: `tools/tls-schannel-windows.ps1` (PENDING CouchStation).
-- Windows PE Postgres/Redis TLS: `tools/pg-tls-prove-windows.ps1` and `tools/redis-tls-prove-windows.ps1` start `vire-proof pg-tls-stub` / `redis-tls-stub` on loopback (no PostgreSQL 16 or redis-server on CouchStation). Combined wrap ping: `tools/pg-redis-tls-windows.ps1`. PE execute is CouchStation-only.
+- Windows PE SChannel: `tools/tls-schannel-windows.ps1` (PENDING Windows proof PC).
+- Windows PE Postgres/Redis TLS: `tools/pg-tls-prove-windows.ps1` and `tools/redis-tls-prove-windows.ps1` start `vire-proof pg-tls-stub` / `redis-tls-stub` on loopback (no PostgreSQL 16 or redis-server on Windows proof PC). Combined wrap ping: `tools/pg-redis-tls-windows.ps1`. PE execute is Windows proof PC-only.
 
 ## Shared files
 

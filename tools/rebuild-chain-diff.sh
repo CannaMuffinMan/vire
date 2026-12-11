@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Differential harness: recorded FCG GET /chain + POST /block vs host listen and native ELF.
+# Differential harness: recorded GET /chain + POST /block vs host listen and native ELF.
 # FAIL_BEFORE compiles tests/rebuild/fail-before-chain.vire and requires mismatch.
 # PASS_AFTER compiles guest-chain.vire. Fixtures from data/rebuild/chain (not prod).
 set -euo pipefail
@@ -9,11 +9,11 @@ export PATH="${HOME}/.dotnet:${PATH:-}"
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
 export VIRE_HEADLESS=1
 unset VIRE_BUDGET || true
-export FCG_BLOCK_TOKEN="${FCG_BLOCK_TOKEN:-test-block-token1}"
+export VIRE_AUTH_TOKEN="${VIRE_AUTH_TOKEN:-test-block-token1}"
 
 AFTER_SHA="$(git rev-parse HEAD)"
 BASE_SHA="$(git rev-parse df58afd1d401c67bf8b086f447399162b3cc8b78 2>/dev/null || git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)"
-CONTRACT="$ROOT/tests/rebuild/contracts/fcg-chain.json"
+CONTRACT="$ROOT/tests/rebuild/contracts/chain.json"
 FAIL_SRC="$ROOT/tests/rebuild/fail-before-chain.vire"
 FAIL_REMAINDER_SRC="$ROOT/tests/rebuild/fail-before-chain-remainder.vire"
 GOOD_SRC="$ROOT/guest-chain.vire"
@@ -132,7 +132,7 @@ def http_req(method, path, body_send):
     if method == "POST":
         lines.append("Content-Type: application/json")
         lines.append("Content-Length: %d" % len(payload))
-        tok = __import__("os").environ.get("FCG_BLOCK_TOKEN") or ""
+        tok = __import__("os").environ.get("VIRE_AUTH_TOKEN") or ""
         if len(tok) >= 16:
             lines.append("Authorization: Bearer " + tok)
     req = ("\r\n".join(lines) + "\r\n\r\n").encode("ascii") + payload
@@ -223,7 +223,7 @@ def http_req(port, method, path, body_send):
     if method == "POST":
         lines.append("Content-Type: application/json")
         lines.append("Content-Length: %d" % len(payload))
-        tok = __import__("os").environ.get("FCG_BLOCK_TOKEN") or ""
+        tok = __import__("os").environ.get("VIRE_AUTH_TOKEN") or ""
         if len(tok) >= 16:
             lines.append("Authorization: Bearer " + tok)
     req = ("\r\n".join(lines) + "\r\n\r\n").encode("ascii") + payload

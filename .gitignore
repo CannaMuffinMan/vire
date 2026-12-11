@@ -38,7 +38,6 @@ redis-tls-verify-run.vire
 .env.*
 .env*
 *.vc.key
-*.fcgbc
 *.pem
 *.key
 *.pfx

@@ -1,4 +1,4 @@
-# Read-only Windows TLS probe for CouchStation. No installs. Under 2 minutes.
+# Read-only Windows TLS probe for Windows proof PC. No installs. Under 2 minutes.
 # Runs C# on net10 via tools/WinTlsProbe (not Add-Type / .NET Framework).
 # Always exits 0 after PROBE_DONE.
 $ErrorActionPreference = "Continue"

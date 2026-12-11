@@ -1,4 +1,4 @@
-# Shared CouchStation helpers for host-vs-native loopback proofs.
+# Shared Windows proof PC helpers for host-vs-native loopback proofs.
 # PowerShell 5.1: never read ExitCode until Handle+WaitForExit; null is unknown.
 # Kill only PIDs this script started. Child logs: FileShare.ReadWrite.
 $script:VireOwnedPids = New-Object System.Collections.Generic.List[int]

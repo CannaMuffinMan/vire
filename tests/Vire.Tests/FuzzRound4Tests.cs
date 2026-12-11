@@ -274,7 +274,7 @@ public class FuzzRound4Tests
             bool match = Program.HeaderBearerMatches(head, want);
             if (provided != want) Assert.False(match);
             else Assert.True(match);
-            bool tok = Program.HeaderTokenMatches("GET /x HTTP/1.1\r\nX-FCG-Token: " + provided + "\r\n\r\n", want);
+            bool tok = Program.HeaderTokenMatches("GET /x HTTP/1.1\r\nX-Api-Token: " + provided + "\r\n\r\n", want);
             if (provided != want) Assert.False(tok);
         }
         catch (Exception ex)

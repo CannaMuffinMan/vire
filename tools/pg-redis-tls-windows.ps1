@@ -1,5 +1,5 @@
 # GHA native-pg-redis-tls-windows on 53381573: PE tls_wrap ping returned PONG. Do not reopen wrap codegen.
-# Native PE Postgres/Redis TLS through SChannel for CouchStation.
+# Native PE Postgres/Redis TLS through SChannel for Windows proof PC.
 # Loopback 127.0.0.1 only. Throwaway test CA. Caps 32MB / 100000 / 5M.
 # Linux agents cannot execute PE; this script is the Windows execute proof.
 $ErrorActionPreference = "Stop"
@@ -17,7 +17,7 @@ $FailBeforeSha = "1328b737d5d121cf5f898cb13e86a26d9f5f772f"
 $AfterSha = (git rev-parse HEAD).Trim()
 Write-Output "fail_before_sha $FailBeforeSha"
 Write-Output "pass_after_sha $AfterSha"
-Write-Output "pg_redis_tls_residual no SCRAM-SHA-256-PLUS no RESP3; PE execute is CouchStation-only"
+Write-Output "pg_redis_tls_residual no SCRAM-SHA-256-PLUS no RESP3; PE execute is Windows proof PC-only"
 Write-VireHostInfo
 
 function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
@@ -105,7 +105,7 @@ if (Get-Variable -Name IsWindows -ErrorAction SilentlyContinue) {
     if ($IsWindows) { $OnWindows = $true }
 }
 if (-not $OnWindows) {
-    Write-Output "pe_execute_skipped linux agent cannot run PE; CouchStation must run this script"
+    Write-Output "pe_execute_skipped linux agent cannot run PE; Windows proof PC must run this script"
     Write-Output "PASS_AFTER compile-only: wrap/pg/redis PE import SChannel"
     Write-Output "pg_redis_tls_windows compile_ok"
     exit 0

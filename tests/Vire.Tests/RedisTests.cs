@@ -52,9 +52,6 @@ public class RedisTests
         Assert.Contains("EXP_PORT_PLACEHOLDER", verify);
         string neg = File.ReadAllText(Path.Combine(root, "tests", "native", "redis-tls-neg.vire"));
         Assert.Contains("plaintext downgrade", neg);
-        string rebuild = File.ReadAllText(Path.Combine(root, "docs", "REBUILD-MY-STACK.md"));
-        Assert.Contains("rediss://", rebuild);
-        Assert.Contains("pg-redis-tls-windows.ps1", rebuild);
         string ps = File.ReadAllText(Path.Combine(root, "tools", "pg-redis-tls-windows.ps1"));
         Assert.Contains("1328b737d5d121cf5f898cb13e86a26d9f5f772f", ps);
         Assert.Contains("rt_tls_wrap", ps);

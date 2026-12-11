@@ -103,7 +103,7 @@ public class PgTests
         Assert.Contains("pg-scram-plus-prove.vire", plusPs);
         Assert.Contains("5000000", plusPs);
         Assert.DoesNotContain("Set-MpPreference", plusPs);
-        string couch = File.ReadAllText(Path.Combine(root, "tools", "couchstation-windows-all.ps1"));
+        string couch = File.ReadAllText(Path.Combine(root, "tools", "windows-proof-all.ps1"));
         Assert.Contains("pg-scram-plus-windows.ps1", couch);
         Assert.Contains("pg-peercert-windows.ps1", couch);
         string peerPs = File.ReadAllText(Path.Combine(root, "tools", "pg-peercert-windows.ps1"));
