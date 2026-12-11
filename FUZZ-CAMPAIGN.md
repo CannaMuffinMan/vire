@@ -27,7 +27,7 @@ New grammar seeds: `tests/fuzz/corpus/grammar-builtins.vire`, `grammar-lists.vir
 | native PE (Linux Unicorn) | Host `compile-native.vire` of mutated tiny guests, `tools/native-pe-emu.py` | `FAULTS []`, heap mapping `0x2000000` (32MB) |
 | native PE (Windows CI) | Same guests as real `.exe` plus `mklink /J` junction probe | AV / hang / `secret` leak recorded under `tests/fuzz/findings/` |
 
-Mutator: LCG `state = state * 1664525 + 1013904223`. Default PR tests still use `20261030` xor per target. Time-boxed runs take `VIRE_FUZZ_SEED` (this Canna run: `71115000`) plus `+101…+104`. Every finding is minimized (`FuzzCore.MinimizeText`) and hashed (SHA-256).
+Mutator: LCG `state = state * 1664525 + 1013904223`. Default PR tests still use `20261030` xor per target. Time-boxed runs take `VIRE_FUZZ_SEED` (one recorded run used `71115000`) plus `+101…+104`. Every finding is minimized (`FuzzCore.MinimizeText`) and hashed (SHA-256).
 
 ## Post-merge brief run (2026-11-16)
 
@@ -45,7 +45,7 @@ Native PE Unicorn (`pe` format flag): 2 clean (`hello-stage`, corpus hello), 1 f
 - `tests/fuzz/findings/native-pe-json-map.vire` — was Unicorn `UC_ERR_READ_UNMAPPED` on `json` of a map; `rt_buf_finish` / `rt_int_text` fix
 - `tests/fuzz/findings/native-pe-parse-array.vire` — was Unicorn `UC_ERR_WRITE_UNMAPPED` on `parse` of `[1,true,null]`; parse cursor fix
 
-## Canna 20-minute run (2026-11-15, pre-merge)
+## 20-minute run (2026-11-15, pre-merge)
 
 Linux in-process, harness on `cursor/fuzz-campaign-856d`. Base seed **`71115000`** (not `20261030`). `VIRE_FUZZ_SECONDS=300` per target.
 
