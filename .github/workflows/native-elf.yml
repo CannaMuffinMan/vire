@@ -27,6 +27,8 @@ jobs:
         run: bash tools/log-json-linux.sh
       - name: ws and wss frames
         run: bash tools/ws-proto-linux.sh
+      - name: public resolver DNS
+        run: bash tools/native-elf-dns-public.sh
       - name: capabilities 411 no-store
         run: bash tools/listen-reply-411.sh
       - name: health contract vs native ELF

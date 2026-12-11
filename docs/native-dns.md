@@ -1,43 +1,25 @@
-# Native DNS stub
+# Native DNS
 
-Linux ELF and Windows PE share one packet codec (`src/rt-dns.vire`). Native `connect` is loopback only.
+Linux ELF and Windows PE share one UDP codec. A guest `resolve` asks the system resolver for A and AAAA, retries the exchange once, and follows a CNAME at most four times. `connect` stays loopback-only. DNS UDP goes only to port 53 of the configured nameserver.
+
+The query id comes from `rdtsc` and is forced odd. Each attempt waits 3 seconds. A reply whose id does not match, or a packet that is short, oversized, or compressed in a loop, is tried once more and then fails. rcode 3 on the A query is `no such name`. Timeout, SERVFAIL, a missing nameserver, and a malformed reply are `could not resolve`. A name the guest rejects before the query is `that name is not valid`.
 
 ## Linux
 
-- UDP A/AAAA query, max 512 bytes, 3s wait (`poll` then `recv`)
-- Reads `/etc/resolv.conf` (`nameserver`) and `/etc/hosts` with `open(2)` (`O_RDONLY|O_NOFOLLOW|O_CLOEXEC`). Guest `CreateFileA` still rejects absolute paths.
-- Fixture: `data/vire-dns` containing `127.0.0.1 PORT` (sandbox-relative). Tests bind a loopback UDP server to that port.
-- Name compression: at most 16 pointer hops; every length and `rdlength` is checked against the received size before a read.
+`data/vire-dns`, when present, is `127.0.0.1 PORT`. The address is forced to 127.0.0.1 and the port is the one in the file. That is the loopback fixture used by `tools/native-elf-dns.sh`.
 
-## Windows PE (Windows proof PC)
+Otherwise the runtime maps a 4096-byte scratch page, reads that much of `/etc/resolv.conf`, and uses the first `nameserver` IPv4, port 53. A long comment header still reaches the nameserver line. There is no silent fallback to 127.0.0.1. If the file has no IPv4 nameserver, resolve fails with `could not resolve`.
 
-No new imports. Connected UDP uses the existing ws2 allowlist: `socket`, `bind`, `connect`, `send`, `recv`, `closesocket`, `setsockopt`, `GetTickCount`.
+The socket binds 127.0.0.1 when the nameserver is loopback, and 0.0.0.0 otherwise, so a non-loopback reply is delivered.
 
-| Need | Plan |
-| --- | --- |
-| Packet codec | Same `dns_skip` / `dns_parse` / `dns_build` as ELF |
-| Hosts | Parked. PE does not open `C:\Windows\System32\drivers\etc\hosts`. |
-| Nameservers | `GetEnvironmentVariableA("VIRE_DNS")` as `127.0.0.1:PORT`. Missing or unusable env is **127.0.0.1:53**. PE does not open `data/vire-dns`. |
-| Timeout | `setsockopt(SO_RCVTIMEO)` (already imported) |
-| ID / port | Bind port 0. Query id is 1. |
+## Windows
 
-### FAIL_BEFORE
+`VIRE_DNS=ip:port` still wins, and the address is 127.0.0.1 with the given port. PE does not read `data/vire-dns`.
 
-PE `dns_ns` opened `data/vire-dns`. `finishImage` then poked `dns_ns_env_def` to `dns_x_ns` (`ExitProcess` 58). Without the fixture map (or a working `VIRE_DNS`), resolve never reached UDP 53.
+When `VIRE_DNS` is unset, the runtime calls `GetNetworkParams` (`iphlpapi`) and takes the first IPv4 in `FIXED_INFO.DnsServerList`, port 53. The same timeout, retry, id check, CNAME follow, and NXDOMAIN split as ELF apply. TCP connect is still only 127.0.0.1.
 
-### PASS_AFTER
+`tools/native-dns-windows.ps1` sets `VIRE_DNS=127.0.0.1:53` and checks the loopback stub. `tools/native-dns-public-windows.ps1` leaves `VIRE_DNS` unset and checks the adapter resolver.
 
-`tools/native-dns-windows.ps1` starts the loopback stub on **127.0.0.1:53**, writes **no** `data/vire-dns`, and unsets `VIRE_DNS` for the PE child. PE must still print `127.0.0.1`. After the stub stops, PE against empty :53 prints `could not resolve`.
+## Checks
 
-### GetAdaptersAddresses still blocked
-
-`iphlpapi!GetAdaptersAddresses` is a new DLL plus IAT slots in `src/pe.vire` (L1 estimate 2 to 8 KiB). Adapter DNS servers on Windows proof PC and GHA are not 127.0.0.1. Using them would be a non-loopback `connect`. Filtering the list down to loopback is the same as the hardcoded 127.0.0.1:53 path, so the IAT is not earned. Caps stay 999424. Do not raise them.
-
-Prove on Windows proof PC:
-
-```powershell
-Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-$env:VIRE_HEADLESS = "1"
-dotnet build vire.csproj -c Release --nologo
-powershell -NoProfile -File tools/native-dns-windows.ps1
-```
+`tools/native-elf-dns-public.sh` unsets `VIRE_DNS`, does not write `data/vire-dns`, and compares the host with the ELF guest on `one.one.one.one` and `no-such-name-vire-dns.invalid`. Both must print an address and `no such name`. The Windows pair is `tools/native-dns-public-windows.ps1`.
