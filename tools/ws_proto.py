@@ -396,6 +396,10 @@ def main():
             fail("field key %r" % obj["fields"])
         if obj["fields"].get("p***") != "z":
             fail("field name %r" % obj["fields"])
+        if obj["fields"].get("session_token") != "***":
+            fail("secret field %r" % obj["fields"])
+        if "visible-secret" in line:
+            fail("secret field leaked")
         print("log_json_ok")
         return
     fail("usage")

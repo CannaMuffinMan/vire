@@ -2,8 +2,10 @@
 ~ ts is UTC RFC3339 from clock_unix. level, msg, and fields are redacted
 ~ then passed through the json builtin so quotes, backslashes, and every
 ~ byte below 0x20 become escapes. Guests have no getenv; secrets come from
-~ argv KEY=VALUE. Names ending in _token, _secret, _password, _passwd, or
-~ _auth are replaced with *** before encoding.
+~ argv KEY=VALUE. Values shorter than 8 characters are not secrets: a
+~ mask of *** cannot hide "*", "**", or "***", and a one-character secret
+~ would be rewritten through the timestamp. A field whose name ends in
+~ _token, _secret, _password, _passwd, or _auth is stored as ***.
 ~ Staged with the gen1 compiler sources. A guest uses this file, and the
 ~ formatter is in the native image that compiler emits.
 
@@ -75,7 +77,7 @@ define log_collect_secrets
     if eq > 0
       let name be slice with item, 0, eq
       let val be slice with item, (eq + 1), (length with item)
-      if (log_secret_name with name) and ((length with val) > 0)
+      if (log_secret_name with name) and ((length with val) >= 8)
         let out be push with out, val
       end
     end
@@ -105,8 +107,14 @@ define log_redact_fields with fields
   let i be 0
   let n be length with ks
   while i < n
-    let k be log_redact with (ks at i)
-    put (log_redact with (text with (fields at (ks at i)))) into out at k
+    let raw be ks at i
+    let k be log_redact with raw
+    if log_secret_name with raw
+      put (log_mask) into out at k
+    end
+    if not (log_secret_name with raw)
+      put (log_redact with (text with (fields at raw))) into out at k
+    end
     let i be i + 1
   end
   return out
@@ -114,7 +122,7 @@ end
 
 define log_format with level, msg, fields
   let rec be {}
-  put (clock_rfc3339) into rec at "ts"
+  put (log_redact with (clock_rfc3339)) into rec at "ts"
   put (log_redact with (text with level)) into rec at "level"
   put (log_redact with (text with msg)) into rec at "msg"
   put (log_redact_fields with fields) into rec at "fields"

@@ -11,6 +11,7 @@ define main
   put ("k=" + token) into fields at "note"
   put ("line" + (chr with 10) + "two") into fields at ("a" + (chr with 13) + "b")
   put "z" into fields at ("p" + token)
+  put "visible-secret" into fields at "session_token"
   let line be log_format with "info", msg, fields
   if (find with line, "\n") >= 0
     say "record broke across lines"
