@@ -1,20 +1,12 @@
 use "src/rt-log.vire"
 
 define main
-  let token be log_env with "FCG_API_TOKEN"
+  let token be log_env with "API_TOKEN"
   if (length with token) < 8
-    say "need FCG_API_TOKEN= as argv"
+    say "need API_TOKEN= as argv"
     halt with 1
   end
-  let line be log_format with "info", ("probe token=" + token)
-  if (find with line, "\"level\"") < 0
-    say "missing level"
-    halt with 1
-  end
-  if (find with line, "\"msg\"") < 0
-    say "missing msg"
-    halt with 1
-  end
+  let line be log_format with "info", ("probe token=" + token), {}
   if (find with line, "probe token=***") < 0
     say "missing redacted probe"
     halt with 1

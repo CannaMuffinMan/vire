@@ -1,7 +1,10 @@
 ~ Guest WebSocket emit for native PE and ELF (Win64 ABI, Linux net stubs).
 ~ RFC 6455 101 only after the HTTP route returns status 101. Packed rt_listen
 ~ owns HTTP. ws_listen is the standalone echo builtin.
-~ Loopback 127.0.0.1 only. No TLS / wss. No permessage-deflate.
+~ Loopback 127.0.0.1 only. No permessage-deflate.
+~ wss is tls_listen: ELF stub_rv_tls/stub_sd_tls and PE SChannel tls_hook_io
+~ already send and recv through TLS while tls_ssl is set. A client uses
+~ tls_wrap (src/ws-client.vire), not a second socket stack.
 ~ SHA-1 and standard base64 are handshake-only; guest hash stays SHA-256.
 
 define parkWs with image, labels
@@ -553,7 +556,9 @@ define emitWsListen with image, fixes, labels
   emitRel with image, fixes, "ws_frbad"
   emitList with image, [72, 139, 77, 192, 72, 3, 13]
   emitRel with image, fixes, "ws_plen"
-  emitList with image, [72, 61]
+  ~ Compare the sum in rcx. cmp rax,65536 tested the opcode (0) and
+  ~ let continuation bytes run past the 65536 cap.
+  emitList with image, [72, 129, 249]
   emitU32 with image, 65536
   emitJcc with image, fixes, 135, "ws_frbad"
   emitList with image, [72, 139, 125, 208, 72, 3, 125, 192, 72, 139, 53]

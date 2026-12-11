@@ -185,6 +185,8 @@ jobs:
       - run: pwsh -File tools/native-tcp-windows.ps1
       - name: portal redirect Location PE
         run: pwsh -File tools/portal-location-windows.ps1
+      - name: ws and wss frames plus json log
+        run: pwsh -File tools/ws-proto-windows.ps1
       - run: pwsh -File tools/native-list-cap-proof.ps1
   native-selfhost-windows:
     runs-on: windows-latest
