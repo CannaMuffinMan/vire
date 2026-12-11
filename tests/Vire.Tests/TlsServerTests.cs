@@ -58,7 +58,7 @@ public class TlsServerTests : IDisposable
                 using (JsonDocument gotDoc = JsonDocument.Parse(got))
                 {
                     Assert.True(gotDoc.RootElement.GetProperty("ok").GetBoolean());
-                    Assert.Equal("fcgcpa", gotDoc.RootElement.GetProperty("service").GetString());
+                    Assert.Equal("demo", gotDoc.RootElement.GetProperty("service").GetString());
                     Assert.False(gotDoc.RootElement.GetProperty("payments").GetBoolean());
                 }
                 using (JsonDocument wantDoc = JsonDocument.Parse(expectedBody))
@@ -329,7 +329,7 @@ public class TlsServerTests : IDisposable
             catch (IOException) { n = 0; }
             string text = n > 0 ? Encoding.ASCII.GetString(buf, 0, n) : "";
             Assert.DoesNotContain("HTTP/", text);
-            Assert.DoesNotContain("fcgcpa", text);
+            Assert.DoesNotContain("demo", text);
         }
     }
 
@@ -361,7 +361,7 @@ public class TlsServerTests : IDisposable
         {
             client.Timeout = TimeSpan.FromSeconds(15);
             string body = client.GetStringAsync("https://127.0.0.1:" + host.Port + "/health").GetAwaiter().GetResult();
-            Assert.Contains("fcgcpa", body);
+            Assert.Contains("demo", body);
             Assert.Contains("\"ok\":true", body);
         }
     }
@@ -421,7 +421,7 @@ public class TlsServerTests : IDisposable
         Assert.Contains("Read-SharedText", auth);
         Assert.DoesNotContain("ReadAllText($outLog)", auth);
         Assert.Contains("\"/health\"", File.ReadAllText(Path.Combine(root, "guest-health-tls.vire")));
-        Assert.Contains("fcgcpa", File.ReadAllText(Path.Combine(root, "tests", "rebuild", "contracts", "health.json")));
+        Assert.Contains("demo", File.ReadAllText(Path.Combine(root, "tests", "rebuild", "contracts", "health.json")));
         string win = File.ReadAllText(Path.Combine(root, "tools", "tls-server-windows.ps1"));
         Assert.Contains("guest-health-tls.vire", win);
         Assert.DoesNotContain("data/guest-health-tls.vire", win);
@@ -456,7 +456,7 @@ public class TlsServerTests : IDisposable
             "define route with method, path, body",
             "  if method == \"GET\"",
             "    if path == \"/health\"",
-            "      return \"{\\\"ok\\\":true,\\\"service\\\":\\\"fcgcpa\\\",\\\"payments\\\":false}\"",
+            "      return \"{\\\"ok\\\":true,\\\"service\\\":\\\"demo\\\",\\\"payments\\\":false}\"",
             "    end",
             "  end",
             "  return \"{\\\"ok\\\":false,\\\"status\\\":404,\\\"error\\\":\\\"not found\\\"}\"",

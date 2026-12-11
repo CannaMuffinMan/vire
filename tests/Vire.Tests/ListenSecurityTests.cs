@@ -78,19 +78,19 @@ public class ListenSecurityTests
                 Assert.DoesNotContain(token, logged.ToString());
                 string health = ReadAll(host.Port, "GET /health HTTP/1.1\r\nHost: x\r\n\r\n");
                 Assert.StartsWith("HTTP/1.1 200 ", health);
-                string prefix = ReadAll(host.Port, "POST /api HTTP/1.1\r\nHost: x\r\nX-FCG-Token: 0123456789abcde\r\nContent-Length: 0\r\n\r\n");
+                string prefix = ReadAll(host.Port, "POST /api HTTP/1.1\r\nHost: x\r\nX-Api-Token: 0123456789abcde\r\nContent-Length: 0\r\n\r\n");
                 Assert.StartsWith("HTTP/1.1 401 ", prefix);
-                string twice = ReadAll(host.Port, "POST /api HTTP/1.1\r\nHost: x\r\nX-FCG-Token: " + token + "\r\nX-FCG-Token: " + token + "\r\nContent-Length: 0\r\n\r\n");
+                string twice = ReadAll(host.Port, "POST /api HTTP/1.1\r\nHost: x\r\nX-Api-Token: " + token + "\r\nX-Api-Token: " + token + "\r\nContent-Length: 0\r\n\r\n");
                 Assert.StartsWith("HTTP/1.1 401 ", twice);
-                string ok = ReadAll(host.Port, "POST /api HTTP/1.1\r\nHost: x\r\nX-FCG-Token: " + token + "\r\nContent-Length: 0\r\n\r\n");
+                string ok = ReadAll(host.Port, "POST /api HTTP/1.1\r\nHost: x\r\nX-Api-Token: " + token + "\r\nContent-Length: 0\r\n\r\n");
                 Assert.StartsWith("HTTP/1.1 200 ", ok);
                 Assert.DoesNotContain(token, ok);
-                string leaked = ReadAll(host.Port, "GET /%2e%2e/secret.txt HTTP/1.1\r\nHost: x\r\nX-FCG-Token: " + token + "\r\n\r\n");
+                string leaked = ReadAll(host.Port, "GET /%2e%2e/secret.txt HTTP/1.1\r\nHost: x\r\nX-Api-Token: " + token + "\r\n\r\n");
                 Assert.DoesNotContain("OUTSIDE", leaked);
                 Assert.StartsWith("HTTP/1.1 404 ", leaked);
-                string slash = ReadAll(host.Port, "GET /%2e%2e%5csecret.txt HTTP/1.1\r\nHost: x\r\nX-FCG-Token: " + token + "\r\n\r\n");
+                string slash = ReadAll(host.Port, "GET /%2e%2e%5csecret.txt HTTP/1.1\r\nHost: x\r\nX-Api-Token: " + token + "\r\n\r\n");
                 Assert.DoesNotContain("OUTSIDE", slash);
-                string data = ReadAll(host.Port, "GET /../data/secret.txt HTTP/1.1\r\nHost: x\r\nX-FCG-Token: " + token + "\r\n\r\n");
+                string data = ReadAll(host.Port, "GET /../data/secret.txt HTTP/1.1\r\nHost: x\r\nX-Api-Token: " + token + "\r\n\r\n");
                 Assert.DoesNotContain("OUTSIDE", data);
             }
             ListenHooks.BindMode = "public";

@@ -9,7 +9,7 @@ Linux ELF and Windows PE share one packet codec (`src/rt-dns.vire`). Native `con
 - Fixture: `data/vire-dns` containing `127.0.0.1 PORT` (sandbox-relative). Tests bind a loopback UDP server to that port.
 - Name compression: at most 16 pointer hops; every length and `rdlength` is checked against the received size before a read.
 
-## Windows PE (CouchStation)
+## Windows PE (Windows proof PC)
 
 No new imports. Connected UDP uses the existing ws2 allowlist: `socket`, `bind`, `connect`, `send`, `recv`, `closesocket`, `setsockopt`, `GetTickCount`.
 
@@ -31,9 +31,9 @@ PE `dns_ns` opened `data/vire-dns`. `finishImage` then poked `dns_ns_env_def` to
 
 ### GetAdaptersAddresses still blocked
 
-`iphlpapi!GetAdaptersAddresses` is a new DLL plus IAT slots in `src/pe.vire` (L1 estimate 2 to 8 KiB). Adapter DNS servers on CouchStation and GHA are not 127.0.0.1. Using them would be a non-loopback `connect`. Filtering the list down to loopback is the same as the hardcoded 127.0.0.1:53 path, so the IAT is not earned. Caps stay 999424. Do not raise them.
+`iphlpapi!GetAdaptersAddresses` is a new DLL plus IAT slots in `src/pe.vire` (L1 estimate 2 to 8 KiB). Adapter DNS servers on Windows proof PC and GHA are not 127.0.0.1. Using them would be a non-loopback `connect`. Filtering the list down to loopback is the same as the hardcoded 127.0.0.1:53 path, so the IAT is not earned. Caps stay 999424. Do not raise them.
 
-Prove on CouchStation:
+Prove on Windows proof PC:
 
 ```powershell
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue

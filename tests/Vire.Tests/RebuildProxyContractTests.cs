@@ -40,7 +40,6 @@ public class RebuildProxyContractTests
         Assert.Contains("proxy-ws", guest);
         Assert.DoesNotContain("define http with spec", fail);
         Assert.DoesNotContain("LANDING_UPSTREAM", guest);
-        Assert.DoesNotContain("fcgcpa-prod", guest);
         Assert.True(File.Exists(Path.Combine(root, "tools", "proxy-reply-proof.sh")));
         Assert.True(File.Exists(Path.Combine(root, "tools", "proxy-reply-windows.ps1")));
         Assert.True(File.Exists(Path.Combine(root, "tools", "rebuild-proxy-diff.sh")));
@@ -49,10 +48,6 @@ public class RebuildProxyContractTests
         Assert.True(File.Exists(Path.Combine(root, "tools", "rebuild-proxy-ws-windows.ps1")));
         Assert.True(File.Exists(Path.Combine(root, "tests", "rebuild", "contracts", "proxy", "echo.json")));
         Assert.True(File.Exists(Path.Combine(root, "tests", "rebuild", "contracts", "proxy", "ws-echo.json")));
-        string docs = File.ReadAllText(Path.Combine(root, "docs", "REBUILD-MY-STACK.md"));
-        Assert.Contains("src/http-client.vire", docs);
-        Assert.Contains("rebuild-proxy-diff.sh", docs);
-        Assert.Contains("rebuild-proxy-ws-diff.sh", docs);
         Assert.Contains("TimeoutMs 600000", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
         Assert.Contains("Ensure-VireGen1", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
         Assert.Contains("GuestArgsFromCommandLine", File.ReadAllText(Path.Combine(root, "Vire.cs")));

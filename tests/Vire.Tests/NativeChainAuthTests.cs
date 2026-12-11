@@ -26,10 +26,10 @@ public class NativeChainAuthTests
             Assert.Equal(0x4d, image[0]);
             Assert.Equal(0x5a, image[1]);
             string ascii = Encoding.ASCII.GetString(image);
-            Assert.Contains("FCG_BLOCK_TOKEN", ascii);
+            Assert.Contains("VIRE_AUTH_TOKEN", ascii);
             Assert.Contains("GetEnvironmentVariableA", ascii);
             Assert.Contains("unauthorized", ascii);
-            Assert.Contains("FCG_API_TOKEN", ascii);
+            Assert.Contains("VIRE_API_TOKEN", ascii);
             Assert.Contains("41b880000000", Convert.ToHexString(image).ToLowerInvariant());
 
             DualMode.Proc elf = DualMode.RunVire(root, new string[] { "compile-native.vire", dir + "/chain.vire", dir + "/chain.elf.hex", "elf" }, root);
@@ -46,14 +46,14 @@ public class NativeChainAuthTests
                 Directory.CreateDirectory(chainDir);
                 File.Copy(Path.Combine(root, "data", "rebuild", "chain", "head.json"), Path.Combine(chainDir, "head.json"), true);
                 File.Copy(Path.Combine(root, "data", "rebuild", "chain", "000001.json"), Path.Combine(chainDir, "000001.json"), true);
-                using (ListenGuest g = ListenGuest.Start(elfPath, root, "FCG_BLOCK_TOKEN=test-block-token1"))
+                using (ListenGuest g = ListenGuest.Start(elfPath, root, "VIRE_AUTH_TOKEN=test-block-token1"))
                 {
                     AssertFast401(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json");
                     string authed = Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer test-block-token1\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json");
                     Assert.StartsWith("HTTP/1.1 400 ", authed);
                     Assert.Contains("bad block", authed);
                 }
-                using (ListenGuest g = ListenGuest.Start(elfPath, root, "FCG_API_TOKEN=test-block-token1"))
+                using (ListenGuest g = ListenGuest.Start(elfPath, root, "VIRE_API_TOKEN=test-block-token1"))
                 {
                     Assert.Equal("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 24\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n\r\n{\"error\":\"unauthorized\"}", Http(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 8\r\nConnection: close\r\n\r\nnot-json"));
                     AssertFast401(g.Port, "POST /block HTTP/1.1\r\nHost: x\r\nContent-Length: 16\r\nConnection: close\r\n\r\n{\"text\":\"none\"}");

@@ -1,6 +1,6 @@
-# CouchStation PE proof for native POST /block deny-by-default Bearer.
+# Windows proof PC PE proof for native POST /block deny-by-default Bearer.
 # Linux ELF proof is tools/post-block-auth-native.sh. Do not treat a Linux run as PE proof.
-# Loopback 127.0.0.1 only. Never prints FCG_API_TOKEN / FCG_BLOCK_TOKEN.
+# Loopback 127.0.0.1 only. Never prints VIRE_API_TOKEN / VIRE_AUTH_TOKEN.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
@@ -8,8 +8,8 @@ Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_AUTH_TOKEN -ErrorAction SilentlyContinue
 $After = (git rev-parse HEAD).Trim()
 Write-Host "pass_after_sha $After"
 $Data = Join-Path $Root "data"
@@ -65,11 +65,11 @@ function Start-PeGuest($ExePath, $OutLog, $ApiToken, $BlockToken) {
     $psi.RedirectStandardError = $true
     $psi.CreateNoWindow = $true
     $psi.EnvironmentVariables["VIRE_HEADLESS"] = "1"
-    foreach ($k in @("VIRE_BUDGET", "FCG_API_TOKEN", "FCG_BLOCK_TOKEN")) {
+    foreach ($k in @("VIRE_BUDGET", "VIRE_API_TOKEN", "VIRE_AUTH_TOKEN")) {
         if ($psi.EnvironmentVariables.ContainsKey($k)) { $psi.EnvironmentVariables.Remove($k) }
     }
-    if ($ApiToken) { $psi.EnvironmentVariables["FCG_API_TOKEN"] = [string]$ApiToken }
-    if ($BlockToken) { $psi.EnvironmentVariables["FCG_BLOCK_TOKEN"] = [string]$BlockToken }
+    if ($ApiToken) { $psi.EnvironmentVariables["VIRE_API_TOKEN"] = [string]$ApiToken }
+    if ($BlockToken) { $psi.EnvironmentVariables["VIRE_AUTH_TOKEN"] = [string]$BlockToken }
     $proc = [System.Diagnostics.Process]::Start($psi)
     $null = $proc.Handle
     $port = 0
@@ -94,7 +94,7 @@ function Start-PeGuest($ExePath, $OutLog, $ApiToken, $BlockToken) {
     return @{ Proc = $proc; Port = $port }
 }
 
-$env:FCG_API_TOKEN = "short-token"
+$env:VIRE_API_TOKEN = "short-token"
 $outLog = Join-Path $Data "block-auth-pe.log"
 $proc = $null
 $proc2 = $null
@@ -133,9 +133,9 @@ Stop-StartedPid $proc
 $proc = $null
 Write-Host "PASS_AFTER PE short configured secret 401 chain unchanged"
 
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_BLOCK_TOKEN -ErrorAction SilentlyContinue
-$env:FCG_API_TOKEN = "test-block-token1"
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_AUTH_TOKEN -ErrorAction SilentlyContinue
+$env:VIRE_API_TOKEN = "test-block-token1"
 $outLog2 = Join-Path $Data "block-auth-pe-api.log"
 $g2 = Start-PeGuest $exe $outLog2 "test-block-token1" $null
 $proc2 = $g2.Proc
@@ -143,13 +143,13 @@ $port2 = $g2.Port
 $none = Invoke-Raw $port2 "POST /block HTTP/1.1`r`nHost: x`r`nContent-Length: 16`r`nConnection: close`r`n`r`n{`"text`":`"none`"}"
 $noneLine = ($none.Split("`r`n")[0])
 Write-Host ("POST api-token no-bearer " + $noneLine)
-if ($none -notmatch "401") { throw "PE FCG_API_TOKEN write path expected 401 without Bearer raw=$none" }
+if ($none -notmatch "401") { throw "PE VIRE_API_TOKEN write path expected 401 without Bearer raw=$none" }
 $wrong = Invoke-Raw $port2 "POST /block HTTP/1.1`r`nHost: x`r`nAuthorization: Bearer wrong-token-16x`r`nContent-Length: 16`r`nConnection: close`r`n`r`n{`"text`":`"wrong`"}"
-if ($wrong -notmatch "401") { throw "PE FCG_API_TOKEN wrong Bearer expected 401" }
+if ($wrong -notmatch "401") { throw "PE VIRE_API_TOKEN wrong Bearer expected 401" }
 Stop-StartedPid $proc2
 $proc2 = $null
 $null = Read-SharedText $outLog2
-Write-Host "PASS_AFTER PE FCG_API_TOKEN deny-by-default 401 (CouchStation execute, not claimed from Linux)"
+Write-Host "PASS_AFTER PE VIRE_API_TOKEN deny-by-default 401 (Windows proof PC execute, not claimed from Linux)"
 Write-Host "post-block-auth windows ok"
 } finally {
     Stop-StartedPid $proc

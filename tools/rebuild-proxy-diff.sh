@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fail-before / pass-after for loopback HTTP/1.1 client + reverse-proxy primitive.
-# Linux ELF host-vs-native. Windows PE: tools/rebuild-proxy-windows.ps1 (CouchStation).
+# Linux ELF host-vs-native. Windows PE: tools/rebuild-proxy-windows.ps1 (Windows proof PC).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -8,7 +8,7 @@ export PATH="${HOME}/.dotnet:${PATH:-}"
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
 export VIRE_HEADLESS=1
 unset VIRE_BUDGET || true
-unset FCG_API_TOKEN || true
+unset VIRE_API_TOKEN || true
 
 AFTER_SHA="$(git rev-parse HEAD)"
 BEFORE_SHA="4682595ee586c7440d06bdc2979b8b7e2c94812d"

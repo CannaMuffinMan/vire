@@ -5,7 +5,7 @@ Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 Remove-Item Env:JWT_SECRET -ErrorAction SilentlyContinue
 
 if (-not (Test-VireOnWindows)) {
@@ -19,12 +19,7 @@ Copy-Item (Join-Path $Root "src/http-client.vire") (Join-Path $Stage "http-clien
 Copy-Item (Join-Path $Root "src/rt-crypto.vire") (Join-Path $Stage "rt-crypto.vire") -Force
 Copy-Item (Join-Path $Root "src/dist-static.vire") (Join-Path $Stage "dist-static.vire") -Force
 Copy-Item (Join-Path $Root "src/portal-jwt.vire") (Join-Path $Stage "portal-jwt.vire") -Force
-Copy-Item (Join-Path $Root "tests/rebuild/guests/dev-portal-go.vire") (Join-Path $Stage "dev-portal-go.vire") -Force
 Copy-Item (Join-Path $Root "tests/rebuild/guests/location-field-go.vire") (Join-Path $Stage "location-field-go.vire") -Force
-$land = Get-Content -Raw -LiteralPath (Join-Path $Root "tests/rebuild/guests/landing-go.vire")
-$land = $land.Replace("listen with 18080", "listen with 0")
-$utf8 = New-Object System.Text.UTF8Encoding $false
-[IO.File]::WriteAllText((Join-Path $Stage "landing-go.vire"), $land, $utf8)
 
 function Compile-Loc([string]$Stem) {
     $out = Join-Path $Stage ($Stem + ".exe")
@@ -74,22 +69,6 @@ function Assert-ContractLocation([int]$Port, [string]$DocPath, [string[]]$Only) 
     }
 }
 
-$dev = Compile-Loc "dev-portal-go"
-$landExe = Compile-Loc "landing-go"
-$devProc = Start-OwnedProcess -FilePath $dev -ArgumentList @() -WorkingDirectory $Root
-try {
-    $port = Get-ListenPort $devProc
-    Assert-ContractLocation $port (Join-Path $Root "tests/rebuild/contracts/dev-portal-go-auth.json") @("session_login_redirect")
-} finally {
-    Stop-OwnedProcessTree $devProc.Id
-}
-$landProc = Start-OwnedProcess -FilePath $landExe -ArgumentList @() -WorkingDirectory $Root
-try {
-    $port = Get-ListenPort $landProc
-    Assert-ContractLocation $port (Join-Path $Root "tests/rebuild/contracts/landing-go/redirects.json") @("get_sop_checkin", "get_sop_report", "get_partnership", "get_sop_media-lab")
-} finally {
-    Stop-OwnedProcessTree $landProc.Id
-}
 $field = Compile-Loc "location-field-go"
 $fieldProc = Start-OwnedProcess -FilePath $field -ArgumentList @() -WorkingDirectory $Root
 try {

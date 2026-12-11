@@ -1,5 +1,5 @@
 # Compile apigo-ws to native and match host 101/echo/fail-closed frames.
-# Linux ELF is not Windows PE proof. CouchStation runs this for PE.
+# Linux ELF is not Windows PE proof. Windows proof PC runs this for PE.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
@@ -7,7 +7,7 @@ Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 
 $AfterSha = (git rev-parse HEAD).Trim()
 Write-Host "FAIL_BEFORE at 6693e0e5d78c9df775d0531a39a14a574239cfac: tools/apigo-ws-windows.ps1 stub exit 1"

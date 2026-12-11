@@ -3,7 +3,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 $Data = Join-Path $Root "data"
 New-Item -ItemType Directory -Force -Path $Data | Out-Null
 $Log = Join-Path $Data "win-probe-u.log"
@@ -210,7 +210,7 @@ if (Test-Path $dllProbe) {
         }
     }
 } else {
-    P "artifact_compile skipped (no vire.dll yet); CouchStation builds first"
+    P "artifact_compile skipped (no vire.dll yet); Windows proof PC builds first"
 }
 
 function Stop-Tree([int]$Id) {
@@ -303,12 +303,12 @@ function Run-Item([string]$Name, [string]$Rel, [string[]]$DotnetArgs) {
 $OnWindows = ($env:OS -eq "Windows_NT")
 if (Get-Variable -Name IsWindows -ErrorAction SilentlyContinue) { if ($IsWindows) { $OnWindows = $true } }
 if (-not $OnWindows) {
-    P "linux_agent cannot execute PE; CouchStation runs the proofs below"
+    P "linux_agent cannot execute PE; Windows proof PC runs the proofs below"
     if ($script:fail -ne 0) {
         P "FAIL_AFTER win-probe-u source facts"
         exit 1
     }
-    P "PASS_AFTER win-probe-u source facts; PE proofs are CouchStation"
+    P "PASS_AFTER win-probe-u source facts; PE proofs are Windows proof PC"
     exit 0
 }
 

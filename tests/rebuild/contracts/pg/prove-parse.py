@@ -10,10 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 SERVICE_DIRS = [
-    ROOT / "tests/rebuild/contracts/rpc-portal-go",
     ROOT / "tests/rebuild/contracts/edge-go",
-    ROOT / "tests/rebuild/contracts/dev-portal-go",
-    ROOT / "tests/rebuild/contracts/fcgbds-dashboard-go",
 ]
 PG_DIR = ROOT / "tests/rebuild/contracts/pg"
 PG_JSON = PG_DIR / "select-1.json"

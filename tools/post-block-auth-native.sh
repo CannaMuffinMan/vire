@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Loopback 127.0.0.1 proof: native POST /block deny-by-default Bearer.
-# FCG_BLOCK_TOKEN else FCG_API_TOKEN, length at least 16, both env names.
+# VIRE_AUTH_TOKEN else VIRE_API_TOKEN, length at least 16, both env names.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -8,7 +8,7 @@ export PATH="${HOME}/.dotnet:${PATH:-}"
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 export VIRE_HEADLESS=1
-unset VIRE_BUDGET FCG_API_TOKEN FCG_BLOCK_TOKEN || true
+unset VIRE_BUDGET VIRE_API_TOKEN VIRE_AUTH_TOKEN || true
 AFTER="$(git rev-parse HEAD)"
 echo "pass_after_sha $AFTER"
 bash "$ROOT/tools/stage-compiler-src.sh" >/tmp/vire-auth-stage.log
@@ -152,17 +152,17 @@ run_case() {
 }
 
 run_case none none
-run_case short-api short FCG_API_TOKEN=short-token
-run_case short-block short FCG_BLOCK_TOKEN=short-token
-run_case wrong-api wrong FCG_API_TOKEN=test-block-token1
-run_case wrong-block wrong FCG_BLOCK_TOKEN=test-block-token1
-run_case right-api right FCG_API_TOKEN=test-block-token1
-run_case right-block right FCG_BLOCK_TOKEN=test-block-token1
+run_case short-api short VIRE_API_TOKEN=short-token
+run_case short-block short VIRE_AUTH_TOKEN=short-token
+run_case wrong-api wrong VIRE_API_TOKEN=test-block-token1
+run_case wrong-block wrong VIRE_AUTH_TOKEN=test-block-token1
+run_case right-api right VIRE_API_TOKEN=test-block-token1
+run_case right-block right VIRE_AUTH_TOKEN=test-block-token1
 python3 - <<'PY'
 from pathlib import Path
 Path("/tmp/vire-oversize-secret").write_text("A" * 5000)
 PY
-run_case oversize-api oversize FCG_API_TOKEN="$(python3 -c 'print("A"*5000)')"
-run_case oversize-block oversize FCG_BLOCK_TOKEN="$(python3 -c 'print("A"*5000)')"
-run_case oversize-present oversize FCG_BLOCK_TOKEN=test-block-token1
+run_case oversize-api oversize VIRE_API_TOKEN="$(python3 -c 'print("A"*5000)')"
+run_case oversize-block oversize VIRE_AUTH_TOKEN="$(python3 -c 'print("A"*5000)')"
+run_case oversize-present oversize VIRE_AUTH_TOKEN=test-block-token1
 echo "post-block-auth native ok"

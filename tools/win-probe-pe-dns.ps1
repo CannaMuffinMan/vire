@@ -1,4 +1,4 @@
-# CouchStation probe: PE DNS. PS 5.1. No installs. < 2 min.
+# Windows proof PC probe: PE DNS. PS 5.1. No installs. < 2 min.
 # powershell.exe -NoProfile -File tools/win-probe-pe-dns.ps1
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -6,7 +6,7 @@ Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-host-info.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 
 Write-Output "probe_pe_dns head $((git rev-parse HEAD).Trim())"
 $dll = Join-Path $Root "bin/Release/net10.0/vire.dll"

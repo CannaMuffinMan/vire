@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Fail-before / pass-after for unauth Go sidecar routes (rpc-portal-go,
-# edge-go, dev-portal-go, fcgbds-dashboard-go) vs host listen and native ELF.
 # Does not dial production, Railway, Stripe, or databases. Loopback only.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,7 +7,7 @@ export PATH="${HOME}/.dotnet:${PATH:-}"
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
 export VIRE_HEADLESS=1
 unset VIRE_BUDGET || true
-unset FCG_API_TOKEN || true
+unset VIRE_API_TOKEN || true
 
 AFTER_SHA="$(git rev-parse HEAD)"
 BASE_SHA="6693e0e5"
@@ -314,21 +312,6 @@ run_slice() {
 
 echo "pass_after_sha $AFTER_SHA fail_before_base $BASE_SHA"
 
-rpc_contracts=(
-  "$CONTRACT_ROOT/rpc-portal-go/api-health.json"
-  "$CONTRACT_ROOT/rpc-portal-go/api-capabilities.json"
-  "$CONTRACT_ROOT/rpc-portal-go/api-rpc.json"
-  "$CONTRACT_ROOT/rpc-portal-go/api-transfer.json"
-  "$CONTRACT_ROOT/rpc-portal-go/api-dev-auth.json"
-  "$CONTRACT_ROOT/rpc-portal-go/api-dev-auth-post.json"
-  "$CONTRACT_ROOT/rpc-portal-go/api-dev-breach-status.json"
-  "$CONTRACT_ROOT/rpc-portal-go/dist-missing.json"
-  "$CONTRACT_ROOT/rpc-portal-go/not-found.json"
-  "$CONTRACT_ROOT/rpc-portal-go/method-not-allowed.json"
-)
-# parse_only: api-holdings-unconfigured.json api-holdings-empty.json api-holdings-rate-limited.json dist-sandbox.json
-run_slice rpcportal "$GUEST_DIR/rpc-portal-go-fail.vire" "$GUEST_DIR/rpc-portal-go.vire" "${rpc_contracts[@]}"
-
 edge_contracts=(
   "$CONTRACT_ROOT/edge-go/healthz.json"
   "$CONTRACT_ROOT/edge-go/not-found.json"
@@ -341,32 +324,5 @@ maint_contracts=(
   "$CONTRACT_ROOT/edge-go/maintenance.json"
 )
 run_slice edgemaint "$GUEST_DIR/edge-go-fail.vire" "$GUEST_DIR/edge-go-maintenance.vire" "${maint_contracts[@]}"
-
-dev_contracts=(
-  "$CONTRACT_ROOT/dev-portal-go/dist-missing.json"
-  "$CONTRACT_ROOT/dev-portal-go/session-unauth.json"
-  "$CONTRACT_ROOT/dev-portal-go/session-post-unauth.json"
-)
-# parse_only: dist-sandbox.json
-run_slice devportal "$GUEST_DIR/dev-portal-go-fail.vire" "$GUEST_DIR/dev-portal-go.vire" "${dev_contracts[@]}"
-
-dash_contracts=(
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/api-health.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/api-challenge.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/api-challenge-verify.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/api-events.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/api-events-detailed.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/api-stats.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/api-stats-detailed.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/api-reviewers-heartbeat.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/api-stream-wall-status.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/api-stream-wall-tilt.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/dist-missing.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/not-found.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/obs-redirect.json"
-  "$CONTRACT_ROOT/fcgbds-dashboard-go/bot-test-transparency-obs.json"
-)
-# parse_only: dist-sandbox.json
-run_slice dash "$GUEST_DIR/fcgbds-dashboard-go-fail.vire" "$GUEST_DIR/fcgbds-dashboard-go.vire" "${dash_contracts[@]}"
 
 echo "rebuild unauth sidecar diff ok"

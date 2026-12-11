@@ -6,7 +6,7 @@ export PATH="${HOME}/.dotnet:${PATH:-}"
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
 export VIRE_HEADLESS=1
 unset VIRE_BUDGET || true
-unset FCG_API_TOKEN || true
+unset VIRE_API_TOKEN || true
 unset JWT_SECRET || true
 
 VIRE_DLL="$ROOT/bin/Release/net10.0/vire.dll"
@@ -24,14 +24,7 @@ PY
 }
 
 cp "$ROOT/src/http-client.vire" "$ROOT/src/rt-crypto.vire" "$ROOT/src/dist-static.vire" "$ROOT/src/portal-jwt.vire" \
-  "$ROOT/tests/rebuild/guests/dev-portal-go.vire" "$ROOT/tests/rebuild/guests/location-field-go.vire" "$STAGE/"
-python3 - "$ROOT/tests/rebuild/guests/landing-go.vire" "$STAGE/landing-go.vire" <<'PY'
-from pathlib import Path
-import sys
-text = Path(sys.argv[1]).read_text()
-text = text.replace("listen with 18080", "listen with 0")
-Path(sys.argv[2]).write_text(text)
-PY
+  "$ROOT/tests/rebuild/guests/location-field-go.vire" "$STAGE/"
 
 compile_guest() {
   local stem="$1"
@@ -41,8 +34,6 @@ compile_guest() {
   chmod +x "$STAGE/${stem}.elf"
 }
 
-compile_guest dev-portal-go
-compile_guest landing-go
 compile_guest location-field-go
 
 run_listen() {
@@ -149,14 +140,6 @@ if bad:
 print("match", label, Path(sys.argv[3]).name)
 PY
 }
-
-read DEV_PID DEV_PORT < <(run_listen dev "$STAGE/dev-portal-go.elf")
-check_cases "$DEV_PORT" native "$ROOT/tests/rebuild/contracts/dev-portal-go-auth.json" "session_login_redirect"
-stop_guest "$DEV_PID"
-
-read LAND_PID LAND_PORT < <(run_listen land "$STAGE/landing-go.elf")
-check_cases "$LAND_PORT" native "$ROOT/tests/rebuild/contracts/landing-go/redirects.json" "get_sop_checkin,get_sop_report,get_partnership,get_sop_media-lab"
-stop_guest "$LAND_PID"
 
 read FIELD_PID FIELD_PORT < <(run_listen field "$STAGE/location-field-go.elf")
 check_cases "$FIELD_PORT" native "$ROOT/tests/rebuild/contracts/location-field-go.json"

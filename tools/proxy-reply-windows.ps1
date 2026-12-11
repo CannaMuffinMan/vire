@@ -1,4 +1,4 @@
-# CouchStation Windows PE: listen + proxy_reply must match host (not empty HTTP).
+# Windows PE: listen + proxy_reply must match host (not empty HTTP).
 # This Linux agent cannot execute PE. Do not claim PE proof from this run.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -6,7 +6,7 @@ Set-Location $Root
 . (Join-Path $PSScriptRoot "native-host-info.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 
 $AfterSha = (git rev-parse HEAD).Trim()
 $FailBefore = "962be3ac7b8c9979579a9531f11cb2356d141814"

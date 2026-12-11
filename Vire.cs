@@ -3272,7 +3272,7 @@ sealed class Program
 
     public static bool HeaderTokenMatches(string head, string expected)
     {
-        return HeaderSecretMatches(head, "X-FCG-Token", null, expected);
+        return HeaderSecretMatches(head, "X-Api-Token", null, expected);
     }
 
     public static bool HeaderBearerMatches(string head, string expected)

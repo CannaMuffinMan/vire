@@ -15,26 +15,15 @@ public class RebuildSidecarContractTests
         Assert.Contains("ContentTypeOf", listen);
         Assert.Contains("text/plain; charset=utf-8", listen);
 
-        Check(root, "fcgbds-health.json", "fcgbds-health.vire", "fcgbds-fail.vire", "/health", "fcgbds-core");
-        Check(root, "fcgbc-pending.json", "fcgbc-pending.vire", "fcgbc-fail.vire", "/pending-transactions", "[]");
-        Check(root, "cpa-health.json", "cpa-health.vire", "cpa-fail.vire", "/health", "ok");
+        Check(root, "plain-health.json", "plain-health.vire", "plain-health-fail.vire", "/health", "ok\\n");
         Check(root, "rpc-health.json", "rpc-health.vire", "rpc-fail.vire", "/api/health", "\\\"ok\\\":true");
         Check(root, "api-healthz.json", "api-healthz.vire", "api-fail.vire", "/healthz", "\\\"live\\\":true");
 
-        string cpa = File.ReadAllText(Path.Combine(root, "tests", "rebuild", "contracts", "cpa-health.json"));
-        using JsonDocument doc = JsonDocument.Parse(cpa);
+        string plain = File.ReadAllText(Path.Combine(root, "tests", "rebuild", "contracts", "plain-health.json"));
+        using JsonDocument doc = JsonDocument.Parse(plain);
         JsonElement c = doc.RootElement.GetProperty("cases")[0];
         Assert.Equal("text/plain; charset=utf-8", c.GetProperty("headers").GetProperty("content-type").GetString());
         Assert.Equal("ok\n", c.GetProperty("body").GetString());
-
-        string fcgbds = File.ReadAllText(Path.Combine(root, "tests", "rebuild", "contracts", "fcgbds-health.json"));
-        using JsonDocument d2 = JsonDocument.Parse(fcgbds);
-        JsonElement fields = d2.RootElement.GetProperty("cases")[0].GetProperty("body_fields");
-        Assert.True(fields.GetProperty("ok").GetBoolean());
-        Assert.Equal("fcgbds-core", fields.GetProperty("service").GetString());
-        Assert.False(fields.GetProperty("paymentsEnabled").GetBoolean());
-        Assert.False(d2.RootElement.GetProperty("cases")[0].TryGetProperty("body", out _));
-
         Assert.True(File.Exists(Path.Combine(root, "tools", "rebuild-sidecar-diff.sh")));
     }
 

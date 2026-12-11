@@ -3,5 +3,5 @@
   "path": "/health",
   "status": 200,
   "contentType": "application/json",
-  "body": {"ok": true, "service": "fcgcpa", "payments": false}
+  "body": {"ok": true, "service": "demo", "payments": false}
 }

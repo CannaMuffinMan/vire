@@ -149,7 +149,7 @@ public class NativeWsTests
             };
             psi.Environment["VIRE_HEADLESS"] = "1";
             psi.Environment.Remove("VIRE_BUDGET");
-            psi.Environment.Remove("FCG_API_TOKEN");
+            psi.Environment.Remove("VIRE_API_TOKEN");
             using (Process guest = Process.Start(psi))
             {
                 int port = 0;

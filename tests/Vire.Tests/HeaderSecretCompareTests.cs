@@ -11,7 +11,7 @@ public class HeaderSecretCompareTests
         Assert.Equal(280, a.Length);
         Assert.Equal(280, b.Length);
         Assert.False(Program.HeaderTokenMatches(
-            "GET /x HTTP/1.1\r\nX-FCG-Token: " + a + "\r\n\r\n", b));
+            "GET /x HTTP/1.1\r\nX-Api-Token: " + a + "\r\n\r\n", b));
         Assert.False(Program.HeaderBearerMatches(
             "POST /block HTTP/1.1\r\nAuthorization: Bearer " + a + "\r\n\r\n", b));
         Assert.True(Program.HeaderBearerMatches(
@@ -26,7 +26,7 @@ public class HeaderSecretCompareTests
         Assert.Equal(5000, a.Length);
         Assert.Equal(5000, b.Length);
         Assert.False(Program.HeaderTokenMatches(
-            "GET /x HTTP/1.1\r\nX-FCG-Token: " + a + "\r\n\r\n", b));
+            "GET /x HTTP/1.1\r\nX-Api-Token: " + a + "\r\n\r\n", b));
         Assert.False(Program.HeaderBearerMatches(
             "POST /block HTTP/1.1\r\nAuthorization: Bearer " + a + "\r\n\r\n", b));
         Assert.True(Program.HeaderBearerMatches(
@@ -38,7 +38,7 @@ public class HeaderSecretCompareTests
     {
         string want = new string('A', 32);
         Assert.False(Program.HeaderTokenMatches(
-            "GET /x HTTP/1.1\r\nX-FCG-Token: " + want + "x\r\n\r\n", want));
+            "GET /x HTTP/1.1\r\nX-Api-Token: " + want + "x\r\n\r\n", want));
     }
 
     [Fact]

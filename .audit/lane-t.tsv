@@ -2,6 +2,6 @@ ts	phase	decision	why	evidence	result
 2026-11-29T05:20:06Z	start	lane T harness regressions toolchains	unattended figure-it-out	user_query	open
 2026-11-29T05:20:06Z	frame	predicate: logs capture cmd+stdio+exit; json-map/parse-array compile PE; 4 xUnit pass with real SDK/NDK/mingw; gen1=999424	prove-it-works on real artifacts	ROLLUP.md	framed
 2026-11-29T05:20:06Z	bisect	Linux compile-native and unicorn PASS at ae6b981 for json-map/parse-array	compiler not the Windows exit 1	tools/json-map-parse-array-check.sh	VERIFIED linux pass
-2026-11-29T05:20:06Z	harness	PS 5.1 Byte[] indexer still in Convert-HexToExe; LASTEXITCODE after and-exec	same class of fault #169 already named	tools/couchstation-windows-all.ps1	fixed via Compile-VireNative+SetValue
+2026-11-29T05:20:06Z	harness	PS 5.1 Byte[] indexer still in Convert-HexToExe; LASTEXITCODE after and-exec	same class of fault #169 already named	tools/windows-proof-all.ps1	fixed via Compile-VireNative+SetValue
 2026-11-29T05:20:06Z	toolchains	installed OpenJDK, mingw, SDK 35, NDK 27.2 via setup-linux-toolchains.sh	do not skip the four tests	data/linux-toolchains.env	Apk Driver Android Toolchain passed
 2026-11-29T05:20:06Z	verify	xUnit 297+1 bcrypt; gen1=gen2 sha e48deed... gen1 999424	caps unchanged	tools/native-elf-selfhost.sh	tests green

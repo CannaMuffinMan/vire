@@ -1,6 +1,6 @@
 ~ JSON decode/encode for API guests. Same source on host interpreter and
 ~ native gen1 PE (no kind). Caps stay 100000 / 1e6 / depth 16
-~ (stricter than host parse 256 so FCG routes fail with schema_check).
+~ (stricter than host parse 256 so unknown routes fail with schema_check).
 ~
 ~ Numbers: JSON integers in 0..2147483647, or negative with the same
 ~ magnitude, become Vire whole numbers. -0 becomes 0. Any fraction,
