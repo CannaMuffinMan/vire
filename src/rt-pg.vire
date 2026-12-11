@@ -2,14 +2,11 @@
 ~ TLS: SSLRequest then tls_wrap (sslmode require / verify-full). No DNS.
 ~ Auth: AuthenticationOk (trust), cleartext PasswordMessage, SCRAM-SHA-256
 ~ and SCRAM-SHA-256-PLUS (RFC 5802 gs2 / RFC 7677 / RFC 5929).
-~ HMAC-SHA-256 via native `hash` / Latin-1 guest bytes; PBKDF2 iteration
-~ cap 8192 so a hostile server cannot burn the 5M step budget.
+~ PBKDF2-HMAC-SHA256 uses builtin hmac. Iteration cap is pg_max_iter.
 ~ On TLS, PLUS uses tls-server-end-point from the handshake leaf
 ~ (tls_peer_cert) or an optional leaf PEM. Hash is RFC 5929: SHA-256
 ~ unless the cert signature hash is SHA-384 or SHA-512. tls-unique is
-~ used only when conn.cbind_name is already set. No silent downgrade.
-~ Prove scripts set scram_iterations=32; default 4096 is the same
-~ protocol and stays under the cap if the guest xor loop is later nativized.
+~ used only when conn.cbind_name is already set.
 ~ Caps stay 32MB / 100000 / 5M. Recv cap 1000000. Message length fail-closed.
 
 define pg_tab
@@ -190,12 +187,20 @@ define pg_read with conn
   end
   let buf be conn at "buf"
   let tab be conn at "tab"
-  let got be pg_take with buf, tab
-  if (got at "ok") == false
-    put (got at "why") into conn at "why"
+  let ln be pg_u32be with buf, 1, tab
+  if ln == none
+    put "truncated" into conn at "why"
     return none
   end
-  if not (pg_fill with conn, ((length with (got at "p")) + 5))
+  if ln < 4
+    put "bad length" into conn at "why"
+    return none
+  end
+  if ln > (pg_max_msg)
+    put "oversize" into conn at "why"
+    return none
+  end
+  if not (pg_fill with conn, (ln + 1))
     return none
   end
   let buf be conn at "buf"
@@ -241,7 +246,7 @@ end
 define pg_startup with user, db
   let z be chr with 0
   let body be pg_be32 with 196608
-  let body be body + "user" + z + user + z + "database" + z + db + z + z
+  let body be body + "user" + z + user + z + "database" + z + db + z + "client_encoding" + z + "UTF8" + z + z
   return (pg_be32 with ((length with body) + 4)) + body
 end
 
@@ -333,6 +338,74 @@ define pg_hmac with key, msg, tab
   return pg_sha with (op + inner)
 end
 
+define pg_xor4 with a, b
+  let r be 0
+  let p be 1
+  let i be 0
+  while i < 4
+    let ab be a % 2
+    let bb be b % 2
+    if ab != bb
+      let r be r + p
+    end
+    let a be idiv with a, 2
+    let b be idiv with b, 2
+    let p be p + p
+    let i be i + 1
+  end
+  return r
+end
+
+define pg_nib_tab
+  let tab be []
+  let a be 0
+  while a < 16
+    let b be 0
+    while b < 16
+      push with tab, (pg_xor4 with a, b)
+      let b be b + 1
+    end
+    let a be a + 1
+  end
+  return tab
+end
+
+define pg_xor_byte with nib, x, y
+  let xh be idiv with x, 16
+  let xl be x % 16
+  let yh be idiv with y, 16
+  let yl be y % 16
+  let hi be nib at ((xh * 16) + yh)
+  let lo be nib at ((xl * 16) + yl)
+  return (hi * 16) + lo
+end
+
+define pg_xor32 with nib, a, b
+  return [(pg_xor_byte with nib, (a at 0), (b at 0)), (pg_xor_byte with nib, (a at 1), (b at 1)), (pg_xor_byte with nib, (a at 2), (b at 2)), (pg_xor_byte with nib, (a at 3), (b at 3)), (pg_xor_byte with nib, (a at 4), (b at 4)), (pg_xor_byte with nib, (a at 5), (b at 5)), (pg_xor_byte with nib, (a at 6), (b at 6)), (pg_xor_byte with nib, (a at 7), (b at 7)), (pg_xor_byte with nib, (a at 8), (b at 8)), (pg_xor_byte with nib, (a at 9), (b at 9)), (pg_xor_byte with nib, (a at 10), (b at 10)), (pg_xor_byte with nib, (a at 11), (b at 11)), (pg_xor_byte with nib, (a at 12), (b at 12)), (pg_xor_byte with nib, (a at 13), (b at 13)), (pg_xor_byte with nib, (a at 14), (b at 14)), (pg_xor_byte with nib, (a at 15), (b at 15)), (pg_xor_byte with nib, (a at 16), (b at 16)), (pg_xor_byte with nib, (a at 17), (b at 17)), (pg_xor_byte with nib, (a at 18), (b at 18)), (pg_xor_byte with nib, (a at 19), (b at 19)), (pg_xor_byte with nib, (a at 20), (b at 20)), (pg_xor_byte with nib, (a at 21), (b at 21)), (pg_xor_byte with nib, (a at 22), (b at 22)), (pg_xor_byte with nib, (a at 23), (b at 23)), (pg_xor_byte with nib, (a at 24), (b at 24)), (pg_xor_byte with nib, (a at 25), (b at 25)), (pg_xor_byte with nib, (a at 26), (b at 26)), (pg_xor_byte with nib, (a at 27), (b at 27)), (pg_xor_byte with nib, (a at 28), (b at 28)), (pg_xor_byte with nib, (a at 29), (b at 29)), (pg_xor_byte with nib, (a at 30), (b at 30)), (pg_xor_byte with nib, (a at 31), (b at 31))]
+end
+
+define pg_bytes with raw, tab
+  let out be []
+  let i be 0
+  let n be length with raw
+  while i < n
+    push with out, (pg_u8 with (raw at i), tab)
+    let i be i + 1
+  end
+  return out
+end
+
+define pg_from_bytes with raw
+  let out be ""
+  let i be 0
+  let n be length with raw
+  while i < n
+    let out be out + (chr with (raw at i))
+    let i be i + 1
+  end
+  return out
+end
+
 define pg_pbkdf2 with secret, salt, rounds, tab
   if rounds < 1
     return none
@@ -340,25 +413,24 @@ define pg_pbkdf2 with secret, salt, rounds, tab
   if rounds > (pg_max_iter)
     return none
   end
-  let block be salt + (pg_be32 with 1)
-  let u be pg_hmac with secret, block, tab
-  if u == none
+  let nib be pg_nib_tab
+  let pw be pg_bytes with secret, tab
+  let msg be pg_bytes with (salt + (pg_be32 with 1)), tab
+  let u be hmac with pw, msg
+  if (length with u) != 32
     return none
   end
   let t be u
   let i be 1
   while i < rounds
-    let u be pg_hmac with secret, u, tab
-    if u == none
+    let u be hmac with pw, u
+    if (length with u) != 32
       return none
     end
-    let t be pg_xor_raw with t, u, tab
-    if t == none
-      return none
-    end
+    let t be pg_xor32 with nib, t, u
     let i be i + 1
   end
-  return t
+  return pg_from_bytes with t
 end
 
 define pg_b64tab
@@ -518,17 +590,20 @@ define pg_scram_gs2 with name
 end
 
 define pg_scram_select with tls, scram, plus, haveBind, bindName
-  if plus == 1
-    if (tls == 1) and (haveBind == 1)
-      return {"ok": true, "why": "", "mech": "SCRAM-SHA-256-PLUS", "gs2": (pg_scram_gs2 with bindName), "plus": 1}
-    end
-    if tls == 1
+  if tls == 1
+    if plus == 1
+      if haveBind == 1
+        return {"ok": true, "why": "", "mech": "SCRAM-SHA-256-PLUS", "gs2": (pg_scram_gs2 with bindName), "plus": 1}
+      end
       return {"ok": false, "why": "channel binding", "mech": "", "gs2": "", "plus": 0}
     end
-    if scram != 1
-      return {"ok": false, "why": "channel binding", "mech": "", "gs2": "", "plus": 0}
+    if scram == 1
+      return {"ok": false, "why": "auth downgrade", "mech": "", "gs2": "", "plus": 0}
     end
-    return {"ok": true, "why": "", "mech": "SCRAM-SHA-256", "gs2": "n,,", "plus": 0}
+    return {"ok": false, "why": "unsupported SASL", "mech": "", "gs2": "", "plus": 0}
+  end
+  if (plus == 1) and (scram != 1)
+    return {"ok": false, "why": "channel binding", "mech": "", "gs2": "", "plus": 0}
   end
   if scram != 1
     return {"ok": false, "why": "unsupported SASL", "mech": "", "gs2": "", "plus": 0}
