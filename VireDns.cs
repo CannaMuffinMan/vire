@@ -17,6 +17,11 @@ static class VireDns
     internal const int TypeA = 1;
     internal const int TypeAaaa = 28;
     internal const int ClassIn = 1;
+    const int KindRetry = 0;
+    const int KindFail = 1;
+    const int KindAddr = 2;
+    const int KindNx = 3;
+    const int KindCname = 4;
 
     internal static Func<string, List<string>> LookupHook;
 
@@ -55,7 +60,7 @@ static class VireDns
             {
                 int qtype = qi == 0 ? TypeA : TypeAaaa;
                 int kind = Ask(server, name, qtype, found, ref cname);
-                if (kind == 3)
+                if (kind == KindNx)
                     throw new VireError("no such name", line, column);
             }
             if (found.Count > 0) return found;
@@ -75,21 +80,20 @@ static class VireDns
         return false;
     }
 
-    // 0 retry, 1 this qtype failed, 2 addresses, 3 NXDOMAIN on A, 4 CNAME only.
     static int Ask(IPEndPoint server, string name, int qtype, List<string> found, ref string cname)
     {
         for (int attempt = 0; attempt < 2; attempt++)
         {
             int id = NewId();
             byte[] query = BuildQuery(name, id, qtype);
-            if (query == null) return 1;
+            if (query == null) return KindFail;
             byte[] ans = ExchangeUdp(server, query);
             if (ans == null) continue;
             List<string> extra = new List<string>();
             string cn = null;
             int kind = Consume(ans, id, qtype, extra, ref cn);
-            if (kind == 0) continue;
-            if (kind == 2 || kind == 4)
+            if (kind == KindRetry) continue;
+            if (kind == KindAddr || kind == KindCname)
             {
                 for (int i = 0; i < extra.Count && found.Count < MaxAnswers; i++)
                     found.Add(extra[i]);
@@ -97,38 +101,38 @@ static class VireDns
             }
             return kind;
         }
-        return 1;
+        return KindFail;
     }
 
     static int Consume(byte[] pkt, int wantId, int qtype, List<string> into, ref string cname)
     {
         int len = pkt.Length;
-        if (len < 12 || len > MaxPacket) return 0;
+        if (len < 12 || len > MaxPacket) return KindRetry;
         int id = (pkt[0] << 8) | pkt[1];
-        if (id != wantId) return 0;
+        if (id != wantId) return KindRetry;
         int flags = (pkt[2] << 8) | pkt[3];
-        if ((flags & 0x8000) == 0) return 0;
-        if ((flags & 0x7800) != 0) return 0;
+        if ((flags & 0x8000) == 0) return KindRetry;
+        if ((flags & 0x7800) != 0) return KindRetry;
         int rcode = flags & 0x000F;
-        if (rcode == 3) return qtype == TypeA ? 3 : 1;
-        if (rcode != 0) return 1;
+        if (rcode == 3) return qtype == TypeA ? KindNx : KindFail;
+        if (rcode != 0) return KindFail;
         int qd = (pkt[4] << 8) | pkt[5];
         int an = (pkt[6] << 8) | pkt[7];
-        if (qd != 1 || an < 0 || an > MaxAnswers) return 0;
+        if (qd != 1 || an < 0 || an > MaxAnswers) return KindRetry;
         int off = SkipName(pkt, len, 12);
-        if (off < 0 || off > len - 4) return 0;
+        if (off < 0 || off > len - 4) return KindRetry;
         off += 4;
         int n = 0;
         int pushed = 0;
         while (n < an)
         {
             off = SkipName(pkt, len, off);
-            if (off < 0 || off > len - 10) return 0;
+            if (off < 0 || off > len - 10) return KindRetry;
             int typ = (pkt[off] << 8) | pkt[off + 1];
             int cls = (pkt[off + 2] << 8) | pkt[off + 3];
             int rdlen = (pkt[off + 8] << 8) | pkt[off + 9];
             off += 10;
-            if (rdlen < 0 || off > len - rdlen) return 0;
+            if (rdlen < 0 || off > len - rdlen) return KindRetry;
             if (cls == ClassIn && typ == qtype)
             {
                 string addr = FormatRdata(pkt, off, rdlen, typ);
@@ -142,15 +146,15 @@ static class VireDns
             {
                 int endOff;
                 string cn = ReadName(pkt, len, off, out endOff);
-                if (cn == null || endOff < off || endOff > off + rdlen) return 0;
+                if (cn == null || endOff < off || endOff > off + rdlen) return KindRetry;
                 cname = cn;
             }
             off += rdlen;
             n++;
         }
-        if (pushed > 0) return 2;
-        if (cname != null) return 4;
-        return 1;
+        if (pushed > 0) return KindAddr;
+        if (cname != null) return KindCname;
+        return KindFail;
     }
 
     internal static string ReadName(byte[] pkt, int len, int off, out int endOff)

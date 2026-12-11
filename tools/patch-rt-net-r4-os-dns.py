@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Packed r4 OS DNS: resolv.conf, rdtsc, retry, CNAME, AAAA, NXDOMAIN.
-
-Assembles tools/dns-os-walk.s and appends it. Internal blob jumps are
-rewritten here. Calls to rt_alloc, rt_push, and rt_fail stay as packed
-fixups. Same-size sites in the existing blob are patched in place.
-"""
 import struct
 import subprocess
 from pathlib import Path
@@ -110,8 +104,6 @@ def main():
         raise SystemExit("blob length %d" % len(blob))
     pins = load_recs(SRC / "rt-net-r4-pins.txt")
     fixes = load_recs(SRC / "rt-net-r4-fixes.txt")
-    # names in the pins file are the OLD list. Resolve pins before appending names
-    # by reading the file's current names, then map.
     old_names = names_r4(text_src)
     def old_pin(nm):
         return pin_off(pins, old_names, nm)
@@ -155,7 +147,6 @@ def main():
         "blob_epi": epi,
     }
     fix_names = {"rt_alloc", "rt_push", "rt_fail", "msg_nx"}
-    # names list includes the new ones so index() works for msg_nx etc.
     for off, sym in relocs:
         if sym in abs_sym:
             target = abs_sym[sym]
@@ -168,7 +159,6 @@ def main():
         else:
             raise SystemExit("unexpected reloc " + sym)
 
-    # In-place patches.
     blob[id_site : id_site + 6] = b"\x0f\x31\x90\x90\x90\x90"
     blob[0x28E0] = 0x78
     scan_at = base + syms["dns_scan"]
@@ -192,7 +182,6 @@ def main():
     rel = (timeout_at - (jle_disp + 4)) & 0xFFFFFFFF
     blob[jle_disp : jle_disp + 4] = pack_u32(rel)
 
-    # Retarget packed fixes. Drop the timeout jle so the disp above sticks.
     dns_ns_id = old_names.index("dns_ns")
     dns_parse_id = old_names.index("dns_parse")
     init_id = names.index("dns_init")
@@ -222,7 +211,6 @@ def main():
     new_pins.append((base + syms["dns_init"], init_id))
     new_pins.append((base + syms["dns_take"], take_id))
 
-    # Keep the 127.0.0.1 bind bytes.
     needle = bytes([0xC6, 0x45, 0xB4, 0x7F, 0xC6, 0x45, 0xB5, 0, 0xC6, 0x45, 0xB6, 0, 0xC6, 0x45, 0xB7, 1])
     if needle not in blob:
         raise SystemExit("loopback bind bytes dropped")

@@ -1,7 +1,6 @@
 .intel_syntax noprefix
 .text
 
-# rsi = dotted IPv4. eax = little-endian address, or 0.
 .globl parse_ip
 parse_ip:
     xor eax, eax
@@ -47,7 +46,6 @@ pi_bad:
     xor eax, eax
     ret
 
-# eax = byte count. Buffer is [rbp-128]. Jump to blob_epi with eax=ip, edx=53, or both 0.
 .globl dns_scan
 dns_scan:
     mov r8d, eax
@@ -153,7 +151,6 @@ sc_fail:
 nsneedle:
     .ascii "nameserver"
 
-# Called in place of dns_ns. eax/edx still hold the result on return.
 .globl dns_init
 dns_init:
     sub rsp, 8
@@ -197,7 +194,6 @@ dns_timeout:
     mov dword ptr [rbp-0x58], 0
     jmp decide_retry
 
-# jmp target. rcx=pkt edx=len. r8d id is also in [rbp-0x20]. r9d qtype is [rbp-0x60].
 .globl dns_take
 dns_take:
     mov [rbp-0x48], rcx
@@ -369,7 +365,6 @@ take_bad:
     mov dword ptr [rbp-0x58], 0
     jmp decide
 
-# rcx = 16 address bytes. rdx = text on return. Preserves nothing the caller still needs in regs.
 fmt_aaaa:
     mov rsi, rcx
     mov ecx, 64
@@ -428,7 +423,6 @@ fa_done:
     mov rdx, r8
     ret
 
-# rcx pkt, edx len, r8d name offset. rax = text or 0.
 decode_cname:
     mov r11, rcx
     mov r10d, edx
@@ -506,7 +500,6 @@ dc_fail:
     xor eax, eax
     ret
 
-# rsi and rdi are texts. eax=1 if equal.
 eq_text:
     mov rax, [rsi]
     cmp rax, [rdi]

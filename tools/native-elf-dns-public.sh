@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Resolve one.one.one.one and an NXDOMAIN name with the OS resolver.
-# Does not set VIRE_DNS and does not write data/vire-dns.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"

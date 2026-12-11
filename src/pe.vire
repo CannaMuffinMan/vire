@@ -421,9 +421,6 @@ define finishImage with image, labels, fixes, hints, ilts, iats
     let image be poke32 with image, (u + 61), ((labels at "dns_pre_sk") - (u + 65))
     put 144 into image at (u + 65)
   end
-  ~ Prefer VIRE_DNS (colon host:port). Missing env uses GetNetworkParams
-  ~ in dns_ns_env_def (iphlpapi). Do not poke that label to dns_x_ns.
-  ~ Guest TCP connect stays loopback-only. DNS UDP may use port 53.
   let image be pokeJmpTo with image, labels, "dns_ns_cf", "dns_ns_env"
   let image be pokeJmpTo with image, labels, "dns_ns_win", "dns_ns_env"
   let image be pokeJmpTo with image, labels, "dns_r_fail", "dns_fail_print"
