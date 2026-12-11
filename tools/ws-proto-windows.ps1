@@ -98,7 +98,14 @@ try {
     $wss = Start-Listener $wssExe
     try {
         & python tools/ws_proto.py server-suite $wss.Port 1 (Join-Path $Root "data/ws-ci-cert.pem")
-        if ($LASTEXITCODE -ne 0) { throw "wss suite failed" }
+        if ($LASTEXITCODE -ne 0) {
+            $wssLog = ""
+            $wssOut = Join-Path $Root "data/ws-wss-echo.exe.out"
+            $wssErr = Join-Path $Root "data/ws-wss-echo.exe.err"
+            if (Test-Path $wssOut) { $wssLog += (Get-Content -Raw $wssOut -ErrorAction SilentlyContinue) }
+            if (Test-Path $wssErr) { $wssLog += (Get-Content -Raw $wssErr -ErrorAction SilentlyContinue) }
+            throw "wss suite failed: $wssLog"
+        }
     } finally {
         Stop-Process -Id $wss.Proc.Id -Force -ErrorAction SilentlyContinue
     }

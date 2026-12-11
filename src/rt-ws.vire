@@ -695,7 +695,7 @@ define emitWsListen with image, fixes, labels
 
   pin with labels, "ws_readn", image
   emitPro with image
-  emitList with image, [72, 137, 85, 248, 72, 137, 77, 240, 72, 199, 69, 232, 0, 0, 0, 0]
+  emitList with image, [72, 137, 85, 248, 72, 137, 77, 240, 72, 199, 69, 232, 0, 0, 0, 0, 72, 199, 69, 224, 0, 0, 0, 0]
   pin with labels, "ws_rn", image
   emitCallTo with image, fixes, "rt_note_wait"
   emitList with image, [72, 139, 69, 232, 72, 59, 69, 240, 15, 131]
@@ -705,9 +705,15 @@ define emitWsListen with image, fixes, labels
   emitList with image, [72, 139, 85, 248, 72, 3, 85, 232, 76, 139, 69, 240, 76, 43, 69, 232, 69, 49, 201]
   let image be emitIat with image, fixes, "iat_rv"
   emitList with image, [133, 192, 15, 142]
-  emitRel with image, fixes, "ws_rnn"
+  emitRel with image, fixes, "ws_rn0"
   emitList with image, [72, 99, 192, 72, 1, 69, 232]
   emitJmpTo with image, fixes, "ws_rn"
+  pin with labels, "ws_rn0", image
+  ~ SChannel can fail one decrypt on leftover state and then recv the frame.
+  ~ Four tries, then it is a real close. [rbp-32] is the try count.
+  emitList with image, [72, 255, 69, 224, 72, 131, 125, 224, 4, 15, 140]
+  emitRel with image, fixes, "ws_rn"
+  emitJmpTo with image, fixes, "ws_rnn"
   pin with labels, "ws_rny", image
   emitList with image, [184, 1, 0, 0, 0]
   emitEpi with image
