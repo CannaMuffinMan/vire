@@ -15,7 +15,7 @@ Vire has four runtimes.
 | Native Linux ELF | Native gen1 from `src/elf.vire`. The file is `data/gen1.elf`. Job `native-elf-linux` in `.github/workflows/native-elf.yml` runs `tools/native-elf-selfhost.sh`. |
 | VC bytecode | Sealed `VC2` file with magic `VIRE-VC2`. Not a PE or an ELF. Section 14 describes the seal. Job `selfhost` in `.github/workflows/check.yml` runs `tools/selfhost-check.sh`. That script checks sealed `.vc` stages. |
 
-Linux PE is unsupported. Job `native-selfhost-windows` in `.github/workflows/check.yml` runs on `windows-latest`.
+Linux does not execute the PE. `tools/native-elf-selfhost.sh` still writes `data/gen1.pe`, checks the `MZ` header, and enforces the 999424-byte cap. Job `native-selfhost-windows` in `.github/workflows/check.yml` runs on `windows-latest` and is the job that executes a PE.
 
 `tools/native-selfhost-handoff.ps1` and `tools/native-elf-selfhost.sh` call `dotnet exec` on the interpreter to write `data/gen1.hex`. `tools/native-selfhost-handoff.ps1` then writes `data/gen1.exe`. `tools/native-elf-selfhost.sh` then writes `data/gen1.elf`.
 
@@ -127,7 +127,7 @@ for item in [1, 2, 3]
 end
 ```
 
-`skip` goes to the next pass of `while` or `for`. `stop` leaves the loop. Both are valid only inside a loop. A `while` that would run more than 100,000 passes is stopped. A program that performs more than 1,000,000 steps is stopped. The person who starts Vire may set `VIRE_BUDGET` from 1 to 5,000,000. Each `listen` request gets a fresh copy of that budget and a 5 second wall-clock deadline.
+`skip` goes to the next pass of `while` or `for`. `stop` leaves the loop. Both are valid only inside a loop. The default step cap is 1,000,000. The `while` pass cap is that same number. `VIRE_BUDGET` may set both from 1 to 5,000,000. A loop of 120,000 passes is allowed when `VIRE_BUDGET` is 5,000,000 (`WhilePassLimitFollowsStepBudget` in `tests/Vire.Tests/CrashTests.cs`). Each `listen` request gets a fresh copy of that budget and a 5 second wall-clock deadline. Section 14 is the full cap list.
 
 ## 5. Definitions
 
@@ -205,7 +205,7 @@ end
 
 ## 8. Files
 
-`read` and `write` stay inside the program folder. Absolute paths and `..` are refused. Vire will not write `.exe`, `.dll`, `.bat`, `.cmd`, `.ps1`, `.com`, `.scr`, `.vbs`, or `.msi`. A single file it reads or writes cannot exceed 1,000,000 characters. `write` creates missing folders under the program folder.
+`read` and `write` stay in `data/` or `site/` under the program folder. The check is `VirePaths.DataOrSite`. A path outside those two folders fails with `files stay in data or site` (`tests/Vire.Tests/PathSsrfTests.cs`). Absolute paths and `..` are refused. Vire will not write `.exe`, `.dll`, `.bat`, `.cmd`, `.ps1`, `.com`, `.scr`, `.vbs`, `.msi`, `.vire`, `.cs`, `.sh`, `.psm1`, `.lnk`, `.reg`, `.hta`, or `.jar`. A single file it reads or writes cannot exceed 1,000,000 characters. `write` creates missing folders on Windows. On Linux the parent folder must already exist (`VirePaths.WriteAllTextInside`).
 
 ```vire
 write with "data/note.txt", "hello"
@@ -226,11 +226,17 @@ say now
 
 `json` turns a Vire value into text. `parse` turns that text back into a value. `now` is the local time as `yyyy-MM-dd HH:mm:ss`, and it is a word of the language, so you can write `say now`. A definition that ends without `return` yields `none`. A definition with no parameters can be used by its bare name.
 
-`fetch with "https://example.com"` performs one HTTP GET. The address must start with `http://` or `https://`. The wait is at most 5 seconds, and the body is at most 1,000,000 bytes.
+`fetch with "https://example.com"` performs one HTTPS GET. A real host must be `https`. `http` fails with `fetch allows https only` unless the host is a test origin (`VireNet.DemandPublic`). The wait is at most 5 seconds, and the body is at most 1,000,000 bytes.
 
 In this section, native means the Native Windows x64 PE runtime or the Native Linux ELF runtime. That word does not mean the .NET interpreter.
 
-Native compiled programs use `tls_connect` / `tls_wrap` / `tls_send` / `tls_recv` / `tls_close` for outbound HTTPS and Postgres `sslmode=require`/`verify-full` on the loopback TCP path, and `tls_listen` with a cert/key under `data/` or `site/` to terminate TLS on the HTTP listener (see `docs/native-tls.md`). Certificate checks stay on. There is no flag that turns them off. Empty CA uses the system store. Native Windows PE TLS uses SChannel (prove execute on Windows proof PC).
+Native compiled programs use `tls_connect`, `tls_wrap`, `tls_send`, `tls_recv`, and `tls_close` for outbound TLS, and `tls_listen` with a cert and key under `data/` or `site/` to terminate TLS on the HTTP listener. See [docs/native-tls.md](docs/native-tls.md). Certificate checks stay on. There is no flag that turns them off. On the host and on Linux ELF, an empty CA uses the system store. A Windows PE empty CA fails closed (`docs/native-tls.md`). Native `tls_connect` and `connect` stay on `127.0.0.1`.
+
+The Postgres guest is `src/rt-pg.vire`. Linux CI job `native-pg16-linux` runs `tools/pg-prove-pg16.sh` against PostgreSQL 16 on `127.0.0.1`. Windows jobs `native-pg-windows` and `native-pg-tls-windows` use the in-tree stub. They do not install PostgreSQL.
+
+The Redis guest is `src/rt-redis.vire`. Job `native-redis-windows` runs `tools/redis-prove-windows.ps1` against a live `redis-server`. Job `native-redis-tls-windows` runs `tools/redis-tls-prove-windows.ps1` against a loopback TLS stub. `tools/redis-tls-prove-linux.sh` is not a workflow step.
+
+Native DNS is a UDP query to the operating-system resolver. It does not open TCP to the address it finds. See [docs/native-dns.md](docs/native-dns.md) and `tools/native-elf-dns-public.sh`.
 
 ## 10. Packages
 
@@ -334,9 +340,9 @@ A program cannot grant itself more steps. The default cap is 1,000,000. While-lo
 
 `listen` binds `127.0.0.1` only. It binds all interfaces solely when `VIRE_BIND` is `public` and `VIRE_API_TOKEN` is at least 16 characters. Tokens are never printed. `POST /block` always needs `Authorization: Bearer` matching `VIRE_AUTH_TOKEN` or, if that is unset, `VIRE_API_TOKEN`; both must be at least 16 characters, and a missing or short write secret is 401 with no append. `GET`/`HEAD` `/health`, `/info`, and `/chain` do not need a token. Other paths need `X-Api-Token` when `VIRE_API_TOKEN` is set. The compare does not stop at the first differing character. A token sitting in the body does not count. Headers must finish within 5 seconds (16 KB block, 8 KB request line). Bodies need `Content-Length`, at most 1 MB, and 10 seconds to arrive. Chunked encoding is refused. At most 64 requests run at once; extra connections get 503. Responses include `Content-Length`, `Connection: close`, and `X-Content-Type-Options: nosniff`. GET and HEAD of `site/` use the static rules in section 12. A path that contains `..` is refused.
 
-`fetch` and `post` allow `http` and `https` only, with no userinfo. Redirects are followed at most three times, and every hop is checked again. Localhost, private ranges, link-local, shared carrier space `100.64.0.0/10`, `198.18.0.0/15`, documentation prefixes, NAT64, 6to4, and IPv4 addresses hidden inside IPv6 are refused. The connect uses the address that was just checked. The body is capped at 1 MB while it streams.
+`fetch` and `post` refuse userinfo. A real host must be `https`. `http` fails with `fetch allows https only` unless the host is a test origin (`VireNet.DemandPublic`). Redirects are followed at most three times, and every hop is checked again. Localhost, private ranges, link-local, shared carrier space `100.64.0.0/10`, `198.18.0.0/15`, documentation prefixes, NAT64, 6to4, and IPv4 addresses hidden inside IPv6 are refused. The connect uses the address that was just checked. The body is capped at 1 MB while it streams.
 
-Paths use one `SafeName` gate (`SafePath`, `run`, `use`, `need`, writes, compiled file builtins). Refused: rooted paths, `..` segments, a segment ending in `.` or space, `:`, control characters, `<>"|?*`, Windows device names on every OS, and reparse points. Writes cannot create `.vire`, `.vc`, or executable/script extensions (`.js` in `site/` is still allowed). `run` and `use` stay out of `data/` and `site/`.
+Paths go through `VirePaths.CheckName` (`SafePath`, `run`, `use`, `need`, writes, compiled file builtins). The test name is `SafeNameRefusesTraversalAdsDevicesAndTrailingDots` in `tests/Vire.Tests/PathSsrfTests.cs`. Refused: rooted paths, `..` segments, a segment ending in `.` or space, `:`, control characters, `<>"|?*`, Windows device names on every OS, and reparse points. Writes cannot use an extension in `BlockedWriteExt` (`VirePaths.cs`). That list includes `.vire` and the executable and script extensions named in section 8. `.js` in `site/` is still allowed. `.vc` is not on the blocked list. A write whose path ends in `.vc` is sealed. `run` and `use` stay out of `data/` and `site/`.
 
 A compiled program is a `VC2` file: magic `VIRE-VC2`, version 2, a random 12-byte nonce, AES-256-GCM ciphertext, and a 16-byte tag. The `VC2` file is VC bytecode, not a native Windows x64 PE or a native Linux ELF. A seal key is required: environment `VIRE_SEAL_KEY` (base64 of exactly 32 bytes) or `--seal-key-file` pointing at 32 raw bytes or that same base64, outside the program folder. Missing or invalid key: exit 2, message `vire: a seal key is required (set VIRE_SEAL_KEY or --seal-key-file)`. The key is never printed. Allowed output: `seal key fingerprint` plus the first 8 hex characters of SHA-256 of the key. `vire keygen --out <path>` writes a new key file with owner-only permissions. An old XOR `.vc` is refused with `this .vc uses the old seal; recompile it`. A person who has your interpreter and your seal key can still study the program. The seal stops casual reading and casual patches. It does not stop every attack.
 
@@ -353,6 +359,6 @@ A compiled program is a `VC2` file: magic `VIRE-VC2`, version 2, a random 12-byt
 
 ## 16. Limits
 
-Vire is a general-purpose language for programs, files, packages, windows, and a local site. It does not ship a public package index, a phone store, or device-driver tooling. File and package access stays in the program folder so a sample cannot wander across the disk.
+Vire is a general-purpose language for programs, files, packages, windows, and a local site. It does not ship a public package index, a phone store, or device-driver tooling. File builtins stay in `data/` or `site/`. `use` and `run` stay in the program folder, and they stay out of `data/` and `site/`.
 
-Build commands use the .NET 10 SDK: `dotnet build -c Release`, `dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release`, `dotnet run -c Release -- tests.vire`. The Windows desktop build is the interpreter, `dotnet build windows/vire.windows.csproj -c Release`.
+Build the interpreter with the .NET 10 SDK. `dotnet build -c Release`, `dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release`, and `dotnet run -c Release -- tests.vire`. The Windows desktop build is still the interpreter. `dotnet build windows/vire.windows.csproj -c Release`. Native PE and ELF builds are the scripts in the Runtimes section. [README.md](README.md) lists them.

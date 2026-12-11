@@ -2,7 +2,7 @@
 
 Inventory of numeric caps in the native compiler and PE runtime. The three **guarded** product caps stay exactly as they are. Everything else is an implementation limit: this branch removes the ones that stopped native from matching the host interpreter.
 
-Line numbers are for this tree (`native-compiler` plus this change).
+Line numbers are for this tree. They drift when the files move.
 
 ## Guarded caps (do not raise)
 
