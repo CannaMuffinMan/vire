@@ -243,6 +243,11 @@ def main():
         raise SystemExit("bind setup mismatch")
     if blob[10709] != 0xE8:
         raise SystemExit("parse call is not e8")
+    win_old = bytes.fromhex("b87f000001ba350000005bc9c3")
+    win_new = bytes.fromhex("31c031d29090909090905bc9c3")
+    if blob[dns_ns_win : dns_ns_win + len(win_old)] != win_old:
+        raise SystemExit("dns_ns_win is not the loopback epilogue")
+    blob[dns_ns_win : dns_ns_win + len(win_new)] = win_new
 
     code, relocs, syms = assemble()
     base = len(blob)
@@ -330,7 +335,7 @@ def main():
         raise SystemExit("INADDR_ANY bind sequence appeared")
 
     r4 = text_src.find("define netNamesR4")
-    if "dns_parse_ip" not in text_src[r4:]:
+    if "dns_parse_ip" not in names_r4(text_src):
         marker = '"cl_blockgate"]'
         at = text_src.find(marker, r4)
         if at < 0:

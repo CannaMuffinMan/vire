@@ -1,6 +1,6 @@
 # Host interpreter vs native try/miss and for-list.
 # Tracked fixtures: data/native-forms/try-miss.vire and for-list.vire.
-# Linux ELF is not Windows PE proof. CouchStation runs this script for PE.
+# Linux ELF is not Windows PE proof. Windows proof PC runs this script for PE.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
@@ -8,7 +8,7 @@ Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 
 $AfterSha = (git rev-parse HEAD).Trim()
 Write-Host "FAIL_BEFORE at 6693e0e5d78c9df775d0531a39a14a574239cfac: missing data/native-forms try-miss.vire and for-list.vire"

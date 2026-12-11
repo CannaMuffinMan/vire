@@ -1480,8 +1480,7 @@ define cookie_set with name, value, path, httponly, secure, samesite, max_age
   return ["ok", out]
 end
 
-~ PBKDF2-HMAC-SHA256 (RFC 8018) on builtin hmac. FCG password KDF for
-~ cpa-go / api-go / dev-portal-go login after HMAC/JWT/cookie primitives.
+~ PBKDF2-HMAC-SHA256 (RFC 8018) on builtin hmac. Password KDF.
 ~ Comparison walks every DK byte (not a CPU timing barrier).
 
 define xor8_bit with a, b
@@ -1677,12 +1676,12 @@ define pbkdf2_sha256_verify_tab with tab, pw, salt, rounds, want
   return ct_eq with (got at 1), want
 end
 
-~ FCG login DK: 32-byte PBKDF2-HMAC-SHA256. RFC 7914 c=80000 fits the 5M step
+~ 32-byte PBKDF2-HMAC-SHA256 login DK. RFC 7914 c=80000 fits the 5M step
 ~ cap after unrolling the 32-byte XOR (the 1M while-pass cap is unchanged).
-define fcg_password_dk_tab with tab, pw, salt, rounds
+define password_dk_tab with tab, pw, salt, rounds
   return pbkdf2_sha256_tab with tab, pw, salt, rounds, 32
 end
 
-define fcg_password_verify_tab with tab, pw, salt, rounds, want
+define password_verify_tab with tab, pw, salt, rounds, want
   return pbkdf2_sha256_verify_tab with tab, pw, salt, rounds, want
 end

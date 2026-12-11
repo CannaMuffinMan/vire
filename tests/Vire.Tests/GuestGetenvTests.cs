@@ -13,8 +13,8 @@ public class GuestGetenvTests
     public void HostPrintsTokenLengthNotValueAndMissingIsEmpty()
     {
         string root = DualMode.FindRoot();
-        string prev = Environment.GetEnvironmentVariable("FCG_API_TOKEN");
-        Environment.SetEnvironmentVariable("FCG_API_TOKEN", Fixture);
+        string prev = Environment.GetEnvironmentVariable("VIRE_API_TOKEN");
+        Environment.SetEnvironmentVariable("VIRE_API_TOKEN", Fixture);
         try
         {
             DualMode.Proc host = DualMode.RunVire(root, new string[] { "tests/native/getenv-len.vire" }, root);
@@ -25,7 +25,7 @@ public class GuestGetenvTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("FCG_API_TOKEN", prev);
+            Environment.SetEnvironmentVariable("VIRE_API_TOKEN", prev);
         }
     }
 
@@ -33,12 +33,12 @@ public class GuestGetenvTests
     public void DualModePrintsTokenLengthNotValue()
     {
         string root = DualMode.FindRoot();
-        string prev = Environment.GetEnvironmentVariable("FCG_API_TOKEN");
-        Environment.SetEnvironmentVariable("FCG_API_TOKEN", Fixture);
+        string prev = Environment.GetEnvironmentVariable("VIRE_API_TOKEN");
+        Environment.SetEnvironmentVariable("VIRE_API_TOKEN", Fixture);
         try
         {
             DualMode.DualRun both = DualMode.RunSource(
-                "define main\n  say (length with (getenv with \"FCG_API_TOKEN\"))\n  say (length with (getenv with \"VIRE_NO_SUCH_ENV_KEY\"))\nend\n",
+                "define main\n  say (length with (getenv with \"VIRE_API_TOKEN\"))\n  say (length with (getenv with \"VIRE_NO_SUCH_ENV_KEY\"))\nend\n",
                 null);
             Assert.True(both.Matched, both.InterpOut + both.CompOut + both.InterpErr + both.CompErr);
             Assert.Equal(0, both.InterpCode);
@@ -48,7 +48,7 @@ public class GuestGetenvTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("FCG_API_TOKEN", prev);
+            Environment.SetEnvironmentVariable("VIRE_API_TOKEN", prev);
         }
     }
 
@@ -58,13 +58,13 @@ public class GuestGetenvTests
         string root = DualMode.FindRoot();
         string work = Path.Combine(root, "data", "native-getenv", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
-        string prev = Environment.GetEnvironmentVariable("FCG_API_TOKEN");
-        Environment.SetEnvironmentVariable("FCG_API_TOKEN", Fixture);
+        string prev = Environment.GetEnvironmentVariable("VIRE_API_TOKEN");
+        Environment.SetEnvironmentVariable("VIRE_API_TOKEN", Fixture);
         try
         {
             File.Copy(Path.Combine(root, "tests", "native", "getenv-len.vire"), Path.Combine(work, "getenv-len.vire"));
             string srcRel = Rel(work, root) + "/getenv-len.vire";
-            NativeProc nat = CompileAndRun(root, work, "getenv-len", srcRel, env => env["FCG_API_TOKEN"] = Fixture);
+            NativeProc nat = CompileAndRun(root, work, "getenv-len", srcRel, env => env["VIRE_API_TOKEN"] = Fixture);
             Assert.Equal(0, nat.Code);
             Assert.Equal(Fixture.Length + "\n0\n", DualMode.Norm(nat.Out));
             Assert.DoesNotContain(Fixture, DualMode.Norm(nat.Out));
@@ -72,7 +72,7 @@ public class GuestGetenvTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("FCG_API_TOKEN", prev);
+            Environment.SetEnvironmentVariable("VIRE_API_TOKEN", prev);
             try { Directory.Delete(work, true); } catch (IOException) { }
         }
     }

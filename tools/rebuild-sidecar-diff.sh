@@ -278,9 +278,7 @@ run_slice() {
 }
 
 echo "pass_after_sha $AFTER_SHA"
-run_slice fcgbds "$GUEST_DIR/fcgbds-fail.vire" "$GUEST_DIR/fcgbds-health.vire" "$CONTRACT_DIR/fcgbds-health.json"
-run_slice fcgbc "$GUEST_DIR/fcgbc-fail.vire" "$GUEST_DIR/fcgbc-pending.vire" "$CONTRACT_DIR/fcgbc-pending.json"
-run_slice cpa "$GUEST_DIR/cpa-fail.vire" "$GUEST_DIR/cpa-health.vire" "$CONTRACT_DIR/cpa-health.json"
+run_slice cpa "$GUEST_DIR/plain-health-fail.vire" "$GUEST_DIR/plain-health.vire" "$CONTRACT_DIR/plain-health.json"
 run_slice rpc "$GUEST_DIR/rpc-fail.vire" "$GUEST_DIR/rpc-health.vire" "$CONTRACT_DIR/rpc-health.json"
 run_slice apigo "$GUEST_DIR/api-fail.vire" "$GUEST_DIR/api-healthz.vire" "$CONTRACT_DIR/api-healthz.json"
 echo "rebuild sidecar diff ok"

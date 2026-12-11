@@ -22,7 +22,7 @@ public class NativeProxyReplyTests
         Assert.True(File.Exists(Path.Combine(root, "tests", "native", "proxy-reply.vire")));
         Assert.True(File.Exists(Path.Combine(root, "tools", "proxy-reply-proof.sh")));
         Assert.True(File.Exists(Path.Combine(root, "tools", "proxy-reply-windows.ps1")));
-        Assert.Contains("proxy-reply-windows.ps1", File.ReadAllText(Path.Combine(root, "tools", "couchstation-windows-all.ps1")));
+        Assert.Contains("proxy-reply-windows.ps1", File.ReadAllText(Path.Combine(root, "tools", "windows-proof-all.ps1")));
         Assert.Equal(5000000, Program.ProgramStepCap);
     }
 

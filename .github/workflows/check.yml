@@ -42,6 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
       - run: bash tools/check-tracked-binaries.sh
+      - run: bash tools/check-no-private-brand.sh
   pstack-models:
     runs-on: ubuntu-latest
     steps:
@@ -215,6 +216,37 @@ jobs:
         run: pwsh -File tools/pg-prove-windows.ps1
       - name: pin 5b10ea5f reachable for FAIL_BEFORE worktree
         run: git merge-base --is-ancestor 5b10ea5fa5eea46859f17a52b36037d9d088c01d HEAD
+  native-pg16-linux:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vire
+          POSTGRES_PASSWORD: ThrowawayVireCi1
+          POSTGRES_DB: vire
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vire -d vire"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: vire
+      PGDATABASE: vire
+      PGPASSWORD: ThrowawayVireCi1
+      PG_TLS_PORT: "5433"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build vire.csproj -c Release
+      - name: PostgreSQL 16 SCRAM TLS native prove
+        run: bash tools/pg-prove-pg16.sh
   native-pg-tls-windows:
     runs-on: windows-latest
     env:

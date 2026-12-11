@@ -23,7 +23,7 @@ public class PgRedisTlsStubTests
         Assert.Contains("empty-ca ", rd);
         Assert.Contains("Get-VireProofDll", rd);
         Assert.DoesNotContain("tls-cert-file", rd);
-        string all = File.ReadAllText(Path.Combine(root, "tools", "couchstation-windows-all.ps1"));
+        string all = File.ReadAllText(Path.Combine(root, "tools", "windows-proof-all.ps1"));
         Assert.Contains("pg-tls-prove-windows.ps1", all);
         Assert.Contains("redis-tls-prove-windows.ps1", all);
         Assert.Contains("pg-redis-tls-windows.ps1", all);

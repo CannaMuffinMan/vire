@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remainder chain cases vs recorded api/fcgcpa.vire contracts (not prod)."""
+"""Remainder chain cases vs tests/rebuild/contracts/chain-remainder.json."""
 import hashlib
 import json
 import os
@@ -29,7 +29,7 @@ def http_req(port, method, path, body_send, timeout=30):
     if method == "POST":
         lines.append("Content-Type: application/json")
         lines.append("Content-Length: %d" % len(payload))
-        tok = os.environ.get("FCG_BLOCK_TOKEN") or ""
+        tok = os.environ.get("VIRE_AUTH_TOKEN") or ""
         if len(tok) >= 16:
             lines.append("Authorization: Bearer " + tok)
     req = ("\r\n".join(lines) + "\r\n\r\n").encode("ascii") + payload

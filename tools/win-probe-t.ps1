@@ -75,10 +75,10 @@ Item "parse-array-run" {
 }
 
 Item "proof-log-shape" {
-    $all = Get-Content -Raw (Join-Path $Root "tools/couchstation-windows-all.ps1")
+    $all = Get-Content -Raw (Join-Path $Root "tools/windows-proof-all.ps1")
     if ($all -notmatch "FAILING_COMMAND") { throw "missing FAILING_COMMAND" }
     if ($all -notmatch "Get-ProofTail") { throw "missing Get-ProofTail" }
-    if ($all -match '\$bytes\[\$i\]\s*=') { throw "Byte indexer still in couchstation-windows-all" }
+    if ($all -match '\$bytes\[\$i\]\s*=') { throw "Byte indexer still in windows-proof-all" }
 }
 
 if ($fail -ne 0) {

@@ -395,7 +395,7 @@ end
 
 define skipPackedLinuxSyscallJe with image, pos
   ~ Packed r4 keeps Linux open/poll syscalls behind je linux_flag==0.
-  ~ Alignment fixes did not stop CouchStation AV addr=-1 in a system DLL
+  ~ Alignment fixes did not stop Windows proof PC AV addr=-1 in a system DLL
   ~ (same RIP after #166). If that je is not taken, PE executes syscall.
   ~ 0f 84 rel32 → 90 e9 rel32 keeps the displacement (both end at pos+6).
   put 144 into image at pos
@@ -426,7 +426,7 @@ define finishImage with image, labels, fixes, hints, ilts, iats
   let image be pokeJmpTo with image, labels, "dns_r_fail", "dns_fail_print"
   let image be pokeJmpTo with image, labels, "dns_u_cs", "dns_x_cn"
   ~ Packed dns_parse/dns_udp fail jccs (rel32 after patchRel). Probe-only
-  ~ unique ExitProcess so one CouchStation run names the post-send site.
+  ~ unique ExitProcess so one Windows proof PC run names the post-send site.
   ~ Blob: dns_parse=9175 dns_udp=9634. rel32 at opcode+2.
   if (has with labels, "dns_parse") and (has with labels, "dns_x_id")
     let image be pokeRel32Off with image, labels, "dns_udp", 363, "dns_x_rv"

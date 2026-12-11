@@ -1,5 +1,5 @@
 # Host interpreter vs gen1 native PE: Postgres SSLRequest + Schannel on loopback.
-# CouchStation has no PostgreSQL 16. VireProof pg-tls-stub speaks SSLRequest + TLS + trust.
+# Windows proof PC has no PostgreSQL 16. VireProof pg-tls-stub speaks SSLRequest + TLS + trust.
 # Host stdout == PE stdout; PE must import secur32.dll; caps 32MB/100000/5M.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -69,7 +69,7 @@ if ($pinTls -match "rt_tls_wrap" -and $pinPg -match "pg_open_ssl") {
 }
 Write-Output "FAIL_BEFORE at $PinSha source pin: missing tls_wrap/pg_open_ssl (git cat-file; missing blob is the pin)"
 
-# CouchStation has no PostgreSQL 16. This script starts a loopback SSLRequest TLS stub
+# Windows proof PC has no PostgreSQL 16. This script starts a loopback SSLRequest TLS stub
 # via tools/VireProof (pg-tls-stub). Named skip only if vire-proof cannot start.
 $ProofDll = Get-VireProofDll
 $script:cngBefore = Snapshot-UserCngKeys
@@ -85,7 +85,7 @@ $PgUser = "vire"
 $PgDb = "vire"
 $PgSecret = "x"
 Write-Output "pg_secret_len $($PgSecret.Length)"
-Write-Output "pg_loopback_stub vire-proof pg-tls-stub (no PostgreSQL 16 on CouchStation)"
+Write-Output "pg_loopback_stub vire-proof pg-tls-stub (no PostgreSQL 16 on Windows proof PC)"
 
 $echoProc = $null
 $nProc = $null
@@ -181,8 +181,8 @@ try {
     } else {
         $vCompile = Invoke-Vire compile-native.vire "data/pg-tls-verify-run.vire" "data/pg-tls-verify.hex" "pe"
         if ($vCompile -ne 0) { throw "compile-native pg-tls-verify pe exit $vCompile" }
-        Write-Output "pe_execute_skipped linux agent cannot run PE; CouchStation runs pg-tls-prove-windows.ps1"
-        Write-Output "PASS_AFTER at $AfterSha host pg-tls against loopback SSLRequest stub; PE IAT SChannel; PE execute is CouchStation"
+        Write-Output "pe_execute_skipped linux agent cannot run PE; Windows proof PC runs pg-tls-prove-windows.ps1"
+        Write-Output "PASS_AFTER at $AfterSha host pg-tls against loopback SSLRequest stub; PE IAT SChannel; PE execute is Windows proof PC"
     }
     Write-Output "pg windows tls prove ok"
 } finally {

@@ -33,7 +33,7 @@ The second script copies gen1, `data/src`, and `data/guest-hello.vire` into a te
 
 ## Windows
 
-Run on CouchStation. WSL2 Ubuntu cannot execute gen1 PE.
+Run on Windows proof PC. WSL2 Ubuntu cannot execute gen1 PE.
 
 ```powershell
 pwsh -File tools/native-selfhost-handoff.ps1

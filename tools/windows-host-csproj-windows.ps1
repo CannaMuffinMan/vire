@@ -1,4 +1,4 @@
-# CouchStation: build the Windows host csproj (all root *.cs, WINDOWS TFM).
+# Windows proof PC: build the Windows host csproj (all root *.cs, WINDOWS TFM).
 # Linux cannot prove this. Caps unchanged. No Defender changes.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot

@@ -7,7 +7,7 @@ export PATH="${HOME}/.dotnet:${PATH:-}"
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
 export VIRE_HEADLESS=1
 unset VIRE_BUDGET || true
-unset FCG_API_TOKEN || true
+unset VIRE_API_TOKEN || true
 
 AFTER_SHA="$(git rev-parse HEAD)"
 BEFORE_SHA="b7f117308bfc383aca9fc6e82b4e76b50421bb2a"

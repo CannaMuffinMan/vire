@@ -7,7 +7,7 @@ Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-loopback-proof.ps1")
 $env:VIRE_HEADLESS = "1"
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
-Remove-Item Env:FCG_API_TOKEN -ErrorAction SilentlyContinue
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
 
 $AfterSha = (git rev-parse HEAD).Trim()
 Write-Host "FAIL_BEFORE at 6693e0e5d78c9df775d0531a39a14a574239cfac: MZ-only check passed on junk PE; tools/rebuild-proxy-windows.ps1 exited 1"
@@ -157,7 +157,7 @@ try {
     [IO.File]::WriteAllBytes($junk, ([Text.Encoding]::ASCII.GetBytes("MZ") + [byte[]](0..63)))
     $jb = [IO.File]::ReadAllBytes($junk)
     if ($jb[0] -eq 0x4d -and $jb[1] -eq 0x5a) {
-        Write-Host "FAIL_BEFORE mz_only_junk_pass bytes=$($jb.Length) (old CouchStation check would accept this)"
+        Write-Host "FAIL_BEFORE mz_only_junk_pass bytes=$($jb.Length) (old Windows proof PC check would accept this)"
     }
 
     $nativePath = Join-Path $Stage $(if ($OnWindows) { "proxy-http.exe" } else { "proxy-http.elf" })

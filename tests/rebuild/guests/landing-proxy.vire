@@ -1,4 +1,4 @@
-~ landing-go loopback API upstream proxy. Same shape as proxy-http.vire (listen + proxy_reply).
+~ Loopback API upstream proxy. Same shape as proxy-http.vire (listen + proxy_reply).
 use "http-client.vire"
 
 define route with method, path, body

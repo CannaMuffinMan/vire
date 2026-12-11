@@ -235,7 +235,7 @@ def main():
         print("rewrote", n, "crossing relocs")
 
     # push rbx after sub rsp,0x80 leaves RSP ≡ 8 (mod 16) at Win64 calls.
-    # CreateFileA then runs misaligned; CouchStation AV addr=ffffffffffffffff
+    # CreateFileA then runs misaligned; Windows proof PC AV addr=ffffffffffffffff
     # is the INVALID_HANDLE_VALUE follow-on. ELF skips iat_cf (linux_flag).
     # Same-length 0x80→0x88: entry≡8, push rbp≡0, sub 0x88≡8, push rbx≡0.
     rbx_pro = bytes.fromhex("554889e54881ec8000000053")

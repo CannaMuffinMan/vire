@@ -1,4 +1,4 @@
-# CouchStation: PE tls_peer_cert against VireProof pg-tls-stub (PLUS + MITM).
+# Windows proof PC: PE tls_peer_cert against VireProof pg-tls-stub (PLUS + MITM).
 # Linux agents cannot execute PE. Caps stay 32MB / 100000 / 5M. Loopback only.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -101,7 +101,7 @@ Invoke-PeEndPoint "sha384" 48
 Invoke-PeEndPoint "sha512" 64
 
 if (-not $OnWindows) {
-    Write-Output "pe_execute_skipped linux agent cannot run PE; CouchStation must run this script"
+    Write-Output "pe_execute_skipped linux agent cannot run PE; Windows proof PC must run this script"
     Write-Output "PASS_AFTER compile-only: packed blob pins rt_tls_end_point + iat_chc; PE SHA-384/512 guests compiled"
     Write-Output "pg_peercert_windows compile_ok"
     exit 0

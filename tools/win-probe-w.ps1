@@ -1,4 +1,4 @@
-# CouchStation probe for lane W (round-4 fuzz). PowerShell 5.1.
+# Windows proof PC probe for lane W (round-4 fuzz). PowerShell 5.1.
 # Prints PASS/FAIL per item. Captures stderr. No Defender / no installs.
 $ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot

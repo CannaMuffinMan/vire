@@ -15,7 +15,7 @@ public class NativeFormsTests
         Assert.Contains("try-miss", ps);
         Assert.Contains("for-list", ps);
         Assert.DoesNotContain("TODO(VIRE-FINISH-NOW)", ps);
-        Assert.Contains("native-forms.ps1", File.ReadAllText(Path.Combine(root, "tools", "couchstation-windows-all.ps1")));
+        Assert.Contains("native-forms.ps1", File.ReadAllText(Path.Combine(root, "tools", "windows-proof-all.ps1")));
     }
 
     [Fact]

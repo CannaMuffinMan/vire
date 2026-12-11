@@ -1,0 +1,18 @@
+{
+  "id": "pg/probe-roundtrip",
+  "source": "Throwaway loopback PostgreSQL 16. Generic probe_note table. No production rows.",
+  "payments_enabled": false,
+  "cases": [
+    {"name": "select_1", "expect": "case select_1 1"},
+    {"name": "unicode_utf8", "expect": "case unicode ok"},
+    {"name": "large_text", "expect": "case large 4096"},
+    {"name": "null_cell", "expect": "case null ok"},
+    {"name": "unique_violation", "expect": "case unique 23505"},
+    {"name": "rollback", "expect": "case rollback 2"},
+    {"name": "commit", "expect": "case commit 3"},
+    {"name": "tls_scram_plus", "expect": "case tls scram-sha-256-plus"},
+    {"name": "auth_downgrade", "expect": "case downgrade auth downgrade"},
+    {"name": "oversize_row", "expect": "case oversize oversize"},
+    {"name": "truncated_row", "expect": "case truncated closed"}
+  ]
+}

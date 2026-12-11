@@ -1,6 +1,6 @@
 {
   "id": "api-healthz",
-  "source": "api-go GET /healthz golden derived from source, not live. Distinct from Node/fcgcpa /health and from api-go GET /api/health. Go listens on API_GO_ADDR; this guest uses Vire loopback listen.",
+  "source": "api-go GET /healthz golden derived from source, not live. Distinct from GET /health. This guest uses Vire loopback listen.",
   "headers_that_matter": [
     "content-type",
     "connection",

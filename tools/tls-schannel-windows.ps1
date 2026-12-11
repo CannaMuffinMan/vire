@@ -65,7 +65,7 @@ if ($LASTEXITCODE -ne 0) { throw "write-pfx failed" }
 $src = @"
 define route with method, path, body
   if path == "/health"
-    return "{\"ok\":true,\"service\":\"fcgcpa\",\"payments\":false}"
+    return "{\"ok\":true,\"service\":\"demo\",\"payments\":false}"
   end
   return "{\"error\":\"not found\"}"
 end
@@ -115,12 +115,12 @@ while ([DateTime]::UtcNow -lt $deadline) {
 if (-not $port) { throw "PE did not print loopback listen port" }
 Write-Output "tls_pe_listen 127.0.0.1:$port"
 $contract = Get-Content -Raw (Join-Path $Root "tests/rebuild/contracts/health.json")
-if ($contract -notmatch '"service":\s*"fcgcpa"') { throw "health contract missing fcgcpa" }
+if ($contract -notmatch '"service":\s*"demo"') { throw "health contract missing demo" }
 $body = & dotnet exec $ProofDll https-health $port $cer
 if ($LASTEXITCODE -ne 0) { throw "https-health failed" }
 Write-Output $body
 if ($body -notmatch '"ok":true') { throw "health missing ok" }
-if ($body -notmatch 'fcgcpa') { throw "health missing service" }
+if ($body -notmatch 'demo') { throw "health missing service" }
 if ($body -notmatch '"payments":false') { throw "health payments must stay false" }
 Write-Output "pe_health_contract_ok"
 & dotnet exec $ProofDll tls10-fail $port
@@ -145,7 +145,7 @@ try {
 } catch {
     $plainTxt = ""
 }
-if ($plainTxt -match "HTTP/1|fcgcpa") { throw "plaintext must fail closed" }
+if ($plainTxt -match "HTTP/1|demo") { throw "plaintext must fail closed" }
 Write-Output "pe_plaintext_fail_closed"
 
 # Vire string literals need the two-char escapes \r\n. A here-string `r`n is a raw CR/LF and the compiler reports broken string.
@@ -167,7 +167,7 @@ $env:VIRE_BUDGET = "5000000"
 Convert-HexToExe (Join-Path $Data "tls-pe-client.hex") (Join-Path $Data "tls-pe-client.exe")
 $clientOut = & (Join-Path $Data "tls-pe-client.exe")
 Write-Output $clientOut
-if ("$clientOut" -notmatch 'fcgcpa') { throw "PE client HTTPS GET missing contract body" }
+if ("$clientOut" -notmatch 'demo') { throw "PE client HTTPS GET missing contract body" }
 Write-Output "pe_client_https_get_ok"
 
 $badName = @"
@@ -207,4 +207,4 @@ Write-Output "pe_untrusted_ca_fail_closed"
 Forget-NewUserCngKeys $script:cngKeysBefore "tls-schannel"
 Write-Output "PASS_AFTER at $AfterSha PE SChannel GET /health over TLS 1.2; TLS 1.0 refused; plaintext failed closed"
 Write-Output "tls_schannel_windows ok"
-Write-Output "WINDOWS_PROOF ran on CouchStation"
+Write-Output "WINDOWS_PROOF ran on Windows proof PC"

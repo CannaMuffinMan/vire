@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Parse contract JSON. pg/ may contain select-1.json only. No network."""
+"""Parse contract JSON."""
 from __future__ import annotations
 
 import hashlib
@@ -10,13 +10,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 SERVICE_DIRS = [
-    ROOT / "tests/rebuild/contracts/rpc-portal-go",
     ROOT / "tests/rebuild/contracts/edge-go",
-    ROOT / "tests/rebuild/contracts/dev-portal-go",
-    ROOT / "tests/rebuild/contracts/fcgbds-dashboard-go",
 ]
 PG_DIR = ROOT / "tests/rebuild/contracts/pg"
-PG_JSON = PG_DIR / "select-1.json"
+PG_ALLOWED = ("probe-roundtrip.json", "select-1.json")
 # sha256 of private schema identifiers. Plain names are not stored.
 PRIVATE = {
     "006b8081f341cff5b541fe48a3335e3b69fc647be6213907b25ddf4a87843d58",
@@ -123,12 +120,10 @@ def private_token(text):
 
 
 pg_json = sorted(p.name for p in PG_DIR.glob("*.json"))
-if pg_json != ["select-1.json"]:
-    raise SystemExit("pg json must be select-1.json only, got %s" % pg_json)
-if not PG_JSON.is_file():
-    raise SystemExit("missing %s" % PG_JSON)
+if tuple(pg_json) != PG_ALLOWED:
+    raise SystemExit("pg json must be %s, got %s" % (list(PG_ALLOWED), pg_json))
 
-files = [PG_JSON]
+files = [PG_DIR / name for name in PG_ALLOWED]
 for directory in SERVICE_DIRS:
     files.extend(sorted(directory.glob("*.json")))
 
