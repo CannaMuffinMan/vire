@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -40,17 +41,163 @@ static class VireDns
         IPEndPoint[] servers = Nameservers();
         if (servers.Length == 0)
             throw new VireError("could not resolve", line, column);
-        byte[] q4 = BuildQuery(host, NewId(), TypeA);
-        byte[] q6 = BuildQuery(host, NewId(), TypeAaaa);
-        for (int s = 0; s < servers.Length; s++)
+        IPEndPoint server = servers[0];
+        string name = host;
+        List<string> seen = new List<string>();
+        for (int hop = 0; hop < 5; hop++)
         {
-            byte[] a4 = ExchangeUdp(servers[s], q4);
-            if (a4 != null) ParseResponse(a4, a4.Length, Qid(q4), TypeA, found);
-            byte[] a6 = ExchangeUdp(servers[s], q6);
-            if (a6 != null) ParseResponse(a6, a6.Length, Qid(q6), TypeAaaa, found);
+            if (Seen(seen, name))
+                throw new VireError("could not resolve", line, column);
+            seen.Add(name);
+            found.Clear();
+            string cname = null;
+            for (int qi = 0; qi < 2; qi++)
+            {
+                int qtype = qi == 0 ? TypeA : TypeAaaa;
+                int kind = Ask(server, name, qtype, found, ref cname);
+                if (kind == 3)
+                    throw new VireError("no such name", line, column);
+            }
             if (found.Count > 0) return found;
+            if (string.IsNullOrEmpty(cname) || hop == 4)
+                throw new VireError("could not resolve", line, column);
+            name = cname;
         }
         throw new VireError("could not resolve", line, column);
+    }
+
+    static bool Seen(List<string> seen, string name)
+    {
+        for (int i = 0; i < seen.Count; i++)
+        {
+            if (string.Equals(seen[i], name, StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    // 0 retry, 1 this qtype failed, 2 addresses, 3 NXDOMAIN on A, 4 CNAME only.
+    static int Ask(IPEndPoint server, string name, int qtype, List<string> found, ref string cname)
+    {
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            int id = NewId();
+            byte[] query = BuildQuery(name, id, qtype);
+            if (query == null) return 1;
+            byte[] ans = ExchangeUdp(server, query);
+            if (ans == null) continue;
+            List<string> extra = new List<string>();
+            string cn = null;
+            int kind = Consume(ans, id, qtype, extra, ref cn);
+            if (kind == 0) continue;
+            if (kind == 2 || kind == 4)
+            {
+                for (int i = 0; i < extra.Count && found.Count < MaxAnswers; i++)
+                    found.Add(extra[i]);
+                if (cn != null && cname == null) cname = cn;
+            }
+            return kind;
+        }
+        return 1;
+    }
+
+    static int Consume(byte[] pkt, int wantId, int qtype, List<string> into, ref string cname)
+    {
+        int len = pkt.Length;
+        if (len < 12 || len > MaxPacket) return 0;
+        int id = (pkt[0] << 8) | pkt[1];
+        if (id != wantId) return 0;
+        int flags = (pkt[2] << 8) | pkt[3];
+        if ((flags & 0x8000) == 0) return 0;
+        if ((flags & 0x7800) != 0) return 0;
+        int rcode = flags & 0x000F;
+        if (rcode == 3) return qtype == TypeA ? 3 : 1;
+        if (rcode != 0) return 1;
+        int qd = (pkt[4] << 8) | pkt[5];
+        int an = (pkt[6] << 8) | pkt[7];
+        if (qd != 1 || an < 0 || an > MaxAnswers) return 0;
+        int off = SkipName(pkt, len, 12);
+        if (off < 0 || off > len - 4) return 0;
+        off += 4;
+        int n = 0;
+        int pushed = 0;
+        while (n < an)
+        {
+            off = SkipName(pkt, len, off);
+            if (off < 0 || off > len - 10) return 0;
+            int typ = (pkt[off] << 8) | pkt[off + 1];
+            int cls = (pkt[off + 2] << 8) | pkt[off + 3];
+            int rdlen = (pkt[off + 8] << 8) | pkt[off + 9];
+            off += 10;
+            if (rdlen < 0 || off > len - rdlen) return 0;
+            if (cls == ClassIn && typ == qtype)
+            {
+                string addr = FormatRdata(pkt, off, rdlen, typ);
+                if (addr != null && into.Count < MaxAnswers)
+                {
+                    into.Add(addr);
+                    pushed++;
+                }
+            }
+            else if (cls == ClassIn && typ == 5 && cname == null)
+            {
+                int endOff;
+                string cn = ReadName(pkt, len, off, out endOff);
+                if (cn == null || endOff < off || endOff > off + rdlen) return 0;
+                cname = cn;
+            }
+            off += rdlen;
+            n++;
+        }
+        if (pushed > 0) return 2;
+        if (cname != null) return 4;
+        return 1;
+    }
+
+    internal static string ReadName(byte[] pkt, int len, int off, out int endOff)
+    {
+        endOff = -1;
+        if (pkt == null || len < 0 || len > pkt.Length || off < 0 || off >= len) return null;
+        StringBuilder sb = new StringBuilder();
+        int hops = 0;
+        int pos = off;
+        int jumped = 0;
+        int end = off;
+        while (true)
+        {
+            if (pos < 0 || pos >= len) return null;
+            int b = pkt[pos];
+            pos++;
+            if (b == 0)
+            {
+                if (jumped == 0) end = pos;
+                break;
+            }
+            if ((b & 0xC0) == 0xC0)
+            {
+                if (pos >= len) return null;
+                int ptr = ((b & 0x3F) << 8) | pkt[pos];
+                pos++;
+                hops++;
+                if (hops > MaxHops || ptr < 0 || ptr >= len) return null;
+                if (jumped == 0)
+                {
+                    end = pos;
+                    jumped = 1;
+                }
+                pos = ptr;
+                continue;
+            }
+            if ((b & 0xC0) != 0 || b > 63) return null;
+            if (pos > len - b) return null;
+            if (sb.Length > 0) sb.Append('.');
+            if (sb.Length + b > MaxName) return null;
+            for (int i = 0; i < b; i++)
+                sb.Append((char)pkt[pos + i]);
+            pos += b;
+        }
+        if (sb.Length == 0 || sb.Length > MaxName) return null;
+        endOff = end;
+        return sb.ToString();
     }
 
     internal static bool HostOk(string host)
@@ -307,11 +454,38 @@ static class VireDns
         }
         try
         {
-            if (!OperatingSystem.IsWindows())
-                return ParseResolv(File.ReadAllText("/etc/resolv.conf"));
+            if (OperatingSystem.IsWindows())
+            {
+                IPEndPoint win = FirstAdapterDns();
+                if (win != null) return new IPEndPoint[] { win };
+            }
+            else
+            {
+                IPEndPoint[] file = ParseResolv(File.ReadAllText("/etc/resolv.conf"));
+                for (int i = 0; i < file.Length; i++)
+                {
+                    if (file[i].Address.AddressFamily == AddressFamily.InterNetwork)
+                        return new IPEndPoint[] { file[i] };
+                }
+            }
         }
         catch (Exception) { }
-        return new IPEndPoint[] { new IPEndPoint(IPAddress.Loopback, 53) };
+        return new IPEndPoint[0];
+    }
+
+    static IPEndPoint FirstAdapterDns()
+    {
+        NetworkInterface[] nics = NetworkInterface.GetAllNetworkInterfaces();
+        for (int i = 0; i < nics.Length; i++)
+        {
+            IPAddressCollection addrs = nics[i].GetIPProperties().DnsAddresses;
+            foreach (IPAddress addr in addrs)
+            {
+                if (addr.AddressFamily == AddressFamily.InterNetwork)
+                    return new IPEndPoint(addr, 53);
+            }
+        }
+        return null;
     }
 
     static byte[] ExchangeUdp(IPEndPoint server, byte[] query)

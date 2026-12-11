@@ -343,9 +343,10 @@ define emitDnsUdp with image, fixes, labels
 end
 
 define emitDnsNs with image, fixes, labels
-  ~ eax=ipv4 (LE 127.0.0.1), edx=port. Linux prefers data/vire-dns then
-  ~ /etc/resolv.conf. PE skips this CreateFile (finishImage jmp to
-  ~ dns_ns_env). Missing VIRE_DNS is 127.0.0.1:53. No GetAdaptersAddresses.
+  ~ eax=ipv4 little-endian, edx=port. Linux prefers data/vire-dns (port
+  ~ only, address forced to 127.0.0.1) then the first nameserver IPv4 in
+  ~ /etc/resolv.conf, port 53. A failed read returns eax=0, edx=0.
+  ~ PE jumps dns_ns_win to dns_ns_env: VIRE_DNS, else GetNetworkParams.
   pin with labels, "dns_ns", image
   emitDnsProRbx with image
   emitList with image, [72, 139, 5]
@@ -426,14 +427,17 @@ define emitDnsNs with image, fixes, labels
   emitSys with image, 2
   emitList with image, [72, 133, 192, 15, 136]
   emitRel with image, fixes, "dns_ns_win"
-  emitList with image, [80, 72, 137, 199, 72, 141, 117, 128, 186, 64, 0, 0, 0]
+  emitList with image, [80, 72, 137, 199, 72, 141, 117, 128, 186, 120, 0, 0, 0]
   emitSys with image, 0
   emitList with image, [90, 80, 72, 137, 199]
   emitSys with image, 3
-  emitList with image, [88, 184, 127, 0, 0, 1, 186, 53, 0, 0, 0, 91, 201, 195]
+  ~ Packed guests replace the next two movs with a jump to the resolv
+  ~ scanner (tools/patch-rt-net-r4-os-dns.py). These bytes are the
+  ~ unpacked stand-in: no address, port 0.
+  emitList with image, [88, 49, 192, 49, 210, 144, 144, 144, 144, 144, 91, 201, 195]
   pin with labels, "dns_ns_win", image
-  ~ Hardcoded loopback DNS. PE overlays this pin with jmp dns_ns_env, whose
-  ~ default is the same 127.0.0.1:53. Adapters blocked (see docs/native-dns.md).
+  ~ PE overlays this pin with jmp dns_ns_env. VIRE_DNS wins there.
+  ~ Otherwise the first IPv4 from GetNetworkParams, port 53.
   emitList with image, [184, 127, 0, 0, 1, 186, 53, 0, 0, 0, 91, 201, 195]
   return image
 end
@@ -454,8 +458,8 @@ define emitDnsResolve with image, fixes, labels
   emitList with image, [137, 69, 240, 137, 85, 232]
   ~ Do not call GetTickCount here: rcx still holds the CreateFile handle (or
   ~ garbage). A wrong IAT slot at this site is a Win32 call with that rcx.
-  ~ xor eax,eax ; nops — same 6 bytes as ff15 rel32. DNS id becomes 1 below.
-  emitList with image, [49, 192, 144, 144, 144, 144]
+  ~ rdtsc ; nops — same 6 bytes as ff15 rel32. or eax,1 keeps the id odd.
+  emitList with image, [15, 49, 144, 144, 144, 144]
   pin with labels, "dns_r_id", image
   emitList with image, [13, 1, 0, 0, 0, 37, 255, 255, 0, 0, 137, 69, 224, 72, 139, 77, 248, 139, 85, 224, 65, 184, 1, 0, 0, 0, 76, 141, 141, 0, 254, 255, 255]
   emitCallTo with image, fixes, "dns_build"
@@ -482,6 +486,7 @@ end
 define parkDns with image, labels
   parkMsg with image, labels, "msg_resolve", "could not resolve"
   parkMsg with image, labels, "msg_dnsname", "that name is not valid"
+  parkMsg with image, labels, "msg_nx", "no such name"
   parkMsg with image, labels, "dns_loop_ip", "127.0.0.1"
   pin with labels, "dns_path_fix", image
   emitStr with image, "data/vire-dns"

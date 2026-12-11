@@ -247,16 +247,25 @@ define openNetImage
   let wiat be ["iat_wsa", "iat_sk", "iat_bd", "iat_ln", "iat_ac", "iat_rv", "iat_sd", "iat_cs", "iat_ss", "iat_gn", "iat_cn"]
   let whint be ["hint_wsa", "hint_sk", "hint_bd", "hint_ln", "hint_ac", "hint_rv", "hint_sd", "hint_cs", "hint_ss", "hint_gn", "hint_cn"]
   let image be emitU64Row with image, labels, kilt
+  let iph be ["GetNetworkParams"]
+  let iilt be ["ilt_gnp"]
+  let iiat be ["iat_gnp"]
+  let ihint be ["hint_gnp"]
   let image be emitU64Row with image, labels, wilt
+  let image be emitU64Row with image, labels, iilt
   let image be emitU64Row with image, labels, kiat
   let image be emitU64Row with image, labels, wiat
+  let image be emitU64Row with image, labels, iiat
   let image be emitDescWords with image, labels, "desc", 5
   let image be emitDescWords with image, labels, "desc_ws", 5
+  let image be emitDescWords with image, labels, "desc_ip", 5
   let image be emitDescWords with image, labels, "desc_end", 5
   let image be emitDll with image, labels, "dll", "kernel32.dll"
   let image be emitDll with image, labels, "dll_ws", "ws2_32.dll"
+  let image be emitDll with image, labels, "dll_ip", "iphlpapi.dll"
   let image be emitHintNames with image, labels, khint, k32
   let image be emitHintNames with image, labels, whint, ws
+  let image be emitHintNames with image, labels, ihint, iph
   let image be alignTo with image, 16
   let image be alignTo with image, 4096
   let image be emitRuntime with image, fixes, labels
@@ -265,7 +274,8 @@ define openNetImage
   let iats be []
   appendTriple with hints, ilts, iats, khint, kilt, kiat
   appendTriple with hints, ilts, iats, whint, wilt, wiat
-  return {"image": image, "labels": labels, "fixes": fixes, "hints": hints, "ilts": ilts, "iats": iats, "impSize": 60, "net": true}
+  appendTriple with hints, ilts, iats, ihint, iilt, iiat
+  return {"image": image, "labels": labels, "fixes": fixes, "hints": hints, "ilts": ilts, "iats": iats, "impSize": 80, "net": true}
 end
 
 define openTlsPeImage
@@ -411,11 +421,9 @@ define finishImage with image, labels, fixes, hints, ilts, iats
     let image be poke32 with image, (u + 61), ((labels at "dns_pre_sk") - (u + 65))
     put 144 into image at (u + 65)
   end
-  ~ Prefer VIRE_DNS (colon host:port) over data/vire-dns. Missing env must
-  ~ keep emitDnsNsEnv's 127.0.0.1:53 (dns_ns_env_def). Do not poke that
-  ~ label to dns_x_ns. That ExitProcess 58 made PE require a fixture map.
-  ~ GetAdaptersAddresses stays out. iphlpapi is a new DLL. Adapter NS are
-  ~ non-loopback. Native connect is loopback only.
+  ~ Prefer VIRE_DNS (colon host:port). Missing env uses GetNetworkParams
+  ~ in dns_ns_env_def (iphlpapi). Do not poke that label to dns_x_ns.
+  ~ Guest TCP connect stays loopback-only. DNS UDP may use port 53.
   let image be pokeJmpTo with image, labels, "dns_ns_cf", "dns_ns_env"
   let image be pokeJmpTo with image, labels, "dns_ns_win", "dns_ns_env"
   let image be pokeJmpTo with image, labels, "dns_r_fail", "dns_fail_print"
@@ -453,6 +461,7 @@ define finishImage with image, labels, fixes, hints, ilts, iats
   let image be pokeDescDll with image, labels, "desc_sec", "ilt_ach", "dll_sec", "iat_ach"
   let image be pokeDescDll with image, labels, "desc_cr", "ilt_pfx", "dll_cr", "iat_pfx"
   let image be pokeDescDll with image, labels, "desc_nc", "ilt_nkd", "dll_nc", "iat_nkd"
+  let image be pokeDescDll with image, labels, "desc_ip", "ilt_gnp", "dll_ip", "iat_gnp"
   return image
 end
 

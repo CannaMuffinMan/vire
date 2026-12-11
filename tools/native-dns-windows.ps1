@@ -72,8 +72,8 @@ while ((Get-Date) -lt $until) {
 }
 if ($port -ne 53) { throw "dns-stub did not bind 127.0.0.1:53" }
 if (Test-Path -LiteralPath $map) { throw "dns-stub wrote fixture data/vire-dns" }
-Remove-Item Env:VIRE_DNS -ErrorAction SilentlyContinue
-Write-Output "dns_stub 127.0.0.1:53 no_fixture"
+$env:VIRE_DNS = "127.0.0.1:53"
+Write-Output "dns_stub 127.0.0.1:53 VIRE_DNS explicit no_fixture"
 $check = Test-VireDnsStub -Port 53
 Write-Output $check
 if ("$check" -notmatch "^stub_selfcheck ok") { throw "stub_selfcheck failed" }
@@ -108,11 +108,11 @@ if ("$check" -notmatch "^stub_selfcheck ok") { throw "stub_selfcheck failed" }
     $port30 = [byte[]](0x44, 0x89, 0x4d, 0xe0, 0x8b, 0x45, 0x30, 0x89, 0x45, 0xd8)
     if ((IndexOfBytes $peBytes $port30) -lt 0) { throw "PE dns_udp 5th arg not [rbp+0x30]" }
     if ((IndexOfBytes $peBytes $port28) -ge 0) { throw "PE dns_udp still reads [rbp+0x28] (r9 home) as port" }
-    $noGt = [byte[]](0x89, 0x45, 0xf0, 0x89, 0x55, 0xe8, 0x31, 0xc0, 0x90, 0x90, 0x90, 0x90)
-    if ((IndexOfBytes $peBytes $noGt) -lt 0) { throw "PE resolve still calls GetTickCount with leftover rcx" }
+    $noGt = [byte[]](0x89, 0x45, 0xf0, 0x89, 0x55, 0xe8, 0x0f, 0x31, 0x90, 0x90, 0x90, 0x90)
+    if ((IndexOfBytes $peBytes $noGt) -lt 0) { throw "PE resolve id is not rdtsc" }
     $bindLoop = [byte[]](0xc6, 0x45, 0xb4, 0x7f, 0xc6, 0x45, 0xb5, 0, 0xc6, 0x45, 0xb6, 0, 0xc6, 0x45, 0xb7, 1)
     if ((IndexOfBytes $peBytes $bindLoop) -lt 0) { throw "PE dns_udp not binding 127.0.0.1" }
-    Write-Output "VIRE_DNS_unset_for_pe"
+    Write-Output "VIRE_DNS=127.0.0.1:53 for host and PE"
     if ($dnsProc.HasExited) { throw "dns-stub exited $($dnsProc.ExitCode) before host/PE" }
     Write-Output "child_no_fixture stub_alive pid=$($dnsProc.Id)"
     $peLog = Join-Path $Data "native-dns-pe.out"
@@ -128,10 +128,8 @@ if ("$check" -notmatch "^stub_selfcheck ok") { throw "stub_selfcheck failed" }
     Write-Output "pe_out $pe"
     Write-Output ("stub_recv " + ((Read-SharedText $stubOut) -split "`n" | Where-Object { $_ -match "dns_stub_recv" } | Select-Object -Last 1))
     if ($peE) { Write-Output "pe_err $peE" }
-    $env:VIRE_DNS = "127.0.0.1:53"
     $hostOut = & dotnet exec $VireDll "data/dns-resolve.vire"
     $hostCode = $LASTEXITCODE
-    Remove-Item Env:VIRE_DNS -ErrorAction SilentlyContinue
     Write-Output "host_exit $hostCode"
     Write-Output "host_out $hostOut"
     if ("$pe" -notmatch "127.0.0.1") { throw "PE missing 127.0.0.1" }
@@ -143,13 +141,13 @@ if ("$check" -notmatch "^stub_selfcheck ok") { throw "stub_selfcheck failed" }
     $deadErr = Join-Path $Data "native-dns-pe-dead.err"
     foreach ($lf in @($deadLog, $deadErr)) { if (Test-Path $lf) { Remove-Item $lf -Force } }
     $deadProc = Start-Process -FilePath (Join-Path $Data "dns-resolve.exe") -WorkingDirectory $Root -PassThru -NoNewWindow -RedirectStandardOutput $deadLog -RedirectStandardError $deadErr
-    if (-not (Wait-VireDetachedExit $deadProc 15000)) { Stop-VireProcess $deadProc; throw "PE dead-port hung 15s" }
+    if (-not (Wait-VireDetachedExit $deadProc 25000)) { Stop-VireProcess $deadProc; throw "PE dead-port hung 25s" }
     $deadOut = ""
     if (Test-Path $deadLog) { $deadOut = Get-Content -Raw $deadLog }
     Write-Output "pe_dead_exit $(Get-VireExitCode $deadProc)"
     Write-Output "pe_dead_out $deadOut"
     if ("$deadOut" -notmatch "could not resolve") { throw "PE dead port missing could not resolve" }
-    Write-Output "PASS_AFTER native DNS loopback 127.0.0.1:53 no fixture"
+    Write-Output "PASS_AFTER native DNS loopback VIRE_DNS=127.0.0.1:53 no fixture"
 } finally {
     Stop-VireProcess $dnsProc
 }
