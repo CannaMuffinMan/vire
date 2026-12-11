@@ -30,8 +30,9 @@ function Compile-Pe([string]$Src, [string]$Stem) {
     $hex = Join-Path $Root "data/$Stem.hex"
     $exe = Join-Path $Root "data/$Stem.exe"
     if (Test-Path $hex) { Remove-Item -Force $hex }
-    & dotnet exec $VireDll --compiler compile-native.vire $Src "data/$Stem.hex" pe
+    $compileOut = & dotnet exec $VireDll --compiler compile-native.vire $Src "data/$Stem.hex" pe
     if ($LASTEXITCODE -ne 0) { throw "compile $Stem exit $LASTEXITCODE" }
+    Write-Host ($compileOut | Out-String)
     Convert-HexToExe $hex $exe
     return $exe
 }
