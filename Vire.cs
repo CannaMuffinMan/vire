@@ -393,7 +393,7 @@ sealed class Machine
         "round", "pick", "clear", "hash", "digest", "hmac", "hex", "chr", "seal", "run", "sources", "args", "bytes", "listen", "halt", "foreign", "build", "idiv", "extend", "shl8",
         "connect", "send", "recv", "close", "resolve",
         "tls_connect", "tls_wrap", "tls_listen", "tls_send", "tls_recv", "tls_close", "tls_peer_cert", "tls_end_point",
-        "start", "wait", "result", "linux", "getenv", "clock_unix", "os_random"
+        "start", "wait", "result", "linux", "getenv", "clock_unix", "os_random", "fetch_bytes"
     });
 
     public Machine(Dictionary<string, Func> funcs, string root)
@@ -962,6 +962,15 @@ sealed class Machine
             if (url == null || !(url.StartsWith("https://") || url.StartsWith("http://")))
                 throw new VireError("fetch needs an http or https address", line, col);
             try { return VireNet.SendWeb(HttpMethod.Get, url, null, line, col); }
+            catch (VireError) { throw; }
+            catch (Exception) { throw new VireError("could not fetch that address", line, col); }
+        }
+        if (name == "fetch_bytes")
+        {
+            string url = args[0] as string;
+            if (url == null || !(url.StartsWith("https://") || url.StartsWith("http://")))
+                throw new VireError("fetch_bytes needs an http or https address", line, col);
+            try { return VireNet.SendWebBytes(HttpMethod.Get, url, line, col); }
             catch (VireError) { throw; }
             catch (Exception) { throw new VireError("could not fetch that address", line, col); }
         }

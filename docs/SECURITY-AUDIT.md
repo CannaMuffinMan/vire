@@ -40,8 +40,15 @@ Postgres and Redis TLS are already verify-on with TLS 1.2 as the minimum, and pl
 | Bounded parsers | Partial | The new codec and the host DNS parser are bounded. HTTP limits were already in place. Native DNS still does not check the owner name. |
 | Zeroizing buffers | Partial | `zero_bytes` and `ed_wipe` write zeros through the list. A copy the runtime already made is not cleared. |
 | Append-only audit log | Built | Each record is previous MAC, sequence, length, payload, and HMAC-SHA256. `audit_open` fails when the count or the tip does not match, so a truncated log does not verify as complete. |
+| Multihash sha2-256 | Built | `mh_sha256` in `src/sec-cid.vire`. Code 0x12 and length 0x20 around the `digest` builtin. |
+| CIDv1 | Built | `cid_encode`, `cid_verify`, `cid_open`, and `cid_value`. Text form is multibase base32. Binary CIDv0 links parse. Verification accepts sha2-256 only. `cid_open` and `cid_value` return the bytes or the value only after the hash matches. |
+| Multibase base32 | Built | RFC 4648 lowercase, no padding. Uppercase, padding, non-zero leftover bits, and a non-canonical length are rejected. |
+| DAG-CBOR | Built | Strict encoder and decoder. Map keys are sorted by the encoded bytes of the key. Indefinite lengths are rejected. Caps are 65536 bytes, depth 32, and 1024 values in one array or map. Non-shortest lengths, trailing bytes, tags other than 42, half and single floats, NaN, infinities, negative zero, and whole-valued floats are rejected. Integers outside ±(2^53-1) are rejected. A binary64 value decodes as `@f64` because gen1 has no float values. The host still encodes a non-integer number as binary64. |
+| Content-addressed fetch | Built | `cid_fetch` and `cid_fetch_value` in `src/sec-cid-fetch.vire`. A mismatch wipes the buffer and returns no payload. `fetch` still returns text and does not check a CID. |
 
-Host and Linux gen1 both run the SHA-512, guard, and Ed25519 proofs. `os_random` is host-only, so the ELF proofs do not call it.
+`@bytes`, `@link`, `@utf8`, and `@map` are the DAG-CBOR kinds the guest has no separate type for. A two-element list with one of those tags is that kind. UTF-8 that is not ASCII is `@utf8`, because `chr` only builds a byte. A map with a non-ASCII key is `@map`.
+
+Host and Linux gen1 both run the SHA-512, guard, Ed25519, and content-addressing proofs. `os_random` and `cid_fetch` are host-only, so the ELF proofs do not call them.
 
 ## Decisions still open
 

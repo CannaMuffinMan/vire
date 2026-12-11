@@ -818,6 +818,16 @@ sealed class CompiledMachine
             catch (VireError) { throw; }
             catch (Exception) { throw new VireError("could not fetch that address", line, col); }
         }
+        if (name == "fetch_bytes")
+        {
+            if (args.Count != 1) throw new VireError("fetch_bytes takes 1 values, got " + args.Count, line, col);
+            string rawUrl = args[0] as string;
+            if (rawUrl == null || !(rawUrl.StartsWith("https://") || rawUrl.StartsWith("http://")))
+                throw new VireError("fetch_bytes needs an http or https address", line, col);
+            try { return VireNet.SendWebBytes(HttpMethod.Get, rawUrl, line, col); }
+            catch (VireError) { throw; }
+            catch (Exception) { throw new VireError("could not fetch that address", line, col); }
+        }
         if (name == "run")
         {
             string rel = args[0] as string;
