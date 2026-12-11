@@ -446,11 +446,11 @@ dc_loop:
     inc esi
     test al, al
     jz dc_ok
-    mov ecx, eax
-    and ecx, 0xc0
-    cmp ecx, 0xc0
+    mov edx, eax
+    and edx, 0xc0
+    cmp edx, 0xc0
     je dc_ptr
-    test ecx, ecx
+    test edx, edx
     jnz dc_fail
     cmp al, 63
     ja dc_fail

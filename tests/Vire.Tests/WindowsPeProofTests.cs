@@ -78,7 +78,8 @@ public class WindowsPeProofTests
         Assert.DoesNotContain("4881ec800000005348894df8", r4);
         Assert.Contains("4881ec8800000053488b05", r4);
         Assert.DoesNotContain("4881ec8000000053488b05", r4);
-        Assert.Contains("b87f000001ba350000005bc9c3", r4);
+        Assert.Contains("31c031d29090909090905bc9c3", r4);
+        Assert.DoesNotContain("b87f000001ba350000005bc9c3", r4);
         string blob = File.ReadAllText(Path.Combine(root, "src", "rt-net-json-blob.txt")).Trim();
         Assert.StartsWith("488b4df8", blob);
         Assert.DoesNotContain("4801c848894108", blob);

@@ -23,10 +23,12 @@ for ($i = 0; $i -lt $bytes.Length; $i++) {
 $exe = Join-Path $Data "dns-public.exe"
 [System.IO.File]::WriteAllBytes($exe, $bytes)
 if (Test-Path -LiteralPath $map) { throw "public DNS must not use data/vire-dns" }
-$hostOut = & dotnet exec $VireDll "data/dns-public.vire"
+$hostLines = @(& dotnet exec $VireDll "data/dns-public.vire")
 $hostCode = $LASTEXITCODE
+$hostOut = $hostLines -join "`n"
 Write-Output "host_exit $hostCode"
-Write-Output "host_out $hostOut"
+Write-Output "host_out"
+Write-Output $hostOut
 $peLog = Join-Path $Data "native-dns-public-pe.out"
 $peErr = Join-Path $Data "native-dns-public-pe.err"
 foreach ($lf in @($peLog, $peErr)) { if (Test-Path $lf) { Remove-Item $lf -Force } }

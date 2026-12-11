@@ -8,7 +8,7 @@ The query id comes from `rdtsc` and is forced odd. Each attempt waits 3 seconds.
 
 `data/vire-dns`, when present, is `127.0.0.1 PORT`. The address is forced to 127.0.0.1 and the port is the one in the file. That is the loopback fixture used by `tools/native-elf-dns.sh`.
 
-Otherwise the runtime reads at least 120 bytes of `/etc/resolv.conf` and uses the first `nameserver` IPv4, port 53. There is no silent fallback to 127.0.0.1. If the file has no IPv4 nameserver, resolve fails with `could not resolve`.
+Otherwise the runtime maps a 4096-byte scratch page, reads that much of `/etc/resolv.conf`, and uses the first `nameserver` IPv4, port 53. A long comment header still reaches the nameserver line. There is no silent fallback to 127.0.0.1. If the file has no IPv4 nameserver, resolve fails with `could not resolve`.
 
 The socket binds 127.0.0.1 when the nameserver is loopback, and 0.0.0.0 otherwise, so a non-loopback reply is delivered.
 

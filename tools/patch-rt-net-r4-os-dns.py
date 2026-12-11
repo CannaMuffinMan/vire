@@ -89,6 +89,111 @@ def assemble():
     return text, relocs, syms
 
 
+SLURP = ROOT / "tools" / "dns-os-slurp.s"
+MARKER = bytes([0x41, 0xBA, 0x22, 0x00, 0x00, 0x00])
+READ = bytes.fromhex("488d7580ba78000000b8000000000f055a504889c7b8030000000f0558e9")
+SCAN = bytes.fromhex("4189c0488d758031c9")
+EDX_MASK_OLD = bytes.fromhex("89c181e1c000000081f9c0000000744285c9")
+EDX_MASK_NEW = bytes.fromhex("89c281e2c000000081fac0000000744285d2")
+
+
+def assemble_slurp():
+    obj = Path("/tmp/dns-os-slurp.o")
+    blob = Path("/tmp/dns-os-slurp.bin")
+    subprocess.check_call(["as", "-o", str(obj), str(SLURP)])
+    subprocess.check_call(["objcopy", "-O", "binary", "-j", ".text", str(obj), str(blob)])
+    text = bytearray(blob.read_bytes())
+    syms = {}
+    for line in subprocess.check_output(["readelf", "-sW", str(obj)], text=True).splitlines():
+        parts = line.split()
+        if len(parts) < 8 or parts[6] == "UND":
+            continue
+        try:
+            syms[parts[-1]] = int(parts[1], 16)
+        except ValueError:
+            continue
+    holes = []
+    i = 0
+    while i + 5 <= len(text):
+        if text[i] == 0xE9 and text[i + 1 : i + 5] == b"\x00\x00\x00\x00":
+            holes.append(i)
+            i += 5
+            continue
+        i += 1
+    if len(holes) != 3:
+        raise SystemExit("slurp jmp holes %s" % holes)
+    return text, syms, holes
+
+
+def link_jmp(buf, base, at, target):
+    rel = (target - (base + at + 5)) & 0xFFFFFFFF
+    buf[at + 1 : at + 5] = pack_u32(rel)
+
+
+def widen(blob):
+    blob = bytearray(blob)
+    at = blob.find(EDX_MASK_OLD)
+    if at >= 0:
+        blob[at : at + len(EDX_MASK_NEW)] = EDX_MASK_NEW
+    scan = blob.find(SCAN)
+    if scan < 0:
+        raise SystemExit("dns_scan head missing")
+    sc_body = scan + 7
+    if blob[sc_body:sc_body + 2] != b"\x31\xc9":
+        raise SystemExit("scan body is not xor ecx at %x" % sc_body)
+    if MARKER in blob:
+        gate = bytes.fromhex("488b75f8e9")
+        at = blob.find(gate)
+        if at < 0:
+            raise SystemExit("slurp scan jmp missing")
+        link_jmp(blob, 0, at + 4, sc_body)
+        return blob
+    read_at = blob.find(READ)
+    if read_at < 0:
+        raise SystemExit("resolv read site missing")
+    if blob.find(READ, read_at + 1) >= 0:
+        raise SystemExit("resolv read site is not unique")
+    tail = read_at + len(READ)
+    if blob[tail + 4 : tail + 9] != b"\x90" * 5 or blob[tail + 9 : tail + 12] != b"\x5b\xc9\xc3":
+        raise SystemExit("resolv tail shape %s" % blob[tail : tail + 12].hex())
+    epi = tail + 9
+    code, syms, holes = assemble_slurp()
+    base = len(blob)
+    slurp_at = base + syms["dns_slurp"]
+    fini_at = base + syms["slurp_fini"]
+    link_jmp(code, base, holes[0], sc_body)
+    link_jmp(code, base, holes[1], epi)
+    link_jmp(code, base, holes[2], epi)
+    span = (tail + 9) - read_at
+    jmp = bytearray(b"\xe9" + pack_u32((slurp_at - (read_at + 5)) & 0xFFFFFFFF))
+    jmp += b"\x90" * (span - 5)
+    blob[read_at : read_at + span] = jmp
+    end = scan + 0x200
+    n = 0
+    i = scan
+    while i + 5 <= end:
+        if blob[i] == 0xE9:
+            rel = int.from_bytes(blob[i + 1 : i + 5], "little", signed=True)
+            if i + 5 + rel == epi:
+                link_jmp(blob, 0, i, fini_at)
+                n += 1
+                i += 5
+                continue
+        i += 1
+    if n != 2:
+        raise SystemExit("scanner epi jumps %d" % n)
+    blob += code
+    if MARKER not in blob:
+        raise SystemExit("slurp marker missing after append")
+    return blob
+
+
+def write_blob(blob):
+    text = blob.hex() + "\n"
+    for folder in (SRC, DATA):
+        (folder / "rt-net-r4-blob.txt").write_text(text)
+
+
 def main():
     text_src = (SRC / "rt-net.vire").read_text()
     names = names_r4(text_src)
@@ -98,7 +203,12 @@ def main():
             names.append(nm)
     blob = bytearray(bytes.fromhex((SRC / "rt-net-r4-blob.txt").read_text().strip()))
     if blob[10590:10592] == b"\x0f\x31":
-        print("already patched")
+        grown = widen(blob)
+        if grown != blob:
+            write_blob(grown)
+            print("widened", len(blob), "->", len(grown))
+        else:
+            print("already patched")
         return
     if len(blob) != 20459:
         raise SystemExit("blob length %d" % len(blob))
@@ -206,6 +316,7 @@ def main():
             new_fixes.append((base + off, names.index(sym)))
 
     blob += code
+    blob = widen(blob)
     new_pins = list(pins)
     new_pins.append((base + syms["parse_ip"], names.index("dns_parse_ip")))
     new_pins.append((base + syms["dns_init"], init_id))
@@ -228,8 +339,8 @@ def main():
         text_src = text_src[:at] + repl + text_src[at + len(marker) :]
         (SRC / "rt-net.vire").write_text(text_src)
 
+    write_blob(blob)
     for folder in (SRC, DATA):
-        (folder / "rt-net-r4-blob.txt").write_text(blob.hex() + "\n")
         save_recs(folder / "rt-net-r4-pins.txt", new_pins)
         save_recs(folder / "rt-net-r4-fixes.txt", new_fixes)
     print("appended", len(code), "blob", len(blob), "fixes", len(new_fixes), "pins", len(new_pins))
