@@ -1,0 +1,24 @@
+define spins with n
+  let i be 0
+  while i < n
+    let i be i + 1
+  end
+  return i
+end
+
+define route with method, path, body
+  if path == "/spin"
+    return "{\"n\":" + (text with (spins with 400000)) + "}"
+  end
+  if path == "/long"
+    return "{\"n\":" + (text with (spins with 2100000)) + "}"
+  end
+  if path == "/echo"
+    return "{\"n\":" + (text with (length with body)) + "}"
+  end
+  return "{\"ok\":false,\"status\":404}"
+end
+
+define main
+  listen with 0
+end

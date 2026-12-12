@@ -28,7 +28,6 @@ rt_gc_update
 scanm_ret
 scanm_hdr
 scanm_pairs
-msg_gc
 rt_gc_mark_tagged_new
 scanm_loop
 scanu_ret
@@ -39,10 +38,19 @@ scanu_loop
 fwd_pin
 memcpy_oom
 fwd_pin_ok
+pin_raw_ret
+net_hold_ctx
+hold_mark_ret
+hold_mark_loop
+hold_upd_ret
+hold_upd_loop
 gc_done
 gc_hdr_done
 gc_heap_bad
 gc_hdr
+rt_gc_pin_raw
+net_hold_buf
+rt_gc_hold_mark
 gc_stk_done
 rt_gc_mark_tagged
 gc_stk
@@ -62,6 +70,7 @@ gc_fwd_d
 gc_fwd_s
 rt_gc_fwd_one
 gc_fwd
+rt_gc_hold_upd
 gc_ustk_d
 gc_ustk
 gc_ufrm_d
@@ -295,6 +304,9 @@ set_bytes_bad
 rt_map_put
 wait_cell
 tick_count
+req_gen
+tick_inc
+tick_ok
 tick_fail
 msg_while
 rt_note_wait

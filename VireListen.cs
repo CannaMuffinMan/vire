@@ -446,7 +446,7 @@ static class VireListen
         if (text.IndexOf("\"reason\":\"data_held\"", StringComparison.Ordinal) >= 0) return 503;
         if (text == "{\"enabled\":false}") return 503;
         if (text == "Authentication required.") return 401;
-        int[] codes = { 507, 503, 502, 500, 431, 413, 411, 408, 405, 404, 403, 401, 400, 307, 101 };
+        int[] codes = { 507, 503, 502, 500, 431, 429, 413, 411, 408, 405, 404, 403, 401, 400, 307, 204, 101 };
         for (int i = 0; i < codes.Length; i++)
         {
             string needle = "\"status\":" + codes[i];
@@ -483,6 +483,7 @@ static class VireListen
     internal static string ReasonOf(int code)
     {
         if (code == 200) return "OK";
+        if (code == 204) return "No Content";
         if (code == 101) return "Switching Protocols";
         if (code == 206) return "Partial Content";
         if (code == 400) return "Bad Request";
@@ -493,6 +494,7 @@ static class VireListen
         if (code == 411) return "Length Required";
         if (code == 413) return "Payload Too Large";
         if (code == 416) return "Range Not Satisfiable";
+        if (code == 429) return "Too Many Requests";
         if (code == 431) return "Request Header Fields Too Large";
         if (code == 500) return "Internal Server Error";
         if (code == 501) return "Not Implemented";
@@ -525,6 +527,7 @@ static class VireListen
             code = 500;
             data = Encoding.UTF8.GetBytes("{\"error\":\"route failed\"}");
         }
+        if (code == 204) data = new byte[0];
         string head = "HTTP/1.1 " + code + " " + ReasonOf(code) + "\r\n"
             + "Content-Type: " + ContentTypeOf(body) + "\r\n"
             + "Content-Length: " + data.Length + "\r\n"
@@ -561,6 +564,8 @@ static class VireListen
             if (part[0] != method || part[1] != path) continue;
             string name = part[2];
             string value = part[3];
+            if (CorsName(name, "Access-Control-Allow-Origin") && value.Trim() == "*") continue;
+            if (CorsName(name, "Access-Control-Allow-Credentials") && !SpecificOrigin(rows, method, path)) continue;
             if (!NameListed(names, name)) continue;
             if (!HeaderToken(name) || !HeaderValueSafe(value)) continue;
             tail = MergeTail(tail, name, value);
@@ -588,6 +593,25 @@ static class VireListen
             if (c == '\r' || c == '\n' || c == '\0') return false;
         }
         return true;
+    }
+
+    static bool SpecificOrigin(string[] rows, string method, string path)
+    {
+        for (int i = 0; i < rows.Length; i++)
+        {
+            string[] part = rows[i].Split(new char[] { ' ' }, 4);
+            if (part.Length != 4) continue;
+            if (part[0] != method || part[1] != path) continue;
+            if (!CorsName(part[2], "Access-Control-Allow-Origin")) continue;
+            string origin = part[3].Trim();
+            if (origin.Length > 0 && origin != "*") return true;
+        }
+        return false;
+    }
+
+    static bool CorsName(string name, string canonical)
+    {
+        return string.Equals(name, canonical, StringComparison.OrdinalIgnoreCase);
     }
 
     static bool NameListed(string[] names, string name)

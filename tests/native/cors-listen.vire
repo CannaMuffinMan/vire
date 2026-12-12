@@ -1,0 +1,20 @@
+define route with method, path, body, head
+  if method == "OPTIONS"
+    if path == "/cors"
+      return "{\"status\":204}"
+    end
+  end
+  if method == "POST"
+    if path == "/limited"
+      return "{\"ok\":false,\"status\":429}"
+    end
+  end
+  if path == "/health"
+    return "{\"ok\":true}"
+  end
+  return "{\"ok\":false,\"status\":404}"
+end
+
+define main
+  listen with 0
+end

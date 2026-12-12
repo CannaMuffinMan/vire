@@ -122,6 +122,8 @@ define emitNetRuntime with image, fixes, labels, has_route, need_net, route_npar
       applyPackedPins with labels, base, (read with "data/src/rt-net-r4-pins.txt"), names
       applyPackedFixes with fixes, base, (read with "data/src/rt-net-r4-fixes.txt"), names
       let image be emitDnsNsEnv with image, fixes, labels
+      let image be emitListenGcHolds with image, fixes, labels, base
+      let image be emitListenReplyExtra with image, fixes, labels, base, 1
       return emitDnsFailPrint with image, fixes, labels
     end
     let names be netNames
@@ -383,6 +385,11 @@ define parkNet with image, labels
   parkMsg with image, labels, "txt_POST", "POST"
   parkMsg with image, labels, "txt_HEAD", "HEAD"
   parkMsg with image, labels, "txt_PUT", "PUT"
+  parkMsg with image, labels, "txt_OPTIONS", "OPTIONS"
+  parkMsg with image, labels, "txt_st429", "\"status\":429"
+  parkMsg with image, labels, "txt_st204", "\"status\":204"
+  parkMsg with image, labels, "txt_sp_204", " No Content\r\n"
+  parkMsg with image, labels, "txt_sp_429", " Too Many Requests\r\n"
   parkMsg with image, labels, "txt_http11v", "HTTP/1.1"
   parkMsg with image, labels, "txt_http10v", "HTTP/1.0"
   parkMsg with image, labels, "txt_empty", ""
@@ -558,8 +565,24 @@ define emitLandingHttp with image, fixes, labels, base
   emitRel with image, fixes, "txt_st502"
   emitCallTo with image, fixes, "rt_net_has"
   emitList with image, [133, 192]
-  emitJcc with image, fixes, 132, "land_st_blob"
+  emitJcc with image, fixes, 132, "land_st_429"
   emitList with image, [72, 139, 77, 248, 76, 139, 69, 240, 186, 246, 1, 0, 0]
+  emitEpi with image
+  pin with labels, "land_st_429", image
+  emitList with image, [72, 139, 77, 240, 72, 141, 21]
+  emitRel with image, fixes, "txt_st429"
+  emitCallTo with image, fixes, "rt_net_has"
+  emitList with image, [133, 192]
+  emitJcc with image, fixes, 132, "land_st_204"
+  emitList with image, [72, 139, 77, 248, 76, 139, 69, 240, 186, 173, 1, 0, 0]
+  emitEpi with image
+  pin with labels, "land_st_204", image
+  emitList with image, [72, 139, 77, 240, 72, 141, 21]
+  emitRel with image, fixes, "txt_st204"
+  emitCallTo with image, fixes, "rt_net_has"
+  emitList with image, [133, 192]
+  emitJcc with image, fixes, 132, "land_st_blob"
+  emitList with image, [72, 139, 77, 248, 76, 139, 69, 240, 186, 204, 0, 0, 0]
   emitEpi with image
   pin with labels, "land_st_blob", image
   emitList with image, [72, 139, 77, 248, 76, 139, 69, 240]
@@ -720,6 +743,150 @@ define emitLandingHttp with image, fixes, labels, base
   put (base + 2757) into labels at "pr_route_cont"
   put 233 into image at (base + 2752)
   push with fixes, {"at": (base + 2753), "to": "pr_route_wrap"}
+  let image be emitListenGcHolds with image, fixes, labels, base
+  return (emitListenReplyExtra with image, fixes, labels, base, 0)
+end
+
+define emitListenGcHolds with image, fixes, labels, base
+  pin with labels, "hold_clear", image
+  emitList with image, [72, 137, 200, 72, 141, 21]
+  emitRel with image, fixes, "req_gen"
+  emitList with image, [255, 2, 85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 137, 193]
+  emitJmpTo with image, fixes, "hold_clear_back"
+  put (base + 1309) into labels at "hold_clear_back"
+  put 233 into image at (base + 1298)
+  push with fixes, {"at": (base + 1299), "to": "hold_clear"}
+
+  pin with labels, "hold_ctx", image
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "net_hold_ctx"
+  emitList with image, [72, 139, 1, 72, 133, 192]
+  emitJcc with image, fixes, 133, "hold_ctx_have"
+  emitList with image, [185, 128, 0, 0, 0]
+  emitCallTo with image, fixes, "rt_alloc"
+  emitList with image, [131, 72, 248, 1, 72, 141, 13]
+  emitRel with image, fixes, "net_hold_ctx"
+  emitList with image, [72, 137, 1]
+  pin with labels, "hold_ctx_have", image
+  emitList with image, [72, 137, 69, 248, 185, 8, 0, 0, 0]
+  pin with labels, "hold_ctx_z", image
+  emitList with image, [129, 249, 120, 0, 0, 0]
+  emitJcc with image, fixes, 131, "hold_ctx_zd"
+  emitList with image, [72, 199, 4, 8, 0, 0, 0, 0, 131, 193, 8]
+  emitJmpTo with image, fixes, "hold_ctx_z"
+  pin with labels, "hold_ctx_zd", image
+  emitList with image, [72, 139, 85, 240, 72, 137, 16]
+  emitJmpTo with image, fixes, "hold_ctx_back"
+  put (base + 1334) into labels at "hold_ctx_back"
+  put 233 into image at (base + 1313)
+  push with fixes, {"at": (base + 1314), "to": "hold_ctx"}
+
+  pin with labels, "hold_buf", image
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "net_hold_buf"
+  emitList with image, [72, 139, 1, 72, 133, 192]
+  emitJcc with image, fixes, 133, "hold_buf_have"
+  emitList with image, [185, 0, 160, 15, 0]
+  emitCallTo with image, fixes, "rt_alloc"
+  emitList with image, [131, 72, 248, 1, 72, 141, 13]
+  emitRel with image, fixes, "net_hold_buf"
+  emitList with image, [72, 137, 1]
+  pin with labels, "hold_buf_have", image
+  emitList with image, [72, 139, 77, 248, 72, 137, 65, 8, 72, 199, 65, 16, 0, 0, 0, 0]
+  emitJmpTo with image, fixes, "hold_buf_back"
+  put (base + 1411) into labels at "hold_buf_back"
+  put 233 into image at (base + 1385)
+  push with fixes, {"at": (base + 1386), "to": "hold_buf"}
+
+  pin with labels, "hold_text", image
+  emitList with image, [72, 137, 69, 232, 131, 72, 248, 1, 72, 139, 85, 240]
+  emitJmpTo with image, fixes, "hold_text_back"
+  put (base + 131) into labels at "hold_text_back"
+  put 233 into image at (base + 123)
+  push with fixes, {"at": (base + 124), "to": "hold_text"}
+
+  pin with labels, "opt_chk", image
+  emitList with image, [72, 133, 192]
+  emitJcc with image, fixes, 133, "opt_put"
+  emitList with image, [72, 139, 77, 248, 72, 139, 73, 40, 72, 141, 21]
+  emitRel with image, fixes, "txt_OPTIONS"
+  emitCallTo with image, fixes, "rt_texteq"
+  emitList with image, [72, 133, 192]
+  emitJcc with image, fixes, 132, "cl_400"
+  emitJmpTo with image, fixes, "cl_mok"
+  pin with labels, "opt_put", image
+  emitJmpTo with image, fixes, "opt_back"
+  put (base + 2045) into labels at "opt_back"
+  put 233 into image at (base + 2039)
+  push with fixes, {"at": (base + 2040), "to": "opt_chk"}
+
+  ~ Header recv sits under the 5s tick. SO_RCVTIMEO on Windows can come back as 0
+  ~ or a positive count rather than -1, and the old check then parsed leftover
+  ~ bytes into HTTP 400. Spend the same budget on the way out: elapsed >= 5000
+  ~ is 408 before the -1/0 tests. A fast peer close still takes the 0 path.
+  pin with labels, "cl_recv_to", image
+  emitList with image, [80, 72, 139, 69, 248, 80, 72, 131, 236, 32, 255, 21]
+  emitRel with image, fixes, "iat_gt"
+  emitList with image, [72, 131, 196, 32, 89, 43, 65, 32, 61, 136, 19, 0, 0, 89]
+  emitJcc with image, fixes, 131, "cl_408"
+  emitList with image, [72, 137, 200, 72, 131, 248, 255]
+  emitJcc with image, fixes, 132, "cl_408"
+  emitJmpTo with image, fixes, "cl_recv_resume"
+  put (base + 1499) into labels at "cl_recv_resume"
+  put 233 into image at (base + 1489)
+  push with fixes, {"at": (base + 1490), "to": "cl_recv_to"}
+  return image
+end
+
+define emitListenReplyExtra with image, fixes, labels, base, hook_status
+  if hook_status == 1
+    pin with labels, "st_extra", image
+    emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 137, 77, 248, 76, 137, 69, 240, 77, 133, 192]
+    emitJcc with image, fixes, 132, "st_resume"
+    emitList with image, [76, 137, 193, 72, 141, 21]
+    emitRel with image, fixes, "txt_st429"
+    emitCallTo with image, fixes, "rt_net_has"
+    emitList with image, [133, 192]
+    emitJcc with image, fixes, 132, "st_204"
+    emitList with image, [72, 139, 77, 248, 76, 139, 69, 240, 186, 173, 1, 0, 0, 201, 195]
+    pin with labels, "st_204", image
+    emitList with image, [72, 139, 77, 240, 72, 141, 21]
+    emitRel with image, fixes, "txt_st204"
+    emitCallTo with image, fixes, "rt_net_has"
+    emitList with image, [133, 192]
+    emitJcc with image, fixes, 132, "st_resume"
+    emitList with image, [72, 139, 77, 248, 76, 139, 69, 240, 186, 204, 0, 0, 0, 201, 195]
+    pin with labels, "st_resume", image
+    emitList with image, [72, 139, 77, 248, 76, 139, 69, 240]
+    emitJmpTo with image, fixes, "st_back"
+    put (base + 12067) into labels at "st_back"
+    put 233 into image at (base + 12056)
+    push with fixes, {"at": (base + 12057), "to": "st_extra"}
+  end
+  pin with labels, "phr_extra", image
+  emitList with image, [61, 204, 0, 0, 0]
+  emitJcc with image, fixes, 132, "phr_204"
+  emitList with image, [61, 173, 1, 0, 0]
+  emitJcc with image, fixes, 132, "phr_429"
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "txt_sp_ok"
+  emitJmpTo with image, fixes, "sh_ph"
+  pin with labels, "phr_204", image
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "txt_sp_204"
+  emitJmpTo with image, fixes, "sh_ph"
+  pin with labels, "phr_429", image
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "txt_sp_429"
+  emitJmpTo with image, fixes, "sh_ph"
+  if hook_status == 1
+    put 233 into image at (base + 16689)
+    push with fixes, {"at": (base + 16690), "to": "phr_extra"}
+  end
+  if hook_status == 0
+    put 233 into image at (base + 9254)
+    push with fixes, {"at": (base + 9255), "to": "phr_extra"}
+  end
   return image
 end
 
