@@ -1,0 +1,37 @@
+use "src/sec-ed25519.vire"
+
+define rfc_pub
+  return [215, 90, 152, 1, 130, 177, 10, 183, 213, 75, 254, 211, 201, 100, 7, 58, 14, 225, 114, 243, 218, 166, 35, 37, 175, 2, 26, 104, 247, 7, 81, 26]
+end
+
+define rfc_sig
+  return [229, 86, 67, 0, 195, 96, 172, 114, 144, 134, 226, 204, 128, 110, 130, 138, 132, 135, 127, 30, 184, 229, 217, 116, 216, 115, 224, 101, 34, 73, 1, 85, 95, 184, 130, 21, 144, 163, 59, 172, 198, 30, 57, 112, 28, 249, 180, 107, 210, 91, 245, 240, 89, 91, 190, 36, 101, 81, 65, 67, 142, 122, 16, 11]
+end
+
+define rfc_bad
+  return [230, 86, 67, 0, 195, 96, 172, 114, 144, 134, 226, 204, 128, 110, 130, 138, 132, 135, 127, 30, 184, 229, 217, 116, 216, 115, 224, 101, 34, 73, 1, 85, 95, 184, 130, 21, 144, 163, 59, 172, 198, 30, 57, 112, 28, 249, 180, 107, 210, 91, 245, 240, 89, 91, 190, 36, 101, 81, 65, 67, 142, 122, 16, 11]
+end
+
+define route with method, path, body
+  if method == "POST"
+    if path == "/verify"
+      let ok be ed_verify with (rfc_pub), (rfc_sig), []
+      if ok == 1
+        return "{\"ok\":true}"
+      end
+      return "{\"ok\":false,\"status\":401}"
+    end
+    if path == "/bad"
+      let ok be ed_verify with (rfc_pub), (rfc_bad), []
+      if ok == 1
+        return "{\"ok\":true,\"status\":500}"
+      end
+      return "{\"ok\":false,\"status\":401}"
+    end
+  end
+  return "{\"ok\":false,\"status\":404}"
+end
+
+define main
+  listen with 0
+end

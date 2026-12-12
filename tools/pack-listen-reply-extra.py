@@ -52,11 +52,22 @@ def parse_contract(text):
             value = value.strip()
             if value == "":
                 raise SystemExit("route value is empty")
+            if name == "Access-Control-Allow-Origin" and value == "*":
+                raise SystemExit("Access-Control-Allow-Origin cannot be a wildcard")
             routes.append((method, path, name, value))
             continue
         raise SystemExit("bad contract line: " + line)
     if not names:
         raise SystemExit("contract has no names")
+    for method, path, name, value in routes:
+        if name != "Access-Control-Allow-Credentials":
+            continue
+        origin = ""
+        for m2, p2, n2, v2 in routes:
+            if m2 == method and p2 == path and n2 == "Access-Control-Allow-Origin":
+                origin = v2
+        if origin == "" or origin == "*":
+            raise SystemExit("credentials need a specific Access-Control-Allow-Origin")
     return names, routes
 
 

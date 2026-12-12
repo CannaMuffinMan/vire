@@ -1155,6 +1155,16 @@ define parkRuntime with image, labels
   let image be emitU64 with image, 0
   pin with labels, "gc_busy", image
   let image be emitU64 with image, 0
+  ~ Latest listen ctx and recv buf. GC pins these so rbp keeps its pointer,
+  ~ and rewrites heap slots inside the ctx when other objects move.
+  pin with labels, "net_hold_ctx", image
+  let image be emitU64 with image, 0
+  pin with labels, "net_hold_buf", image
+  let image be emitU64 with image, 0
+  ~ Bumped once per accepted connection. rt_loop_tick stores it beside each
+  ~ while counter so a new request starts at zero trips. The 2000000 cap stays.
+  pin with labels, "req_gen", image
+  let image be emitU64 with image, 0
   pin with labels, "wait_cell", image
   let image be emitU64 with image, 0
   pin with labels, "crash_rip_msg", image
