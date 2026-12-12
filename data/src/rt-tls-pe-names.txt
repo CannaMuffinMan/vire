@@ -196,6 +196,9 @@ tdc_readmore
 tdc_have
 tdc_fail
 tdc_need
+tdc_notls
+tdc_tlsok
+tdc_past
 iat_dec
 tdc_inc
 tdc_d0

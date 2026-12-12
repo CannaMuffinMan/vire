@@ -978,6 +978,36 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_dec_have"
   emitList with image, [137, 69, 208, 137, 5]
   emitRel with image, fixes, "tls_bufs"
+  ~ Plaintext left in tls_iobuf still has a byte count. DecryptMessage
+  ~ walks it and faults at the -1 sentinel. A record is type 20..23
+  ~ and version 03 01..03. Anything else is leftover: recv a real record.
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [15, 182, 10, 131, 249, 20, 15, 130]
+  emitRel with image, fixes, "tdc_notls"
+  emitList with image, [131, 249, 23, 15, 135]
+  emitRel with image, fixes, "tdc_notls"
+  emitList with image, [15, 182, 74, 1, 131, 249, 3, 15, 133]
+  emitRel with image, fixes, "tdc_notls"
+  emitList with image, [15, 182, 74, 2, 131, 249, 1, 15, 130]
+  emitRel with image, fixes, "tdc_notls"
+  emitList with image, [131, 249, 3, 15, 135]
+  emitRel with image, fixes, "tdc_notls"
+  emitJmpTo with image, fixes, "tdc_tlsok"
+  pin with labels, "tdc_notls", image
+  emitMovImm32At with image, fixes, "tls_dec_have", 0
+  emitJmpTo with image, fixes, "tdc_readmore"
+  pin with labels, "tdc_tlsok", image
+  ~ One record exactly: the bytes after it are the previous plaintext.
+  ~ DecryptMessage reads past cbBuffer and treats that tail as a pointer.
+  emitList with image, [139, 5]
+  emitRel with image, fixes, "tls_dec_have"
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [15, 183, 74, 3, 102, 134, 233, 131, 193, 5, 57, 200, 15, 133]
+  emitRel with image, fixes, "tdc_past"
+  emitList with image, [72, 199, 4, 10, 0, 0, 0, 0]
+  pin with labels, "tdc_past", image
   emitMovImm32At with image, fixes, "tls_bufs4", 1
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "tls_iobuf"
@@ -1088,6 +1118,10 @@ define emitTlsCrypt with image, fixes, labels
   emitU8 with image, 5
   emitList with image, [15, 132]
   emitRel with image, fixes, "tdc_x3"
+  ~ Consumed ciphertext must not still look like a TLS record.
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [199, 0, 0, 0, 0, 0]
   emitJmpTo with image, fixes, "tdc_take"
   pin with labels, "tdc_x1", image
   emitList with image, [139, 5]
