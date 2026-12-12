@@ -571,15 +571,19 @@ define emitTlsHs with image, fixes, labels
   emitRel with image, fixes, "ths_fail"
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_bufs8"
+  ~ ASC may leave an unused alert pointer as -1. FreeContextBuffer faults there.
+  emitList with image, [72, 131, 249, 255, 117, 3, 72, 49, 201]
   emitList with image, [72, 133, 201, 116]
   emitU8 with image, 6
   let image be emitIat with image, fixes, "iat_fcb"
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_bufs24"
+  emitList with image, [72, 131, 249, 255, 117, 3, 72, 49, 201]
   emitList with image, [72, 133, 201, 116]
   emitU8 with image, 6
   let image be emitIat with image, fixes, "iat_fcb"
   pin with labels, "ths_nosend", image
+  emitMovImm32At with image, fixes, "tls_dec_have", 0
   emitList with image, [131, 61]
   emitRelTail with image, fixes, "tls_inbuf20", 1
   emitU8 with image, 5
@@ -881,6 +885,10 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [139, 69, 184, 133, 192, 126, 22, 59, 69, 192, 119, 17, 72, 1, 69, 240, 41, 69, 192]
   emitJmpTo with image, fixes, "tenc_more"
   pin with labels, "tenc_ok", image
+  ~ The record is packed through tls_plain. A leftover length would hand
+  ~ that ciphertext to the next read as application bytes.
+  emitMovImm32At with image, fixes, "tls_plain_len", 0
+  emitMovImm32At with image, fixes, "tls_plain_off", 0
   emitList with image, [139, 69, 248]
   emitEpi with image
   pin with labels, "tenc_fail", image
@@ -953,6 +961,11 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_fd"
   emitList with image, [72, 133, 201, 15, 132]
   emitRel with image, fixes, "tdc_fail"
+  ~ A poisoned socket or buffer is -1. recv would fault at that address.
+  emitList with image, [72, 131, 249, 255, 15, 132]
+  emitRel with image, fixes, "tdc_fail"
+  emitList with image, [72, 131, 250, 255, 15, 132]
+  emitRel with image, fixes, "tdc_fail"
   emitList with image, [255, 21]
   emitRel with image, fixes, "tls_rv_raw"
   emitList with image, [133, 192, 15, 142]
@@ -965,9 +978,74 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_dec_have"
   emitList with image, [137, 69, 208, 137, 5]
   emitRel with image, fixes, "tls_bufs"
-  emitMovImm32At with image, fixes, "tls_bufs4", 1
-  emitList with image, [72, 141, 5]
+  ~ Plaintext left in tls_iobuf still has a byte count. DecryptMessage
+  ~ walks it and faults at the -1 sentinel. A record is type 20..23
+  ~ and version 03 01..03. Anything else is leftover: recv a real record.
+  emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [15, 182, 10, 131, 249, 20, 15, 130]
+  emitRel with image, fixes, "tdc_notls"
+  emitList with image, [131, 249, 23, 15, 135]
+  emitRel with image, fixes, "tdc_notls"
+  emitList with image, [15, 182, 74, 1, 131, 249, 3, 15, 133]
+  emitRel with image, fixes, "tdc_notls"
+  emitList with image, [15, 182, 74, 2, 131, 249, 1, 15, 130]
+  emitRel with image, fixes, "tdc_notls"
+  emitList with image, [131, 249, 3, 15, 135]
+  emitRel with image, fixes, "tdc_notls"
+  emitJmpTo with image, fixes, "tdc_tlsok"
+  pin with labels, "tdc_notls", image
+  emitMovImm32At with image, fixes, "tls_dec_have", 0
+  emitJmpTo with image, fixes, "tdc_readmore"
+  pin with labels, "tdc_tlsok", image
+  ~ One record exactly: the bytes after it are the previous plaintext.
+  ~ DecryptMessage reads past cbBuffer and treats that tail as a pointer.
+  emitList with image, [139, 5]
+  emitRel with image, fixes, "tls_dec_have"
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [15, 183, 74, 3, 102, 134, 233, 131, 193, 5, 57, 200, 15, 133]
+  emitRel with image, fixes, "tdc_past"
+  emitList with image, [72, 199, 4, 10, 0, 0, 0, 0]
+  pin with labels, "tdc_past", image
+  ~ Decrypt only this record. A following record stays in tls_iobuf.
+  emitList with image, [137, 77, 200, 137, 13]
+  emitRel with image, fixes, "tls_bufs"
+  emitMovImm32At with image, fixes, "tls_bufs4", 1
+  ~ An empty GCM record is 29 bytes. DecryptMessage turns that into a
+  ~ null plaintext pointer and faults at -1. Drop it and keep the tail.
+  emitList with image, [131, 249, 29, 15, 135]
+  emitRel with image, fixes, "tdc_big"
+  emitList with image, [57, 200, 15, 134]
+  emitRel with image, fixes, "tdc_notls"
+  emitList with image, [137, 77, 200, 43, 69, 200, 137, 5]
+  emitRel with image, fixes, "tls_dec_have"
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [72, 3, 85, 200, 68, 139, 192]
+  emitCallTo with image, fixes, "tls_copy"
+  emitJmpTo with image, fixes, "tdc_need"
+  pin with labels, "tdc_big", image
+  ~ Header check stays on tls_iobuf. The call sees one record in tls_plain.
+  ~ The first decrypt runs while tls_plain is still zero. After EncryptMessage
+  ~ the tail is the previous record, and DecryptMessage reads past cbBuffer.
+  ~ rdi is callee-saved. The loop finishes before the tls_copy call.
+  emitList with image, [87, 49, 192, 185]
+  emitU32 with image, 2304
+  emitList with image, [72, 141, 61]
+  emitRel with image, fixes, "tls_plain"
+  pin with labels, "tdc_zloop", image
+  emitList with image, [72, 137, 7, 72, 131, 199, 8, 131, 233, 1, 117, 244, 95]
+  emitList with image, [68, 139, 69, 200]
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_plain"
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "tls_iobuf"
+  emitCallTo with image, fixes, "tls_copy"
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_plain"
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_bufs8"
   emitMovImm32At with image, fixes, "tls_bufs16", 0
@@ -990,6 +1068,11 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_desc"
   emitList with image, [69, 49, 192, 69, 49, 201]
+  ~ DecryptMessage faults if the data pointer is the -1 sentinel.
+  emitList with image, [72, 139, 5]
+  emitRel with image, fixes, "tls_bufs8"
+  emitList with image, [72, 131, 248, 255, 15, 132]
+  emitRel with image, fixes, "tdc_fail"
   let image be emitIat with image, fixes, "iat_dec"
   emitList with image, [137, 5]
   emitRel with image, fixes, "tls_status"
@@ -1070,6 +1153,23 @@ define emitTlsCrypt with image, fixes, labels
   emitU8 with image, 5
   emitList with image, [15, 132]
   emitRel with image, fixes, "tdc_x3"
+  ~ Bytes after this record are the next one. Keep them.
+  emitList with image, [139, 69, 208, 43, 69, 200, 15, 134]
+  emitRel with image, fixes, "tdc_notail"
+  emitList with image, [137, 5]
+  emitRel with image, fixes, "tls_dec_have"
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [72, 3, 85, 200, 68, 139, 192]
+  emitCallTo with image, fixes, "tls_copy"
+  emitJmpTo with image, fixes, "tdc_take"
+  pin with labels, "tdc_notail", image
+  ~ Consumed ciphertext must not still look like a TLS record.
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [199, 0, 0, 0, 0, 0]
   emitJmpTo with image, fixes, "tdc_take"
   pin with labels, "tdc_x1", image
   emitList with image, [139, 5]
@@ -1114,6 +1214,10 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [15, 132]
   emitRel with image, fixes, "tdc_readmore"
   pin with labels, "tdc_fail", image
+  ~ Drop a poisoned ciphertext count so the next read calls recv and waits.
+  emitMovImm32At with image, fixes, "tls_dec_have", 0
+  emitMovImm32At with image, fixes, "tls_plain_len", 0
+  emitMovImm32At with image, fixes, "tls_plain_off", 0
   emitList with image, [49, 192]
   emitEpi with image
   return image

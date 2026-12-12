@@ -1,0 +1,10 @@
+~ In-process RFC 6455 echo on tls_listen. Frames use the TLS recv/send
+~ hooks (ELF stub_rv_tls / stub_sd_tls, PE SChannel tls_hook_io).
+
+define route with method, path, body
+  return "{\"status\":101}"
+end
+
+define main
+  tls_listen with 0, "data/ws-ci-cert.pem", "data/ws-ci-key.pem"
+end

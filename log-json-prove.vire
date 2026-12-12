@@ -1,0 +1,41 @@
+use "src/rt-log.vire"
+
+define main
+  let token be log_env with "API_TOKEN"
+  if (length with token) < 8
+    say "need API_TOKEN= as argv"
+    halt with 1
+  end
+  let msg be "probe token=" + token + "\n" + (chr with 1) + "end"
+  let fields be {}
+  put ("k=" + token) into fields at "note"
+  put ("line" + (chr with 10) + "two") into fields at ("a" + (chr with 13) + "b")
+  put "z" into fields at ("p" + token)
+  put "visible-secret" into fields at "session_token"
+  let line be log_format with "info", msg, fields
+  if (find with line, "\n") >= 0
+    say "record broke across lines"
+    halt with 1
+  end
+  if (find with line, token) >= 0
+    say "token leaked"
+    halt with 1
+  end
+  if (find with line, "\"level\"") < 0
+    say "missing level"
+    halt with 1
+  end
+  if (find with line, "\"msg\"") < 0
+    say "missing msg"
+    halt with 1
+  end
+  if (find with line, "\"ts\"") < 0
+    say "missing ts"
+    halt with 1
+  end
+  if (find with line, "\"fields\"") < 0
+    say "missing fields"
+    halt with 1
+  end
+  say line
+end

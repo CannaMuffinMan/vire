@@ -196,6 +196,10 @@ tdc_readmore
 tdc_have
 tdc_fail
 tdc_need
+tdc_notls
+tdc_tlsok
+tdc_past
+tdc_big
 iat_dec
 tdc_inc
 tdc_d0
@@ -206,6 +210,7 @@ tdc_plain
 tdc_x1
 tdc_x2
 tdc_x3
+tdc_notail
 tdc_take
 tdc_xgo
 tdc_xpv
@@ -283,6 +288,7 @@ txt_sb
 tv_w
 tenc_send
 tenc_sent
+tdc_zloop
 rt_tls_wrap
 rt_tls_connect
 tls_ver_fail

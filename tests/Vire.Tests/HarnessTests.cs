@@ -321,6 +321,7 @@ public class HarnessTests
         string stage = Path.Combine(Path.GetTempPath(), "vire-l11-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(stage, "src"));
         File.Copy(Path.Combine(root, "src", "rt-log.vire"), Path.Combine(stage, "src", "rt-log.vire"));
+        File.Copy(Path.Combine(root, "src", "rt-clock.vire"), Path.Combine(stage, "src", "rt-clock.vire"));
         File.Copy(Path.Combine(root, "tests", "native", "log-redact.vire"), Path.Combine(stage, "log-redact.vire"));
         string dll = Path.Combine(AppContext.BaseDirectory, "vire.dll");
         Assert.True(File.Exists(dll), "vire.dll missing next to the test assembly");
