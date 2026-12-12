@@ -1009,8 +1009,19 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [72, 199, 4, 10, 0, 0, 0, 0]
   pin with labels, "tdc_past", image
   emitMovImm32At with image, fixes, "tls_bufs4", 1
-  emitList with image, [72, 141, 5]
+  ~ DecryptMessage reads three bytes before pvBuffer. On tls_iobuf that
+  ~ is the tls_tdbg tail, so the explicit nonce is parsed as a zero length
+  ~ and the tag load faults at -1. The header check stays on tls_iobuf.
+  ~ The call sees tls_plain; the bytes in front of it are tls_iobuf's zero tail.
+  emitList with image, [68, 139, 5]
+  emitRel with image, fixes, "tls_dec_have"
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_plain"
+  emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_iobuf"
+  emitCallTo with image, fixes, "tls_copy"
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_plain"
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_bufs8"
   emitMovImm32At with image, fixes, "tls_bufs16", 0
