@@ -819,6 +819,22 @@ define emitListenGcHolds with image, fixes, labels, base
   put (base + 2045) into labels at "opt_back"
   put 233 into image at (base + 2039)
   push with fixes, {"at": (base + 2040), "to": "opt_chk"}
+
+  ~ Header recv sits under the 5s tick. SO_RCVTIMEO on Windows can come back as 0
+  ~ or a positive count rather than -1, and the old check then parsed leftover
+  ~ bytes into HTTP 400. Spend the same budget on the way out: elapsed >= 5000
+  ~ is 408 before the -1/0 tests. A fast peer close still takes the 0 path.
+  pin with labels, "cl_recv_to", image
+  emitList with image, [80, 72, 139, 69, 248, 80, 72, 131, 236, 32, 255, 21]
+  emitRel with image, fixes, "iat_gt"
+  emitList with image, [72, 131, 196, 32, 89, 43, 65, 32, 61, 136, 19, 0, 0, 89]
+  emitJcc with image, fixes, 131, "cl_408"
+  emitList with image, [72, 137, 200, 72, 131, 248, 255]
+  emitJcc with image, fixes, 132, "cl_408"
+  emitJmpTo with image, fixes, "cl_recv_resume"
+  put (base + 1499) into labels at "cl_recv_resume"
+  put 233 into image at (base + 1489)
+  push with fixes, {"at": (base + 1490), "to": "cl_recv_to"}
   return image
 end
 
