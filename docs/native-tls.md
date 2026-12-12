@@ -34,7 +34,7 @@ tls_listen with port, cert, key   ~ host SslStream; Linux ELF PEM; Windows PE sa
 
 - `tls_connect` is loopback `127.0.0.1` only (same gate as `connect`). `name` is SNI and the name checked on the certificate.
 - `tls_wrap` runs the same handshake on an existing TCP handle (`checkHost` 1 = verify-full hostname, 0 = require: encrypt + chain, no hostname). Used after Postgres SSLRequest `'S'`.
-- `ca` empty (`""`) uses the system trust store (`SSL_CTX_set_default_verify_paths` / OS roots). A non-empty `ca` must pass the same **data/ / site/** sandbox as `read` (`rt_check_path` on ELF, `SafePath` on the host). Traversal and paths outside that gate fail closed. OpenSSL never sees a path that skipped the gate.
+- On the host and on Linux ELF, an empty `ca` uses the system trust store. The ELF call is `SSL_CTX_set_default_verify_paths`. A Windows PE empty `ca` fails closed. A non-empty `ca` must pass the same **data/ / site/** sandbox as `read` (`rt_check_path` on ELF, `SafePath` on the host). Traversal and paths outside that gate fail closed. OpenSSL never sees a path that skipped the gate.
 - Validation is on. There is no skip-verify flag.
 - Recv cap 1_000_000 bytes, same as TCP.
 
@@ -45,18 +45,18 @@ tls_listen with port, cert, key   ~ host SslStream; Linux ELF PEM; Windows PE sa
 | Certificate validation on by default | Host: `SslClientAuthenticationOptions` with custom root or system roots. Native ELF: `SSL_CTX_set_verify(SSL_VERIFY_PEER)`, `SSL_set1_host`, `SSL_get_verify_result == 0`. Native PE: `SCH_CRED_MANUAL_CRED_VALIDATION` + exclusive-root `CertGetCertificateChain` / `CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL)` + `pszTargetName` on every ISC. |
 | No protocol downgrade | Host: `Tls12 \| Tls13`. Native: min TLS1.2 / max TLS1.3 via `SSL_CTX_ctrl`. |
 | No insecure flags by default | No skip-verify, no `SSL_VERIFY_NONE`. |
-| Path sandbox | CA/cert/key files: `data/` or `site/` only. Empty CA = system store, not an arbitrary libc `open`. |
+| Path sandbox | A non-empty CA, cert, or key stays under `data/` or `site/`. An empty CA uses the system store on the host and on Linux ELF. A Windows PE empty CA fails closed. |
 | TLS server | Host: `Tls12 \| Tls13`, `RequireEncryption`, Linux `CipherSuitesPolicy` AEAD suites. ELF: `TLS_server_method`, min TLS 1.2 / max TLS 1.3, `SSL_OP_NO_COMPRESSION \| SSL_OP_NO_TLSv1 \| SSL_OP_NO_TLSv1_1`. PE: SChannel inbound cred + PFX, same protocol bits. Handshake / plaintext / truncated ClientHello fail closed (no HTTP). Tests bind `127.0.0.1` only. |
 | Caps | Arena 32MB, list 100000, steps 5M unchanged. Native `connect` still refuses non-loopback. |
 | Dynamic ELF only for TLS guests | TCP/hello/selfhost images stay static. |
 
-## Postgres / HTTPS (coordinate with #95)
+## Postgres and Redis
 
-Do not implement SQL on this branch. `#95` owns the native database client. Design only:
+The clients are in this tree.
 
-- `sslmode=require` should call the same `tls_connect` (or a thin wrapper) after the TCP `connect`, with `name` = server hostname and `ca` empty (system store) or a PEM under `data/`.
-- HTTPS upstream: `tls_connect` + `tls_send` of an HTTP/1.1 request + `tls_recv`. Still loopback-only on native until the net sandbox grows.
-- Redis `rediss://`: `src/rt-redis.vire` `redis_open_tls` / `redis_open_rediss` call `tls_connect` (verify-full) then RESP2 `AUTH`/`PING`/`SET`/`GET` over `tls_send`/`tls_recv`. Plaintext `redis://` is refused by `redis_open_rediss`.
+- PostgreSQL 16 on loopback is `tools/pg-prove-pg16.sh` (job `native-pg16-linux`). `pg_open_ssl` uses `sslmode=require` or `verify-full` after SSLRequest.
+- HTTPS upstream on native is still `tls_connect`, `tls_send`, and `tls_recv`, and `tls_connect` is loopback-only.
+- Redis `rediss://`: `src/rt-redis.vire` `redis_open_tls` / `redis_open_rediss` call `tls_connect` (verify-full) then RESP2 `AUTH`/`PING`/`SET`/`GET` over `tls_send`/`tls_recv`. Plaintext `redis://` is refused by `redis_open_rediss`. Linux proof is `tools/redis-tls-prove-linux.sh`.
 
 ## Tests
 
@@ -64,8 +64,8 @@ Do not implement SQL on this branch. `#95` owns the native database client. Desi
 - Host TLS server: `tests/Vire.Tests/TlsServerTests.cs` (`GET /health` vs `tests/rebuild/contracts/health.json`; plaintext, TLS 1.0, truncated handshake, bad cert path).
 - Native ELF: `tools/native-elf-tls.sh` (`tls_connect` ping; `tls_listen` `/health`; negatives fail-closed).
 - Windows host: `tools/tls-server-windows.ps1` (SslStream `/health`).
-- Windows PE SChannel: `tools/tls-schannel-windows.ps1` (PENDING Windows proof PC).
-- Windows PE Postgres/Redis TLS: `tools/pg-tls-prove-windows.ps1` and `tools/redis-tls-prove-windows.ps1` start `vire-proof pg-tls-stub` / `redis-tls-stub` on loopback (no PostgreSQL 16 or redis-server on Windows proof PC). Combined wrap ping: `tools/pg-redis-tls-windows.ps1`. PE execute is Windows proof PC-only.
+- Windows PE SChannel: `tools/tls-schannel-windows.ps1`, workflow `check` job `native-windows` on `windows-latest`.
+- Windows PE Postgres/Redis TLS: `tools/pg-tls-prove-windows.ps1` and `tools/redis-tls-prove-windows.ps1` start `vire-proof pg-tls-stub` / `redis-tls-stub` on loopback. They do not install PostgreSQL 16 or `redis-server`. Combined wrap ping: `tools/pg-redis-tls-windows.ps1`. Those scripts run in `check.yml` on `windows-latest`.
 
 ## Shared files
 
