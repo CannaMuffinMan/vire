@@ -1048,15 +1048,24 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_plain"
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_bufs8"
+  ~ Buffer 0 is the record. The other three must not be null: the second
+  ~ decrypt faults at the byte before a null pointer, and those slots are
+  ~ the nulls. Buffer 1 is the token the connection-oriented call requires.
+  ~ [rbp-64] is above the shadow and below the saved record length.
+  emitList with image, [72, 199, 69, 192, 0, 0, 0, 0]
+  emitList with image, [72, 141, 69, 192]
   emitMovImm32At with image, fixes, "tls_bufs16", 0
-  emitMovImm32At with image, fixes, "tls_bufs20", 0
-  emitMovQwordImm32At with image, fixes, "tls_bufs24", 0
+  emitMovImm32At with image, fixes, "tls_bufs20", 2
+  emitList with image, [72, 137, 5]
+  emitRel with image, fixes, "tls_bufs24"
   emitMovImm32At with image, fixes, "tls_bufs32", 0
   emitMovImm32At with image, fixes, "tls_bufs36", 0
-  emitMovQwordImm32At with image, fixes, "tls_bufs40", 0
+  emitList with image, [72, 137, 5]
+  emitRel with image, fixes, "tls_bufs40"
   emitMovImm32At with image, fixes, "tls_bufs48", 0
   emitMovImm32At with image, fixes, "tls_bufs52", 0
-  emitMovQwordImm32At with image, fixes, "tls_bufs56", 0
+  emitList with image, [72, 137, 5]
+  emitRel with image, fixes, "tls_bufs56"
   emitMovImm32At with image, fixes, "tls_desc", 0
   emitMovImm32At with image, fixes, "tls_desc4", 4
   emitList with image, [72, 141, 5]
