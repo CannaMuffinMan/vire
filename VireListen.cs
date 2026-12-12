@@ -564,8 +564,8 @@ static class VireListen
             if (part[0] != method || part[1] != path) continue;
             string name = part[2];
             string value = part[3];
-            if (name == "Access-Control-Allow-Origin" && value.Trim() == "*") continue;
-            if (name == "Access-Control-Allow-Credentials" && !SpecificOrigin(rows, method, path)) continue;
+            if (CorsName(name, "Access-Control-Allow-Origin") && value.Trim() == "*") continue;
+            if (CorsName(name, "Access-Control-Allow-Credentials") && !SpecificOrigin(rows, method, path)) continue;
             if (!NameListed(names, name)) continue;
             if (!HeaderToken(name) || !HeaderValueSafe(value)) continue;
             tail = MergeTail(tail, name, value);
@@ -602,11 +602,16 @@ static class VireListen
             string[] part = rows[i].Split(new char[] { ' ' }, 4);
             if (part.Length != 4) continue;
             if (part[0] != method || part[1] != path) continue;
-            if (part[2] != "Access-Control-Allow-Origin") continue;
+            if (!CorsName(part[2], "Access-Control-Allow-Origin")) continue;
             string origin = part[3].Trim();
             if (origin.Length > 0 && origin != "*") return true;
         }
         return false;
+    }
+
+    static bool CorsName(string name, string canonical)
+    {
+        return string.Equals(name, canonical, StringComparison.OrdinalIgnoreCase);
     }
 
     static bool NameListed(string[] names, string name)

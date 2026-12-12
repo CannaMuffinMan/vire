@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Pack listen-reply-extra.txt into the r4 applyextra overlay.
 
-Header names and route rows are read from the contract file. The blob tail
-copies those bytes. Re-running truncates a previous tail and packs again.
+Header names and route rows are read from the contract file. The overlay is
+appended after the original blob. Re-running strips only a tail that starts
+with the marker below. The original applyextra at 0x4B43 stays in place:
+code before it jumps into the bytes that follow.
 """
 from __future__ import annotations
 
@@ -22,6 +24,12 @@ AR_SENDHTTP = 0x37C6
 SENDHTTP = 0x10D
 HDR2_ID = 333
 MAX_TAIL = 480
+# jmp $+6, then four marker bytes. The original function at ORIG_APPLY has
+# the same prologue as this overlay and a call to APPLY_BODY, so a call-target
+# check alone would delete it and the functions packed after it.
+TAIL_MARK = bytes([0xEB, 0x04, 0xA5, 0x5A, 0xC3, 0x3C])
+ORIG_APPLY = 0x4B43
+ORIG_SEND = 0x4FC3
 
 
 def parse_contract(text):
@@ -52,7 +60,7 @@ def parse_contract(text):
             value = value.strip()
             if value == "":
                 raise SystemExit("route value is empty")
-            if name == "Access-Control-Allow-Origin" and value == "*":
+            if cors_name(name) == "access-control-allow-origin" and value == "*":
                 raise SystemExit("Access-Control-Allow-Origin cannot be a wildcard")
             routes.append((method, path, name, value))
             continue
@@ -60,15 +68,19 @@ def parse_contract(text):
     if not names:
         raise SystemExit("contract has no names")
     for method, path, name, value in routes:
-        if name != "Access-Control-Allow-Credentials":
+        if cors_name(name) != "access-control-allow-credentials":
             continue
         origin = ""
         for m2, p2, n2, v2 in routes:
-            if m2 == method and p2 == path and n2 == "Access-Control-Allow-Origin":
+            if m2 == method and p2 == path and cors_name(n2) == "access-control-allow-origin":
                 origin = v2
         if origin == "" or origin == "*":
             raise SystemExit("credentials need a specific Access-Control-Allow-Origin")
     return names, routes
+
+
+def cors_name(text):
+    return text.lower()
 
 
 def check_token(text):
@@ -417,8 +429,8 @@ mut_pop:
     ret
 """ % (APPLY_BODY, MAX_TAIL, MAX_TAIL, MAX_TAIL)
     ks = Ks(KS_ARCH_X86, KS_MODE_64)
-    enc, _ = ks.asm(src, addr=at)
-    code = bytearray(enc)
+    enc, _ = ks.asm(src, addr=at + len(TAIL_MARK))
+    code = bytearray(TAIL_MARK) + bytearray(enc)
     def patch_rip(sig, target):
         found = []
         start = 0
@@ -481,33 +493,26 @@ def load_blob(path):
 
 
 def unwrap(blob, fixes):
-    if any(off == APPLY_DISP and idn == 275 for off, idn in fixes):
-        return blob, fixes
     if blob[APPLY_CALL] != 0xE8:
         raise SystemExit("applyextra call is not e8")
     rel = int.from_bytes(blob[APPLY_DISP:APPLY_DISP + 4], "little", signed=True)
     wrapper = (APPLY_DISP + 4 + rel) & 0xFFFFFFFF
-    if not overlay_tail(blob, wrapper):
-        raise SystemExit("overlay tail missing at %#x" % wrapper)
-    blob = blob[:wrapper]
-    blob[APPLY_CALL:APPLY_CALL + 5] = b"\xe8\x00\x00\x00\x00"
-    fixes = [(off, idn) for off, idn in fixes if off != APPLY_DISP and off < wrapper]
-    fixes.append((APPLY_DISP, 275))
+    if wrapper < len(blob) and blob[wrapper:wrapper + len(TAIL_MARK)] == TAIL_MARK:
+        blob = blob[:wrapper]
+        apply_rel = (ORIG_APPLY - (APPLY_DISP + 4)) & 0xFFFFFFFF
+        blob[APPLY_CALL:APPLY_CALL + 5] = b"\xe8" + apply_rel.to_bytes(4, "little")
+        send_rel = (ORIG_SEND - (AR_SENDHTTP + 5)) & 0xFFFFFFFF
+        blob[AR_SENDHTTP:AR_SENDHTTP + 7] = b"\xe9" + send_rel.to_bytes(4, "little") + b"\x90\x90"
+        fixes = [(off, idn) for off, idn in fixes if off < wrapper]
+        return blob, fixes
+    if wrapper != ORIG_APPLY:
+        raise SystemExit("applyextra target %#x is not the packed tail or the original" % wrapper)
+    if blob[AR_SENDHTTP] != 0xE9:
+        raise SystemExit("sendhttp jmp is not e9")
+    send_rel = int.from_bytes(blob[AR_SENDHTTP + 1:AR_SENDHTTP + 5], "little", signed=True)
+    if AR_SENDHTTP + 5 + send_rel != ORIG_SEND:
+        raise SystemExit("sendhttp target is not the original stub")
     return blob, fixes
-
-
-def overlay_tail(blob, wrapper):
-    if wrapper < 0x4B43 or wrapper >= len(blob):
-        return False
-    window = blob[wrapper:min(len(blob), wrapper + 256)]
-    for i in range(len(window) - 5):
-        if window[i] != 0xE8:
-            continue
-        rel = int.from_bytes(window[i + 1:i + 5], "little", signed=True)
-        dest = wrapper + i + 5 + rel
-        if dest == APPLY_BODY:
-            return True
-    return False
 
 
 def find_lea_rbx(code):

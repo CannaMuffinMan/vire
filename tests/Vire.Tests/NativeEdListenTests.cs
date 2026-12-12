@@ -82,6 +82,8 @@ public class NativeEdListenTests
         string packer = File.ReadAllText(Path.Combine(root, "tools", "pack-listen-reply-extra.py"));
         Assert.Contains("cannot be a wildcard", packer);
         Assert.Contains("credentials need a specific", packer);
+        Assert.Contains("def cors_name", packer);
+        Assert.Contains("text.lower()", packer);
         string blob = File.ReadAllText(Path.Combine(root, "src", "rt-net-r4-blob.txt"));
         Assert.Equal(blob, File.ReadAllText(Path.Combine(root, "data", "src", "rt-net-r4-blob.txt")));
         Assert.Contains(ToHex("https://app.example"), blob);
