@@ -681,6 +681,27 @@ define emitWsListen with image, fixes, labels
   emitRel with image, fixes, "ws_pay"
   emitList with image, [184, 1, 0, 0, 0, 195]
   pin with labels, "ws_rd9", image
+  ~ The payload is still in the socket. Windows resets the connection if
+  ~ we send the close and drop unread bytes, so the peer never sees 0x88.
+  ~ Drain the mask and the body when the length is only a little over the cap.
+  emitList with image, [72, 131, 192, 4, 72, 61]
+  emitU32 with image, 131072
+  emitJcc with image, fixes, 135, "ws_rd9code"
+  emitList with image, [72, 137, 69, 168]
+  pin with labels, "ws_dloop", image
+  emitList with image, [72, 139, 69, 168, 72, 133, 192, 15, 132]
+  emitRel with image, fixes, "ws_rd9code"
+  emitList with image, [185, 8, 0, 0, 0, 72, 131, 248, 8, 15, 131]
+  emitRel with image, fixes, "ws_dread"
+  emitList with image, [137, 193]
+  pin with labels, "ws_dread", image
+  emitList with image, [137, 77, 176, 72, 141, 85, 160]
+  emitCallTo with image, fixes, "ws_readn"
+  emitList with image, [133, 192, 15, 132]
+  emitRel with image, fixes, "ws_rd9code"
+  emitList with image, [139, 77, 176, 72, 41, 77, 168]
+  emitJmpTo with image, fixes, "ws_dloop"
+  pin with labels, "ws_rd9code", image
   emitList with image, [185]
   emitU32 with image, 1009
   emitList with image, [72, 137, 13]
