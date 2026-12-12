@@ -237,7 +237,9 @@ define redis_open with port
 end
 
 define redis_open_tls with port, name, ca
-  return tls_connect with "127.0.0.1", port, name, ca
+  let h be connect with "127.0.0.1", port
+  tls_wrap with h, name, ca, 1
+  return h
 end
 
 define redis_scheme with url

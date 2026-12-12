@@ -1,0 +1,6 @@
+define main
+  say "t8"
+  say 0
+  say "t0"
+  say "t4"
+end

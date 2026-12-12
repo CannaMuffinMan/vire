@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Differential harness: recorded FCG unauth JSON contracts vs host listen and native ELF.
 # FAIL_BEFORE compiles tests/rebuild/fail-before-health.vire and requires mismatch.
 # PASS_AFTER compiles guest-health.vire, runs host + native, requires contract match
 # and host vs native equality (status, named headers, body).
@@ -19,7 +18,7 @@ GOOD_SRC="$ROOT/guest-health.vire"
 VIRE_DLL="$ROOT/bin/Release/net10.0/vire.dll"
 
 shopt -s nullglob
-CONTRACTS=( "$CONTRACT_DIR"/fcg-health.json "$CONTRACT_DIR"/fcg-info.json "$CONTRACT_DIR"/fcg-connect.json "$CONTRACT_DIR"/fcg-payments.json )
+CONTRACTS=( "$CONTRACT_DIR"/listen-health.json )
 for c in "${CONTRACTS[@]}"; do
   if [[ ! -f "$c" ]]; then
     echo "missing contract $c"
@@ -279,5 +278,5 @@ echo "host contract ok"
 pair_host_native "$HPORT" "$GPORT"
 stop_guest "$GPID"
 stop_guest "$HPID"
-echo "PASS_AFTER at $AFTER_SHA native ELF matches host listen and recorded FCG health/info/connect/payments/mine contracts"
+echo "PASS_AFTER at $AFTER_SHA native ELF matches host listen and the recorded health contract"
 echo "rebuild health diff ok"

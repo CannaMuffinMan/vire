@@ -8,9 +8,11 @@
     <AssemblyName>vire</AssemblyName>
     <RootNamespace>Vire</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;tools/VireProof/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;tools/VireProof/**;tools/WinTlsProbe/**;tools/fuzz/**;windows/**;**/obj/**;**/bin/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Vire.Tests" />
+    <InternalsVisibleTo Include="WinTlsProbe" />
+    <InternalsVisibleTo Include="Vire.Fuzz" />
   </ItemGroup>
 </Project>

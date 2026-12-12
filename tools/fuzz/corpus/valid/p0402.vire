@@ -1,0 +1,7 @@
+define main
+  say 18
+  say (text with 7)
+  say "t8"
+  say "t3"
+  say "t2"
+end

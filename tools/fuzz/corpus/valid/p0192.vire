@@ -1,0 +1,6 @@
+define main
+  say (text with 3)
+  say "t0"
+  say (1 * 2)
+  say ([1, 2] at 0)
+end

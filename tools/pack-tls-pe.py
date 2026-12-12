@@ -26,8 +26,8 @@ class Asm:
     def emit_u32(self, n):
         self.image.extend(u32(n))
 
-    def emit_rel(self, name):
-        self.fixes.append((len(self.image), name))
+    def emit_rel(self, name, extra=0):
+        self.fixes.append((len(self.image), name, int(extra) & 0xFFFF))
         self.image.extend(b"\x00\x00\x00\x00")
 
     def pin(self, name):
@@ -100,7 +100,22 @@ def parse_args(s):
     return out
 
 
-def run():
+def git_short():
+    import subprocess
+
+    p = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "--short=7", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    s = (p.stdout or "").strip()
+    if len(s) < 7:
+        s = (s + "unknown")[:7]
+    return s[:7]
+
+
+def assemble():
     text = SRC.read_text()
     a = Asm()
     # Execute statements inside define bodies in file order, but only when
@@ -138,6 +153,15 @@ def run():
             return
         if stmt.startswith("let image be "):
             stmt = stmt[len("let image be ") :]
+        if stmt.startswith("emitStr with image, "):
+            s = stmt.split('"', 1)[1].rsplit('"', 1)[0]
+            a.emit_bytes(s.encode("ascii") + b"\x00")
+            return
+        if stmt.startswith("alignTo with image, "):
+            n = int(stmt.split(",")[-1].strip())
+            while len(a.image) % n != 0:
+                a.emit_u8(0)
+            return
         if stmt.startswith("emitHex with image, "):
             hx = stmt.split('"', 1)[1].rsplit('"', 1)[0]
             a.emit_bytes(bytes.fromhex(hx))
@@ -153,9 +177,28 @@ def run():
         if stmt.startswith("emitU8 with image, "):
             a.emit_u8(int(stmt.split(",")[-1].strip()))
             return
+        if stmt.startswith("emitRelTail with image, fixes, "):
+            rest = stmt.split(",", 2)[2].strip()
+            name_s, extra_s = rest.rsplit(",", 1)
+            a.emit_rel(name_s.strip().strip('"'), int(extra_s.strip()))
+            return
         if stmt.startswith("emitRel with image, fixes, "):
             name = stmt.split(",", 2)[2].strip().strip('"')
             a.emit_rel(name)
+            return
+        if stmt.startswith("emitMovImm32At with image, fixes, "):
+            rest = stmt.split(",", 2)[2].strip()
+            name, n = rest.split(",", 1)
+            a.emit_bytes(bytes([199, 5]))
+            a.emit_rel(name.strip().strip('"'), 4)
+            a.emit_u32(int(n.strip()))
+            return
+        if stmt.startswith("emitMovQwordImm32At with image, fixes, "):
+            rest = stmt.split(",", 2)[2].strip()
+            name, n = rest.split(",", 1)
+            a.emit_bytes(bytes([72, 199, 5]))
+            a.emit_rel(name.strip().strip('"'), 4)
+            a.emit_u32(int(n.strip()))
             return
         if stmt.startswith("pin with labels, "):
             # pin with labels, "name", image
@@ -222,36 +265,97 @@ def run():
         raise SystemExit("unhandled: " + stmt)
 
     exec_fn("emitTlsPeGuest")
-    blob = bytes(a.image).hex()
     names = []
-    for _, n in a.fixes:
+    for _, n, _ in a.fixes:
         if n not in names:
             names.append(n)
     for n in a.labels:
         if n not in names:
             names.append(n)
     idx = {n: i for i, n in enumerate(names)}
-    # Hex records are 12 chars: u32 off + u16 name id (see applyPackedPins).
+    # Pins stay 6-byte (u32 off + u16 id). Fixes are 8-byte (u32 off, u16 id, u16 extra).
     pin_raw = b"".join(
         u32(off) + bytes((idx[n] & 255, (idx[n] >> 8) & 255))
         for n, off in a.labels.items()
     )
     fix_raw = b"".join(
-        u32(at) + bytes((idx[n] & 255, (idx[n] >> 8) & 255))
-        for at, n in a.fixes
+        u32(at) + bytes((idx[n] & 255, (idx[n] >> 8) & 255, extra & 255, (extra >> 8) & 255))
+        for at, n, extra in a.fixes
     )
+    return bytes(a.image), pin_raw, fix_raw, names, a
+
+
+def stamp_build_id(blob, labels):
+    raw = bytearray(blob)
+    if "txt_tls_bld" in labels:
+        off = labels["txt_tls_bld"]
+        raw[off : off + 16] = b"tls_bld=" + git_short().encode("ascii") + b"\n"
+    return bytes(raw)
+
+
+def write_lf_ascii(path, text):
+    # Windows text mode would turn LF into CRLF and break tlsPeNames ("rt_tls_connect\r").
+    path.write_bytes(text.encode("ascii"))
+
+
+def write_packed(blob, pin_raw, fix_raw, names, labels):
+    blob = stamp_build_id(blob, labels)
+    blob_hex = blob.hex()
     for dest in (ROOT / "src", ROOT / "data" / "src"):
         dest.mkdir(parents=True, exist_ok=True)
-        (dest / "rt-tls-pe-blob.txt").write_text(blob)
-        (dest / "rt-tls-pe-pins.txt").write_text(pin_raw.hex())
-        (dest / "rt-tls-pe-fixes.txt").write_text(fix_raw.hex())
-    (ROOT / "src" / "rt-tls-pe-names.txt").write_text("\n".join(names) + "\n")
+        write_lf_ascii(dest / "rt-tls-pe-blob.txt", blob_hex)
+        write_lf_ascii(dest / "rt-tls-pe-pins.txt", pin_raw.hex())
+        write_lf_ascii(dest / "rt-tls-pe-fixes.txt", fix_raw.hex())
+        write_lf_ascii(dest / "rt-tls-pe-names.txt", "\n".join(names) + "\n")
+
+
+def check_packed():
+    blob, pin_raw, fix_raw, names, a = assemble()
+    off = a.labels.get("txt_tls_bld")
+    want = {
+        "rt-tls-pe-blob.txt": None,
+        "rt-tls-pe-pins.txt": pin_raw.hex(),
+        "rt-tls-pe-fixes.txt": fix_raw.hex(),
+        "rt-tls-pe-names.txt": "\n".join(names) + "\n",
+    }
+    bad = []
+    for dest in (ROOT / "src", ROOT / "data" / "src"):
+        for name, text in want.items():
+            path = dest / name
+            raw = path.read_bytes() if path.exists() else b""
+            if b"\r" in raw or raw.startswith(b"\xef\xbb\xbf"):
+                bad.append(str(path.relative_to(ROOT)))
+                continue
+            got = raw.decode("ascii") if raw else ""
+            if name == "rt-tls-pe-blob.txt":
+                got_b = bytes.fromhex(got.strip()) if got.strip() else b""
+                exp = bytearray(blob)
+                if off is not None and len(got_b) == len(exp) and got_b[off : off + 8] == b"tls_bld=":
+                    exp[off : off + 16] = got_b[off : off + 16]
+                if bytes(exp) != got_b:
+                    bad.append(str(path.relative_to(ROOT)))
+            elif got != text:
+                bad.append(str(path.relative_to(ROOT)))
+    if bad:
+        raise SystemExit("blob!=pack(source): " + ", ".join(bad))
+    print("blob==pack(source) ok", "blob_bytes", len(blob), "tls_bld_slot", "txt_tls_bld")
+
+
+def run():
+    blob, pin_raw, fix_raw, names, a = assemble()
+    write_packed(blob, pin_raw, fix_raw, names, a.labels)
     quoted = ", ".join('"' + n + '"' for n in names)
     print("define tlsPeNames")
     print("  return [" + quoted + "]")
     print("end")
-    print("blob_bytes", len(a.image), "pins", len(a.labels), "fixes", len(a.fixes), "names", len(names))
+    print("blob_bytes", len(blob), "pins", len(a.labels), "fixes", len(a.fixes), "names", len(names))
+    print("tls_bld", git_short())
 
 
 if __name__ == "__main__":
-    run()
+    import sys
+
+    if len(sys.argv) > 1 and sys.argv[1] == "--check":
+        check_packed()
+    else:
+        run()

@@ -1,6 +1,6 @@
 {
   "id": "edge-go-loopback",
-  "source": "fcgcpa-prod PR #147 edge-go /healthz plus reverse-proxy. Fixture Host via process args (www|dev|unknown). railway.internal and public DNS stay blocked.",
+  "source": "Generic edge guest. GET /healthz is local. Other paths proxy to loopback. Fixture Host via process args (www|dev|unknown). Non-loopback hosts stay blocked.",
   "headers_that_matter": [
     "content-type",
     "connection",

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fail-before / pass-after: RFC 6455 upgrade through the reverse-proxy primitive.
 # FAIL_BEFORE is PR #107 head (hop-by-hop strip of Upgrade). Linux ELF host-vs-native.
-# Windows PE: tools/rebuild-proxy-ws-windows.ps1 (CouchStation).
+# Windows PE: tools/rebuild-proxy-ws-windows.ps1 (Windows proof PC).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -9,7 +9,7 @@ export PATH="${HOME}/.dotnet:${PATH:-}"
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
 export VIRE_HEADLESS=1
 unset VIRE_BUDGET || true
-unset FCG_API_TOKEN || true
+unset VIRE_API_TOKEN || true
 
 AFTER_SHA="$(git rev-parse HEAD)"
 BEFORE_SHA="cec3896320411cccdc016f59fedd1114ffb823e3"

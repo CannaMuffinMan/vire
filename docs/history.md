@@ -1,6 +1,6 @@
 # Historical notes (archived)
 
-This file keeps closed-out handoff, phase, performance, and audit notes so they are not lost when the root copies were removed. Live status lives in `CHANGELOG.md`, `NATIVE-COMPILER.md`, `FUZZ-CAMPAIGN.md`, `SECURITY.md`, and `FINDINGS-LEDGER.md`. Caps in these logs (arena 33554432, list 100000, steps 5000000) were never raised.
+This file keeps closed-out handoff, phase, performance, and audit notes so they are not lost when the root copies were removed. Live status lives in `CHANGELOG.md`, `NATIVE-COMPILER.md`, `SECURITY.md`, and `FINDINGS-LEDGER.md`. The nightly fuzz schedule is `.github/workflows/fuzz.yml`. `FUZZ-CAMPAIGN.md` records an earlier campaign. Caps in these logs (arena 33554432, list 100000, steps 5000000) were never raised.
 
 
 ---
@@ -228,7 +228,7 @@ Sealed `.vc` envelopes use a random AES-256-GCM nonce, so two seals of the same 
 
 - Stage-1 and stage-2 **sealed files** on disk are not byte-identical: GCM nonces are random by design (`SealTests.RoundTripAndNonceDiffer`). The **payload** is identical.
 - Authorization for `POST /block` is still open (C7 carry-forward).
-- No FCGBC/testnet code was added here.
+- No chain testnet code was added here.
 
 ---
 
@@ -311,7 +311,7 @@ pwsh -File tools/native-selfhost-handoff.ps1
 
 Expect `hello from stage` from both PEs, `compiled` on emits, `gen1_sha256` == `gen2_sha256`, and stderr `vire: total_steps=N`. Heartbeats every 2s wall print `steps=` so far (N is `budget.Steps`, one count per 64 interpreter `Step` calls). More heartbeat lines means a slower machine, not extra compiler work. Compare `total_steps` across hosts.
 
-Linux hello ~1.1s / CI windows-latest hello 3.1s / CouchStation hello 31.4s. Do not treat Linux times as Windows.
+Linux hello ~1.1s / CI windows-latest hello 3.1s / Windows proof PC hello 31.4s. Do not treat Linux times as Windows.
 
 ## Logs to keep
 

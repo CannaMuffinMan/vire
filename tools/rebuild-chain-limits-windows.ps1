@@ -1,12 +1,11 @@
-# CouchStation PE proof for fcgcpa chain remainder (rotate / 507 / 503 / migrate / aliases / concurrent).
-# Linux ELF proof is tools/rebuild-chain-limits-diff.sh. This script is the PE twin.
-# Do not treat a Linux run as PE proof. Loopback 127.0.0.1 only. Caps unchanged.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-host-info.ps1")
 $env:VIRE_BUDGET = "5000000"
 $env:VIRE_HEADLESS = "1"
+Remove-Item Env:VIRE_API_TOKEN -ErrorAction SilentlyContinue
+$env:VIRE_AUTH_TOKEN = "windows-proof-block-token"
 $FailBefore = "5c3ed01abe2a12a34fca74b915d5e39a9f05fde3"
 $After = (git rev-parse HEAD).Trim()
 $Data = Join-Path $Root "data"
@@ -58,7 +57,7 @@ function Wait-Listen([string]$OutPath) {
 Write-Host "FAIL_BEFORE sha $FailBefore (PR #112 tip: GET /chain + bounded POST /block)"
 Write-Host "PASS_AFTER sha $After"
 Write-Host "caps stay arena 33554432 / list 100000 / steps 5000000"
-Write-Host "CouchStation PE: compile fail-before-chain-remainder.vire then guest-chain.vire"
+Write-Host "Windows proof PC PE: compile fail-before-chain-remainder.vire then guest-chain.vire"
 
 $failExe = Compile-Guest (Join-Path $Root "tests/rebuild/fail-before-chain-remainder.vire") "rebuild-chain-limits-fail-pe"
 $failOut = Join-Path $Data "rebuild-chain-limits-fail-pe.out"
@@ -111,4 +110,4 @@ try {
 }
 
 Write-Host "PASS_AFTER at $After Windows PE host vs PE guest remainder (rotate/507/tamper/migrate/previousHash/concurrent)"
-Write-Host "Windows PE rebuild-chain-limits steps completed on this CouchStation. Linux is not PE proof."
+Write-Host "Windows PE rebuild-chain-limits steps completed on this Windows proof PC. Linux is not PE proof."

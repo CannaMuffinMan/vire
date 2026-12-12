@@ -1,7 +1,3 @@
-# TODO(VIRE-FINISH-NOW): CouchStation 50f01259 PE tls_listen exited 1. Packed PE SChannel tls_listen (pre-cleanup c813695).
-# Native PE SChannel TLS proof for CouchStation.
-# Loopback 127.0.0.1 only. Test CA / PFX generated here. Caps unchanged.
-# Does not claim success unless this script runs on Windows.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
@@ -60,6 +56,7 @@ if ($oldTls -notmatch "emitTlsPeRefuse") {
 Write-Output "FAIL_BEFORE at $BaseSha native PE tls_* fail-closed (emitTlsPeRefuse)"
 
 $ProofDll = Get-VireProofDll
+$script:cngKeysBefore = Snapshot-UserCngKeys
 $pfx = Join-Path $Data "tls-health.pfx"
 $cer = Join-Path $Data "tls-health-cert.pem"
 & dotnet exec $ProofDll write-pfx $pfx $cer "x"
@@ -68,7 +65,7 @@ if ($LASTEXITCODE -ne 0) { throw "write-pfx failed" }
 $src = @"
 define route with method, path, body
   if path == "/health"
-    return "{\"ok\":true,\"service\":\"fcgcpa\",\"payments\":false}"
+    return "{\"ok\":true,\"service\":\"demo\",\"payments\":false}"
   end
   return "{\"error\":\"not found\"}"
 end
@@ -95,8 +92,18 @@ $psi.UseShellExecute = $false
 $proc = [System.Diagnostics.Process]::Start($psi)
 $line = $null
 $deadline = [DateTime]::UtcNow.AddSeconds(20)
+try {
 while ([DateTime]::UtcNow -lt $deadline) {
-    if ($proc.HasExited) { throw "PE tls_listen exited $($proc.ExitCode) $($proc.StandardError.ReadToEnd())" }
+    if ($proc.HasExited) {
+        $err = $proc.StandardError.ReadToEnd()
+        $so = $proc.StandardOutput.ReadToEnd()
+        Write-Output $so
+        Write-Output ("tls_listen_pe_stderr " + (($err -replace '\s+', ' ').Trim()))
+        Write-Output "tls_listen_pe_exit $($proc.ExitCode)"
+        Write-Output ("tls_listen_pe_status_hex 0x{0:X8}" -f $proc.ExitCode)
+        if ("$so$err" -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("tls_listen_pe_schannel_status 0x" + $Matches[1]) }
+        throw "PE tls_listen exited $($proc.ExitCode) $err"
+    }
     if ($proc.StandardOutput.Peek() -ge 0) {
         $line = $proc.StandardOutput.ReadLine()
         if ($line -match "listening on 127.0.0.1:(\d+)") {
@@ -108,38 +115,51 @@ while ([DateTime]::UtcNow -lt $deadline) {
 if (-not $port) { throw "PE did not print loopback listen port" }
 Write-Output "tls_pe_listen 127.0.0.1:$port"
 $contract = Get-Content -Raw (Join-Path $Root "tests/rebuild/contracts/health.json")
-if ($contract -notmatch '"service":\s*"fcgcpa"') { throw "health contract missing fcgcpa" }
+if ($contract -notmatch '"service":\s*"demo"') { throw "health contract missing demo" }
 $body = & dotnet exec $ProofDll https-health $port $cer
 if ($LASTEXITCODE -ne 0) { throw "https-health failed" }
 Write-Output $body
 if ($body -notmatch '"ok":true') { throw "health missing ok" }
-if ($body -notmatch 'fcgcpa') { throw "health missing service" }
+if ($body -notmatch 'demo') { throw "health missing service" }
 if ($body -notmatch '"payments":false') { throw "health payments must stay false" }
 Write-Output "pe_health_contract_ok"
 & dotnet exec $ProofDll tls10-fail $port
 if ($LASTEXITCODE -ne 0) { throw "tls10-fail failed" }
 Write-Output "pe_tls10_fail_closed"
 
-$cli = @"
-define main
-  let h be tls_connect with "127.0.0.1", $port, "localhost", "data/tls-health-cert.pem"
-  tls_send with h, "GET /health HTTP/1.1``r``nHost: localhost``r``nConnection: close``r``n``r``n"
-  let got be tls_recv with h, 400
-  tls_close with h
-  say got
-end
-"@
-Set-Content -Path (Join-Path $Data "tls-pe-client.vire") -Value $cli.Replace('`r','\r').Replace('`n','\n')
-# Guest source uses real CR? Use explicit escapes in vire string:
+$plainTxt = ""
+try {
+    $tcp = New-Object System.Net.Sockets.TcpClient
+    $tcp.ReceiveTimeout = 2000
+    $tcp.SendTimeout = 2000
+    $tcp.Connect("127.0.0.1", $port)
+    $ns = $tcp.GetStream()
+    $ns.ReadTimeout = 2000
+    $req = [Text.Encoding]::ASCII.GetBytes("GET /health HTTP/1.1`r`nHost: 127.0.0.1`r`nConnection: close`r`n`r`n")
+    $ns.Write($req, 0, $req.Length)
+    $buf = New-Object byte[] 512
+    $read = 0
+    try { $read = $ns.Read($buf, 0, $buf.Length) } catch { $read = 0 }
+    if ($read -gt 0) { $plainTxt = [Text.Encoding]::ASCII.GetString($buf, 0, $read) }
+    $tcp.Close()
+} catch {
+    $plainTxt = ""
+}
+if ($plainTxt -match "HTTP/1|demo") { throw "plaintext must fail closed" }
+Write-Output "pe_plaintext_fail_closed"
+
+# Vire string literals need the two-char escapes \r\n. A here-string `r`n is a raw CR/LF and the compiler reports broken string.
 Set-Content -Path (Join-Path $Data "tls-pe-client.vire") -Value @"
 define main
   let h be tls_connect with "127.0.0.1", $port, "localhost", "data/tls-health-cert.pem"
-  tls_send with h, "GET /health HTTP/1.1`r`nHost: localhost`r`nConnection: close`r`n`r`n"
+  tls_send with h, "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
   let got be tls_recv with h, 400
   tls_close with h
   say got
 end
 "@
+$cliSrc = Get-Content -Raw (Join-Path $Data "tls-pe-client.vire")
+if ($cliSrc -notmatch 'tls_send with h, "GET /health HTTP/1.1\\r\\nHost') { throw "tls-pe-client.vire missing Vire \\r\\n escapes" }
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
 $code = Invoke-Vire "compile-native.vire" "data/tls-pe-client.vire" "data/tls-pe-client.hex" "pe"
 if ($code -ne 0) { throw "PE tls_connect compile failed" }
@@ -147,7 +167,7 @@ $env:VIRE_BUDGET = "5000000"
 Convert-HexToExe (Join-Path $Data "tls-pe-client.hex") (Join-Path $Data "tls-pe-client.exe")
 $clientOut = & (Join-Path $Data "tls-pe-client.exe")
 Write-Output $clientOut
-if ("$clientOut" -notmatch 'fcgcpa') { throw "PE client HTTPS GET missing contract body" }
+if ("$clientOut" -notmatch 'demo') { throw "PE client HTTPS GET missing contract body" }
 Write-Output "pe_client_https_get_ok"
 
 $badName = @"
@@ -177,8 +197,14 @@ $env:VIRE_BUDGET = "5000000"
 $ut = & (Join-Path $Data "tls-pe-untrusted.exe") 2>&1 | Out-String
 if ($LASTEXITCODE -eq 0) { throw "untrusted CA must fail closed" }
 Write-Output "pe_untrusted_ca_fail_closed"
-
-try { $proc.Kill() } catch { }
-Write-Output "PASS_AFTER at $AfterSha PE SChannel client GET /health; hostname mismatch and untrusted CA fail closed; TLS1.0 refused; contract matches"
+} finally {
+    try { $proc.Kill() } catch { }
+    try { $null = $proc.WaitForExit(5000) } catch { }
+    $peErr = ""
+    try { $peErr = $proc.StandardError.ReadToEnd() } catch { }
+    Write-Output ("tls_listen_pe_stderr " + (($peErr -replace '\s+', ' ').Trim()))
+}
+Forget-NewUserCngKeys $script:cngKeysBefore "tls-schannel"
+Write-Output "PASS_AFTER at $AfterSha PE SChannel GET /health over TLS 1.2; TLS 1.0 refused; plaintext failed closed"
 Write-Output "tls_schannel_windows ok"
-Write-Output "WINDOWS_PROOF ran on CouchStation"
+Write-Output "WINDOWS_PROOF ran on Windows proof PC"

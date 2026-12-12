@@ -151,10 +151,23 @@ define tokenize with source
           let v be (v * 10) + (number with mark)
           let i be i + 1
         end
-        if i < n
+        if i + 1 < n
           if (source at i) == "."
-            ~ TODO(VIRE-FINISH-NOW): native lexer must accept fractional number literals
-            return {"bad": true, "why": "that number is not ready"}
+            if isDigit with (source at (i + 1))
+              let i be i + 1
+              let frac be 0
+              let scale be 1
+              while i < n
+                let mark be source at i
+                if not (isDigit with mark)
+                  stop
+                end
+                let frac be (frac * 10) + (number with mark)
+                let scale be scale * 10
+                let i be i + 1
+              end
+              let v be v + (frac / scale)
+            end
           end
         end
         push with ks, "num"
@@ -294,7 +307,17 @@ define parseClimb with state, func, minP
       let left be ["not", left]
     end
     if pk == "-"
-      let left be ["neg", left]
+      let folded be 0
+      if (left at 0) == "num"
+        let raw be text with (left at 1)
+        if (find with raw, ".") >= 0
+          let left be ["num", (0 - (left at 1))]
+          let folded be 1
+        end
+      end
+      if folded == 0
+        let left be ["neg", left]
+      end
     end
   end
   while true
@@ -676,57 +699,23 @@ define parseDefine with state
 end
 
 define noteNeed with state, nm
-  if nm == "listen"
+  if nm == "listen" or nm == "ws_listen"
     put true into state at "needNet"
     put true into state at "needWs"
   end
-  if nm == "ws_listen"
-    put true into state at "needNet"
-    put true into state at "needWs"
-  end
-  if nm == "connect"
+  if nm == "connect" or nm == "send" or nm == "recv" or nm == "close" or nm == "resolve"
     put true into state at "needNet"
   end
-  if nm == "send"
-    put true into state at "needNet"
-  end
-  if nm == "recv"
-    put true into state at "needNet"
-  end
-  if nm == "close"
-    put true into state at "needNet"
-  end
-  if nm == "tls_connect"
-    put true into state at "needNet"
-    put true into state at "needTls"
-  end
-  if nm == "tls_wrap"
+  if nm == "tls_connect" or nm == "tls_wrap" or nm == "tls_send" or nm == "tls_recv" or nm == "tls_close" or nm == "tls_peer_cert" or nm == "tls_end_point"
     put true into state at "needNet"
     put true into state at "needTls"
   end
   if nm == "tls_listen"
     put true into state at "needNet"
     put true into state at "needTls"
+    put true into state at "needWs"
   end
-  if nm == "tls_send"
-    put true into state at "needNet"
-    put true into state at "needTls"
-  end
-  if nm == "tls_recv"
-    put true into state at "needNet"
-    put true into state at "needTls"
-  end
-  if nm == "tls_close"
-    put true into state at "needNet"
-    put true into state at "needTls"
-  end
-  if nm == "resolve"
-    put true into state at "needNet"
-  end
-  if nm == "json"
-    put true into state at "needJson"
-  end
-  if nm == "parse"
+  if nm == "json" or nm == "parse"
     put true into state at "needJson"
   end
   return true
@@ -1164,21 +1153,18 @@ define emitOp with gen, bytes
   return true
 end
 
+define emitImmEcx with gen, n
+  put (emitU8 with (gen at "image"), 185) into gen at "image"
+  put (emitU32 with (gen at "image"), n) into gen at "image"
+  return true
+end
+
 define emitFix with gen, name
   ~ Runtime labels from emitRuntime/emitMore are pinned before user code.
   ~ Net/JSON packed labels land later — those stay deferred.
   ~ Patch early rt_* rel32 now so `fixes` stays under the 100000 cap.
   let later be false
-  if begins with name, "rt_net"
-    let later be true
-  end
-  if begins with name, "rt_json"
-    let later be true
-  end
-  if begins with name, "rt_ws"
-    let later be true
-  end
-  if begins with name, "rt_tls"
+  if (begins with name, "rt_net") or (begins with name, "rt_json") or (begins with name, "rt_ws") or (begins with name, "rt_tls")
     let later be true
   end
   if name == "rt_listen" or name == "rt_connect" or name == "rt_send" or name == "rt_recv" or name == "rt_close" or name == "rt_parse" or name == "rt_ws_listen" or name == "rt_resolve"
@@ -1289,31 +1275,19 @@ define emitBoolAcc with gen
 end
 
 define builtinArity with nm
-  if nm == "args" or nm == "ticks" or nm == "linux"
+  if nm == "args" or nm == "ticks" or nm == "linux" or nm == "clock_unix"
     return 0
   end
-  if nm == "length" or nm == "text" or nm == "number" or nm == "halt" or nm == "read" or nm == "lower" or nm == "keys" or nm == "drop" or nm == "hash" or nm == "digest" or nm == "hex" or nm == "shl8" or nm == "chr" or nm == "json" or nm == "parse" or nm == "listen" or nm == "resolve"
+  if nm == "length" or nm == "text" or nm == "number" or nm == "halt" or nm == "read" or nm == "lower" or nm == "keys" or nm == "drop" or nm == "hash" or nm == "digest" or nm == "hex" or nm == "shl8" or nm == "chr" or nm == "json" or nm == "parse" or nm == "listen" or nm == "resolve" or nm == "close" or nm == "tls_close" or nm == "tls_peer_cert" or nm == "tls_end_point" or nm == "ws_listen" or nm == "getenv"
     return 1
   end
-  if nm == "close" or nm == "tls_close"
-    return 1
-  end
-  if nm == "ws_listen"
-    return 1
-  end
-  if nm == "push" or nm == "find" or nm == "has" or nm == "write" or nm == "begins" or nm == "ends" or nm == "split" or nm == "idiv" or nm == "join" or nm == "extend" or nm == "hmac"
-    return 2
-  end
-  if nm == "connect" or nm == "send" or nm == "recv" or nm == "tls_send" or nm == "tls_recv"
+  if nm == "push" or nm == "find" or nm == "has" or nm == "write" or nm == "begins" or nm == "ends" or nm == "split" or nm == "idiv" or nm == "join" or nm == "extend" or nm == "hmac" or nm == "connect" or nm == "send" or nm == "recv" or nm == "tls_send" or nm == "tls_recv"
     return 2
   end
   if nm == "slice" or nm == "replace" or nm == "tls_listen"
     return 3
   end
-  if nm == "tls_connect"
-    return 4
-  end
-  if nm == "tls_wrap"
+  if nm == "tls_connect" or nm == "tls_wrap"
     return 4
   end
   return -1
@@ -1359,9 +1333,21 @@ define emitAtom with gen, funcs, func, expr
   end
   let k be expr at 0
   if k == "num"
-    emitOp with gen, [72, 185]
-    put (emitU64 with (gen at "image"), (expr at 1)) into gen at "image"
-    emitCall with gen, "rt_push_int"
+    let n be expr at 1
+    let raw be text with n
+    if (find with raw, ".") < 0
+      emitOp with gen, [72, 185]
+      put (emitU64 with (gen at "image"), (whole with n)) into gen at "image"
+      emitCall with gen, "rt_push_int"
+      return true
+    end
+    let name be pool with gen, raw
+    if gen at "bad"
+      return true
+    end
+    emitOp with gen, [72, 141, 13]
+    put (emitRel with (gen at "image"), (gen at "fixes"), name) into gen at "image"
+    emitCall with gen, "rt_push_text"
     return true
   end
   if k == "text"
@@ -1375,8 +1361,7 @@ define emitAtom with gen, funcs, func, expr
     return true
   end
   if k == "bool"
-    put (emitU8 with (gen at "image"), 185) into gen at "image"
-    put (emitU32 with (gen at "image"), (expr at 1)) into gen at "image"
+    emitImmEcx with gen, (expr at 1)
     emitCall with gen, "rt_push_bool"
     return true
   end
@@ -1387,8 +1372,7 @@ define emitAtom with gen, funcs, func, expr
   if k == "name"
     let nm be expr at 1
     if has with (func at "locals"), nm
-      put (emitU8 with (gen at "image"), 185) into gen at "image"
-      put (emitU32 with (gen at "image"), ((func at "locals") at nm)) into gen at "image"
+      emitImmEcx with gen, ((func at "locals") at nm)
       emitCall with gen, "rt_load"
       return true
     end
@@ -1406,6 +1390,10 @@ define emitAtom with gen, funcs, func, expr
     end
     if nm == "linux"
       emitCall with gen, "rt_linux"
+      return true
+    end
+    if nm == "clock_unix"
+      emitCall with gen, "rt_clock_unix"
       return true
     end
     let found be findFunc with gen, nm
@@ -1510,6 +1498,11 @@ define emitExpr with gen, funcs, func, root
               emitCall with gen, "rt_list_drop"
             end
             if nm != "drop"
+              if nm == "listen"
+                if has with (gen at "labels"), "rt_signal"
+                  emitCall with gen, "rt_signal"
+                end
+              end
               emitCall with gen, ("rt_" + nm)
             end
           end
@@ -1544,8 +1537,7 @@ define emitExpr with gen, funcs, func, root
         emitBoolAcc with gen
         emitJmp with gen, (fr at 5)
         pinHere with gen, (fr at 3)
-        put (emitU8 with (gen at "image"), 185) into gen at "image"
-        put (emitU32 with (gen at "image"), 0) into gen at "image"
+        emitImmEcx with gen, 0
         emitCall with gen, "rt_push_bool"
         pinHere with gen, (fr at 5)
         drop with stack
@@ -1576,8 +1568,7 @@ define emitExpr with gen, funcs, func, root
         emitBoolAcc with gen
         emitJmp with gen, (fr at 5)
         pinHere with gen, (fr at 4)
-        put (emitU8 with (gen at "image"), 185) into gen at "image"
-        put (emitU32 with (gen at "image"), 1) into gen at "image"
+        emitImmEcx with gen, 1
         emitCall with gen, "rt_push_bool"
         pinHere with gen, (fr at 5)
         drop with stack
@@ -1612,8 +1603,7 @@ define emitExpr with gen, funcs, func, root
           if k == ">="
             let op be 5
           end
-          put (emitU8 with (gen at "image"), 185) into gen at "image"
-          put (emitU32 with (gen at "image"), op) into gen at "image"
+          emitImmEcx with gen, op
           emitCall with gen, "rt_cmp"
         end
         if k == "+"
@@ -1716,8 +1706,7 @@ define emitStmt with gen, funcs, func, stmt
   let k be stmt at 0
   if k == "let"
     emitExpr with gen, funcs, func, (stmt at 2)
-    put (emitU8 with (gen at "image"), 185) into gen at "image"
-    put (emitU32 with (gen at "image"), (stmt at 1)) into gen at "image"
+    emitImmEcx with gen, (stmt at 1)
     emitCall with gen, "rt_store"
     return true
   end
@@ -1781,8 +1770,7 @@ define emitStmt with gen, funcs, func, stmt
     emitCall with gen, "rt_for_more"
     emitOp with gen, [133, 192]
     emitJz with gen, done
-    put (emitU8 with (gen at "image"), 185) into gen at "image"
-    put (emitU32 with (gen at "image"), (stmt at 1)) into gen at "image"
+    emitImmEcx with gen, (stmt at 1)
     emitCall with gen, "rt_store"
     emitOp with gen, [72, 141, 13]
     put (emitRel with (gen at "image"), (gen at "fixes"), ctr) into gen at "image"
@@ -1812,8 +1800,7 @@ define emitStmt with gen, funcs, func, stmt
       emitCall with gen, "rt_drop"
     end
     if (stmt at 2) != none
-      put (emitU8 with (gen at "image"), 185) into gen at "image"
-      put (emitU32 with (gen at "image"), (stmt at 2)) into gen at "image"
+      emitImmEcx with gen, (stmt at 2)
       emitCall with gen, "rt_store"
     end
     emitBlock with gen, funcs, func, (stmt at 3)
@@ -1831,8 +1818,7 @@ define emitStmt with gen, funcs, func, stmt
   if k == "put"
     emitExpr with gen, funcs, func, (stmt at 2)
     emitExpr with gen, funcs, func, (stmt at 3)
-    put (emitU8 with (gen at "image"), 185) into gen at "image"
-    put (emitU32 with (gen at "image"), (stmt at 1)) into gen at "image"
+    emitImmEcx with gen, (stmt at 1)
     emitCall with gen, "rt_set_slot"
     return true
   end
@@ -1849,8 +1835,7 @@ end
 define emitFunc with gen, funcs, func
   pinHere with gen, ("fn_" + (func at "name"))
   emitOp with gen, [72, 131, 236, 40]
-  put (emitU8 with (gen at "image"), 185) into gen at "image"
-  put (emitU32 with (gen at "image"), (func at "nparams")) into gen at "image"
+  emitImmEcx with gen, (func at "nparams")
   put (emitU8 with (gen at "image"), 186) into gen at "image"
   put (emitU32 with (gen at "image"), ((func at "n") - (func at "nparams"))) into gen at "image"
   emitCall with gen, "rt_begin"
@@ -1911,6 +1896,9 @@ define main
     end
   end
   let gen be {"image": opened at "image", "labels": opened at "labels", "fixes": opened at "fixes", "pool": [], "j": 0, "s": 0, "breaks": [], "counters": [], "c": 0, "bad": false, "why": "", "byName": byName}
+  if not wantElf
+    put (emitPeClockUnix with (gen at "image"), (gen at "fixes"), (gen at "labels")) into gen at "image"
+  end
   let i be 0
   let hasRoute be false
   let routeNparams be 0
@@ -1957,6 +1945,9 @@ define main
   put (parkPool with (gen at "image"), (gen at "labels"), (gen at "pool")) into gen at "image"
   if (hits at "net") or (hits at "json") or (hits at "ws")
     put (parkNet with (gen at "image"), (gen at "labels")) into gen at "image"
+  end
+  if (has with (gen at "labels"), "stub_ac") or (has with (gen at "labels"), "rt_signal")
+    put (parkSignal with (gen at "image"), (gen at "labels")) into gen at "image"
   end
   if hits at "ws"
     put (parkWs with (gen at "image"), (gen at "labels")) into gen at "image"

@@ -1,12 +1,12 @@
-~ landing-go SOP HMAC cookie gate (fixture secret only).
+~ HMAC cookie gate (fixture secret only).
 ~ Cookie value: v1.<unixExp>.<hmac_sha256_hex(secret, "v1.<unixExp>")>
-~ Name: fcg_sop_authenticated. MAC compare is ct_eq on the 32-byte digest.
+~ Name: sop_authenticated. MAC compare is ct_eq on the 32-byte digest.
 ~ Tamper, expired, and missing cookies deny. Listen may pass an allowlisted
 ~ Cookie header as route `head` (CR/LF/NUL already refused on the wire).
 use "rt-crypto.vire"
 
 define sop_cookie_name
-  return "fcg_sop_authenticated"
+  return "sop_authenticated"
 end
 
 define sop_mac with secret, payload

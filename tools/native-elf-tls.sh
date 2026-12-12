@@ -202,7 +202,7 @@ try:
 except Exception:
     pass
 p.close()
-if b"HTTP" in got or b"fcgcpa" in got:
+if b"HTTP" in got or b'"service":"demo"' in got:
     raise SystemExit("plaintext leaked HTTP")
 print("elf_plaintext_fail_closed")
 # truncated handshake

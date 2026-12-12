@@ -8,16 +8,16 @@ This file does not list an email contact. Whether one should be added is Canna's
 
 ## Supported version
 
-The supported line is the current Phase 0 runner: .NET 10, this repository's `vire.csproj` / published single-file artifacts from CI. Older XOR `VIRE1` `.vc` files are not supported.
+The supported tree is the .NET 10 interpreter (`vire.csproj` and the single-file artifacts from CI), sealed `VC2` bytecode, Linux x64 ELF, and Windows x64 PE. Older XOR `VIRE1` `.vc` files are not supported.
 
 ## Guarantees (Phase 0)
 
 These are the current strengths, not a claim that the process cannot be abused:
 
-- Interpreter caps: 1,000,000 steps by default (the starter may set `VIRE_BUDGET` up to 5,000,000), 100,000 `while` passes, 64 call depth, 1,000,000 character text, 100,000 list items, 8 nested `run`s.
+- Interpreter caps: 1,000,000 steps by default (the starter may set `VIRE_BUDGET` from 1 to 5,000,000). The while-pass cap is the same number as the step cap. Call depth is 64. Text is 1,000,000 characters. List items are 100,000. Nested `run`s are 8.
 - `listen` gives each request a fresh budget and a 5 second wall-clock deadline. Header block 16 KB, request line 8 KB, body 1 MB with `Content-Length` required. At most 64 in-flight connections. Binds `127.0.0.1` by default.
 - Paths go through one `SafeName` gate. Rooted paths, `..`, NTFS ADS, device names, trailing dots/spaces, and reparse points are refused. `run` / `use` stay out of `data/` and `site/`. Program and script extensions cannot be written.
-- `fetch` and `post` use `http`/`https` only, no userinfo, no automatic redirects (each hop is re-checked), connect to a resolved public address, and cap the body while streaming.
+- `fetch` and `post` accept a scheme of `http` or `https`, then refuse a URL that is not `https` (`fetch allows https only`). No userinfo. `HttpClient` auto-redirect is off. The host follows at most 3 redirects and re-checks each hop. The connect uses the address that was just checked, and the body is capped while streaming. The wait is 8 seconds.
 - `.vc` files are AES-256-GCM `VC2` seals. A key is required (`VIRE_SEAL_KEY` or `--seal-key-file`). The key is never printed; only an 8-hex fingerprint of SHA-256 of the key may be shown. Old XOR seals are refused.
 - JSON read/write is depth-capped. `say` of a cyclic list or map does not hang the process. `Main` turns unexpected exceptions into exit 3 without a stack trace unless `VIRE_DEBUG=1`.
 - Static `listen` GET of `site/` is allowlisted, GET-only, no directory listing, no symlinks, no `.vire` sources.
@@ -31,7 +31,7 @@ Native Windows x64 PE (this tree, proven in `native-security.yml` / Windows jobs
 
 ## Non-guarantees
 
-- Host, native ELF, and native PE outbound TLS (`tls_connect` / `tls_wrap`): cert validation on, TLS 1.2 minimum, no skip-verify flag. `sslmode=require` still refuses a server `'N'` SSLRequest reply (no plaintext fallback). `verify-full` also checks the certificate hostname. Native CA/cert/key files go through the same `data/` / `site/` gate as `read` (empty CA = system store). `tls_listen` terminates TLS on the loopback HTTP listener (host `SslStream`, Linux ELF OpenSSL, Windows PE SChannel PFX). Handshake failure, plaintext on the TLS port, and TLS 1.0/1.1 fail closed. Windows PE uses SChannel (`secur32.dll`); prove execute on CouchStation. `POST /block` is deny-by-default: it needs `Authorization: Bearer` matching `FCG_BLOCK_TOKEN` (or `FCG_API_TOKEN` if the block token is unset), length at least 16. A missing or short write secret returns 401 and does not append. `GET /health`, `GET /info`, and `GET /chain` stay unauthenticated. `VIRE_BIND=public` still needs `FCG_API_TOKEN` of at least 16 characters for other paths.
+- Host, native ELF, and native PE outbound TLS (`tls_connect` / `tls_wrap`): cert validation on, TLS 1.2 minimum, no skip-verify flag. `sslmode=require` still refuses a server `'N'` SSLRequest reply (no plaintext fallback). `verify-full` also checks the certificate hostname. Native CA, cert, and key files go through the same `data/` / `site/` gate as `read`. Linux ELF empty CA uses the system store (`SSL_CTX_set_default_verify_paths`). [docs/native-tls.md](docs/native-tls.md) says a Windows PE empty CA fails closed. `tls_listen` terminates TLS on the loopback HTTP listener (host `SslStream`, Linux ELF OpenSSL, Windows PE SChannel PFX). Handshake failure, plaintext on the TLS port, and TLS 1.0/1.1 fail closed. Windows PE uses SChannel (`secur32.dll`). Prove execute on a Windows machine. `POST /block` is deny-by-default. It needs `Authorization: Bearer` matching `VIRE_AUTH_TOKEN` (or `VIRE_API_TOKEN` if the block token is unset), length at least 16. A missing or short write secret returns 401 and does not append. `GET /health`, `GET /info`, and `GET /chain` stay unauthenticated. `VIRE_BIND=public` still needs `VIRE_API_TOKEN` of at least 16 characters for other paths.
 - A person who has the runner and the seal key can still read a compiled program. The seal stops casual reading and casual patches. It does not stop every attack.
 - Windows desktop, the native compiler, and live network samples are outside this guarantee list.
 - Caps stop runaway programs; they do not make a program safe to expose to the internet.

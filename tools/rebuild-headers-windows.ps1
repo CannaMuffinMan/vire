@@ -1,4 +1,4 @@
-# CouchStation PE proof for listen Cookie/Host/Authorization + Set-Cookie/Location allowlist.
+# Windows proof PC PE proof for listen Cookie/Host/Authorization + Set-Cookie/Location allowlist.
 # Linux ELF is tools/rebuild-header-diff.sh plus rebuild-sop-proxy-diff.sh / rebuild-portal-diff.sh.
 # This Linux VM does not claim PE proof.
 $ErrorActionPreference = "Stop"
@@ -62,7 +62,7 @@ function Read-Http([int]$Port, [string]$Path, [string]$Cookie) {
     return @{ Status = $status; Head = $start; Body = $body }
 }
 
-Write-Host "CouchStation PE: header-inject.vire allowlist + CRLF refusal"
+Write-Host "Windows proof PC PE: header-inject.vire allowlist + CRLF refusal"
 $exe = Compile-Guest (Join-Path $Root "tests/rebuild/guests/header-inject.vire") "rebuild-headers-pe"
 $proc = Start-Process -FilePath $exe -WorkingDirectory $Root -NoNewWindow -RedirectStandardOutput (Join-Path $Data "rebuild-headers-pe.out") -PassThru
 Start-Sleep -Milliseconds 400

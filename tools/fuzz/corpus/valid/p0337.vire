@@ -1,0 +1,7 @@
+define main
+  say 6
+  say "t0"
+  say (length with "abcd")
+  say (0 + 1)
+  say (8 + 3)
+end

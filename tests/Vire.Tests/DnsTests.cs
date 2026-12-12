@@ -66,6 +66,48 @@ public class DnsTests
     }
 
     [Fact]
+    public void ParseResponseRejectsForeignOwnerAndTruncatedFlag()
+    {
+        byte[] q = VireDns.BuildQuery("good.test", 0x4444, VireDns.TypeA);
+        byte[] evil = EncodeName("evil.test");
+        byte[] pkt = new byte[q.Length + 10 + evil.Length + 4];
+        Buffer.BlockCopy(q, 0, pkt, 0, q.Length);
+        pkt[2] = 0x81;
+        pkt[3] = 0x80;
+        pkt[7] = 1;
+        int off = q.Length;
+        Buffer.BlockCopy(evil, 0, pkt, off, evil.Length);
+        off += evil.Length;
+        pkt[off + 1] = 1;
+        pkt[off + 3] = 1;
+        pkt[off + 9] = 4;
+        pkt[off + 10] = 6;
+        pkt[off + 11] = 6;
+        pkt[off + 12] = 6;
+        pkt[off + 13] = 6;
+        List<string> into = new List<string>();
+        Assert.False(VireDns.ParseResponse(pkt, pkt.Length, 0x4444, VireDns.TypeA, into, "good.test"));
+        Assert.Empty(into);
+
+        byte[] dotted = new byte[12 + 1 + 9 + 1 + 4];
+        dotted[0] = 0x55;
+        dotted[1] = 0x55;
+        dotted[2] = 0x81;
+        dotted[3] = 0x80;
+        dotted[5] = 1;
+        dotted[12] = 9;
+        byte[] glued = System.Text.Encoding.ASCII.GetBytes("good.test");
+        Buffer.BlockCopy(glued, 0, dotted, 13, glued.Length);
+        dotted[13 + glued.Length + 2] = 1;
+        dotted[13 + glued.Length + 4] = 1;
+        Assert.False(VireDns.ParseResponse(dotted, dotted.Length, 0x5555, VireDns.TypeA, into, "good.test"));
+
+        byte[] truncated = AnswerFromQuery(q, 0x4444, VireDns.TypeA, new byte[] { 1, 2, 3, 4 });
+        truncated[2] = (byte)(truncated[2] | 0x02);
+        Assert.False(VireDns.ParseResponse(truncated, truncated.Length, 0x4444, VireDns.TypeA, into));
+    }
+
+    [Fact]
     public void HostsAndResolvParseStayOnLoopbackFixtureNames()
     {
         List<string> found = new List<string>();
@@ -205,6 +247,172 @@ public class DnsTests
             worker.Join(2000);
             dnsWorker.Join(2000);
         }
+    }
+
+    [Fact]
+    public void CompressionLoopIsRejected()
+    {
+        byte[] loop = new byte[] { 0xC0, 0x00 };
+        int hops;
+        Assert.Equal(-1, VireDns.SkipName(loop, loop.Length, 0, out hops));
+        int endOff;
+        Assert.Null(VireDns.ReadName(loop, loop.Length, 0, out endOff));
+        VireError err = Assert.Throws<VireError>(() => LookupOnce("loop.test", req =>
+        {
+            byte[] pkt = new byte[32];
+            pkt[0] = req[0];
+            pkt[1] = req[1];
+            pkt[2] = 0x81;
+            pkt[3] = 0x80;
+            pkt[7] = 1;
+            pkt[12] = 0xC0;
+            pkt[13] = 0;
+            return pkt;
+        }));
+        Assert.Equal("could not resolve", err.Message);
+    }
+
+    [Fact]
+    public void ShortPacketIsRejected()
+    {
+        Assert.False(VireDns.ParseResponse(new byte[8], 8, 1, VireDns.TypeA, new List<string>()));
+        VireError err = Assert.Throws<VireError>(() => LookupOnce("short.test", req => new byte[8]));
+        Assert.Equal("could not resolve", err.Message);
+    }
+
+    [Fact]
+    public void OversizedPacketIsRejected()
+    {
+        byte[] huge = new byte[VireDns.MaxPacket + 1];
+        Assert.False(VireDns.ParseResponse(huge, huge.Length, 1, VireDns.TypeA, new List<string>()));
+    }
+
+    [Fact]
+    public void TransactionIdMismatchIsRejected()
+    {
+        VireError err = Assert.Throws<VireError>(() => LookupOnce("id.test", req =>
+        {
+            byte[] ans = AnswerFromQuery(req, 0x2222, VireDns.TypeA, new byte[] { 1, 2, 3, 4 });
+            return ans;
+        }));
+        Assert.Equal("could not resolve", err.Message);
+    }
+
+    [Fact]
+    public void CnameIsFollowedToAnAddress()
+    {
+        List<string> got = LookupOnce("alias.test", req =>
+        {
+            int endOff;
+            string qname = VireDns.ReadName(req, req.Length, 12, out endOff);
+            int qtype = (req[endOff] << 8) | req[endOff + 1];
+            int id = (req[0] << 8) | req[1];
+            if (qname == "alias.test")
+            {
+                if (qtype == VireDns.TypeAaaa) return NoData(req);
+                return Cname(req, id, "target.test");
+            }
+            if (qtype == VireDns.TypeAaaa)
+                return AnswerFromQuery(req, id, VireDns.TypeAaaa, new byte[] { 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 });
+            return AnswerFromQuery(req, id, VireDns.TypeA, new byte[] { 9, 9, 9, 9 });
+        });
+        Assert.Equal(new[] { "9.9.9.9", "2001:db8:0:0:0:0:0:1" }, got.ToArray());
+    }
+
+    [Fact]
+    public void NxDomainIsNoSuchName()
+    {
+        VireError err = Assert.Throws<VireError>(() => LookupOnce("missing.test", req =>
+        {
+            byte[] pkt = (byte[])req.Clone();
+            pkt[2] = 0x81;
+            pkt[3] = 0x83;
+            return pkt;
+        }));
+        Assert.Equal("no such name", err.Message);
+    }
+
+    static List<string> LookupOnce(string host, Func<byte[], byte[]> reply)
+    {
+        UdpClient server = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        int port = ((IPEndPoint)server.Client.LocalEndPoint).Port;
+        Thread worker = new Thread(() =>
+        {
+            try
+            {
+                for (int i = 0; i < 24; i++)
+                {
+                    IPEndPoint from = new IPEndPoint(IPAddress.Any, 0);
+                    byte[] req = server.Receive(ref from);
+                    if (req == null || req.Length < 12) continue;
+                    byte[] ans = reply(req);
+                    if (ans != null) server.Send(ans, ans.Length, from);
+                }
+            }
+            catch (SocketException) { }
+            catch (ObjectDisposedException) { }
+        });
+        worker.IsBackground = true;
+        worker.Start();
+        string prev = Environment.GetEnvironmentVariable("VIRE_DNS");
+        try
+        {
+            Environment.SetEnvironmentVariable("VIRE_DNS", "127.0.0.1:" + port);
+            return VireDns.Lookup(host, 3, 4);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("VIRE_DNS", prev);
+            try { server.Close(); } catch (Exception) { }
+            worker.Join(2000);
+        }
+    }
+
+    static byte[] NoData(byte[] q)
+    {
+        byte[] pkt = (byte[])q.Clone();
+        pkt[2] = 0x81;
+        pkt[3] = 0x80;
+        pkt[6] = 0;
+        pkt[7] = 0;
+        return pkt;
+    }
+
+    static byte[] Cname(byte[] q, int id, string target)
+    {
+        byte[] name = EncodeName(target);
+        byte[] pkt = new byte[q.Length + 12 + name.Length];
+        Buffer.BlockCopy(q, 0, pkt, 0, q.Length);
+        pkt[0] = (byte)((id >> 8) & 255);
+        pkt[1] = (byte)(id & 255);
+        pkt[2] = 0x81;
+        pkt[3] = 0x80;
+        pkt[6] = 0;
+        pkt[7] = 1;
+        int off = q.Length;
+        pkt[off] = 0xC0;
+        pkt[off + 1] = 12;
+        pkt[off + 3] = 5;
+        pkt[off + 5] = 1;
+        pkt[off + 10] = (byte)((name.Length >> 8) & 255);
+        pkt[off + 11] = (byte)(name.Length & 255);
+        Buffer.BlockCopy(name, 0, pkt, off + 12, name.Length);
+        return pkt;
+    }
+
+    static byte[] EncodeName(string host)
+    {
+        string[] labs = host.Split('.');
+        int n = 1;
+        for (int i = 0; i < labs.Length; i++) n += 1 + labs[i].Length;
+        byte[] raw = new byte[n];
+        int off = 0;
+        for (int i = 0; i < labs.Length; i++)
+        {
+            raw[off++] = (byte)labs[i].Length;
+            for (int k = 0; k < labs[i].Length; k++) raw[off++] = (byte)labs[i][k];
+        }
+        return raw;
     }
 
     [Fact]

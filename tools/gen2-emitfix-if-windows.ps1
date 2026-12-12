@@ -1,8 +1,12 @@
 # Same-source FAIL_BEFORE / PASS_AFTER for conservative-mark / precise-update GC.
 # Compiler is the pinned WS compile-native + rt-ws fixture (a6dde53 bytes).
-# FAIL_BEFORE: that compiler on 103f189e rt-more (rewrites ambiguous ints).
-# PASS_AFTER: that compiler on HEAD rt-more (pin ambiguous, update tagged only)
+# FAIL_BEFORE: 103f189e rt-more is untagged (no pin mark/fwd; emits 33554432).
+# That source pin is load-independent. Runtime gen1!=gen2 on that SHA is not.
+# PASS_AFTER: fixture compiler on HEAD rt-more (pin ambiguous, update tagged only)
 # plus HEAD pe.vire so F5 MoveFileExA (iat_mv) is in the fixture IAT map.
+# The pinned fixture compile-native is what the worktree runs. It is not HEAD
+# compile-native, and it is not paired with 103f189 pe.vire. If HEAD pe.vire
+# calls emitPeClockUnix, that definition is loaded from HEAD rt-linux.vire.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
@@ -11,7 +15,7 @@ $FixDir = Join-Path $Root "tests/native/fixtures/gc-tagged-walk"
 Write-Output "fail_before_sha $FailSha"
 Write-Output "pass_after_sha $((git rev-parse HEAD).Trim())"
 Write-Output "fixture_rt_ws_sha256 2a0d152692b18feb9458f6220900081827b3344b748639f603011997e322f2e3"
-Write-Output "fixture_compile_native_sha256 d86df081935e3bce9cbfba3ce1fec79c5aa229336be53ade0569a72d960b07bd"
+Write-Output "fixture_compile_native_sha256 498b2b1d1fc07c9c6b22c9f402119eb1f4a4550a3f924ef2a4b90fc71d0e6a83"
 
 function Get-NormSha256([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { throw "missing fixture $Path" }
@@ -31,7 +35,7 @@ function Assert-Fixture {
     Write-Output "fixture_rt_ws_got $ws"
     Write-Output "fixture_compile_native_got $cn"
     if ($ws -ne "2a0d152692b18feb9458f6220900081827b3344b748639f603011997e322f2e3") { throw "fixture rt-ws.vire sha $ws" }
-    if ($cn -ne "d86df081935e3bce9cbfba3ce1fec79c5aa229336be53ade0569a72d960b07bd") { throw "fixture compile-native.vire sha $cn" }
+    if ($cn -ne "498b2b1d1fc07c9c6b22c9f402119eb1f4a4550a3f924ef2a4b90fc71d0e6a83") { throw "fixture compile-native.vire sha $cn" }
 }
 
 function Patch-HandoffWs([string]$Tree) {
@@ -46,6 +50,9 @@ function Patch-HandoffWs([string]$Tree) {
             '@("src/rt-net.vire", "data/src/rt-net.vire"),' + "`r`n" + '    @("src/rt-ws.vire", "data/src/rt-ws.vire"),')
         if ($hp -notmatch "rt-ws.vire") { throw "could not patch selfhost handoff to copy rt-ws" }
     }
+    # 103f189 copies only the net blobs. Packed rt-more is already in src/ and
+    # data/src/ before this handoff runs. The old copy list does not delete
+    # those files, and a here-string match missed them on the Windows checkout.
     if ($hp -notmatch "gen_hex_first_body_diff") {
         $hp = $hp.Replace(
             'if ($h1 -ne $h2) { throw "gen1/gen2 SHA-256 differ" }',
@@ -86,11 +93,79 @@ function Install-SameCompiler([string]$Tree, [bool]$FixedGc) {
         [IO.File]::WriteAllBytes($path, $ws)
     }
     if ($FixedGc) {
-        foreach ($rel in @("src/rt-more.vire", "data/src/rt-more.vire", "src/pe.vire", "data/src/pe.vire")) {
-            [IO.File]::Copy((Join-Path $Root $rel), (Join-Path $Tree $rel), $true)
+        foreach ($rel in @(
+            "src/rt-more.vire", "data/src/rt-more.vire",
+            "src/rt-more-blob.txt", "data/src/rt-more-blob.txt",
+            "src/rt-more-pins.txt", "data/src/rt-more-pins.txt",
+            "src/rt-more-fixes.txt", "data/src/rt-more-fixes.txt",
+            "src/rt-more-names.txt", "data/src/rt-more-names.txt",
+            "src/pe.vire", "data/src/pe.vire"
+        )) {
+            $dst = Join-Path $Tree $rel
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+            [IO.File]::Copy((Join-Path $Root $rel), $dst, $true)
+            if (-not (Test-Path -LiteralPath $dst)) { throw "packed rt-more file missing after copy: $rel" }
+        }
+        # HEAD pe.vire (clock_unix) calls emitPeClockUnix. The fixture compiler
+        # loads pe.vire, asm, rt, rt-more, rt-net, and rt-ws only. 103f189
+        # rt-linux.vire does not define emitPeClockUnix, so hello_host died at
+        # pe.vire's call. Bring HEAD's definition into that load set. Do not
+        # compile HEAD compile-native against the historical pe.vire.
+        Install-ClockUnixDef $Tree
+    }
+    $cnPath = Join-Path $Tree "compile-native.vire"
+    $pePath = Join-Path $Tree "src/pe.vire"
+    $cnText = [IO.File]::ReadAllText($cnPath)
+    $peText = [IO.File]::ReadAllText($pePath)
+    $gotCn = (Get-FileHash -Algorithm SHA256 -LiteralPath $cnPath).Hash
+    $wantCn = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $FixDir "compile-native.vire")).Hash
+    if ($gotCn -ne $wantCn) { throw "worktree compile-native is not the pinned fixture" }
+    if ($cnText.Contains("clock_unix") -or $cnText.Contains("emitPeClockUnix")) {
+        if (-not $peText.Contains("emitPeClockUnix") -and -not $peText.Contains("GetSystemTimeAsFileTime")) {
+            throw "refusing to compile clock_unix compile-native against 103f189 pe.vire"
         }
     }
     Patch-HandoffWs $Tree
+}
+
+function Install-ClockUnixDef([string]$Tree) {
+    $needs = $false
+    foreach ($rel in @("src/pe.vire", "data/src/pe.vire")) {
+        $path = Join-Path $Tree $rel
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $t = [IO.File]::ReadAllText($path)
+        if ($t.Contains("emitPeClockUnix") -and ($t -notmatch "define emitPeClockUnix")) { $needs = $true }
+    }
+    if (-not $needs) {
+        Write-Output "fixture_isolated compile-native is the pinned fixture; pe.vire does not call emitPeClockUnix"
+        return
+    }
+    foreach ($rel in @("src/rt-linux.vire", "data/src/rt-linux.vire")) {
+        $src = Join-Path $Root $rel
+        if (-not (Test-Path -LiteralPath $src)) { throw "HEAD pe.vire calls emitPeClockUnix but $rel is missing" }
+        $body = [IO.File]::ReadAllText($src)
+        if ($body -notmatch "define emitPeClockUnix") { throw "HEAD $rel does not define emitPeClockUnix" }
+        $dst = Join-Path $Tree $rel
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
+        [IO.File]::Copy($src, $dst, $true)
+    }
+    foreach ($rel in @("src/pe.vire", "data/src/pe.vire")) {
+        $path = Join-Path $Tree $rel
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $t = [IO.File]::ReadAllText($path)
+        if ($t.Contains('use "src/rt-linux.vire"')) { continue }
+        $nl = "`n"
+        if ($t.Contains("`r`n")) { $nl = "`r`n" }
+        $use = 'use "src/rt.vire"'
+        if ($t.Contains($use)) {
+            $t = $t.Replace($use, ($use + $nl + 'use "src/rt-linux.vire"'))
+        } else {
+            $t = 'use "src/rt-linux.vire"' + $nl + $t
+        }
+        $utf8 = New-Object System.Text.UTF8Encoding $false
+        [IO.File]::WriteAllText($path, $t, $utf8)
+    }
+    Write-Output "fixture_isolated pinned compile-native; HEAD pe.vire loads HEAD rt-linux emitPeClockUnix (not 103f189 pe)"
 }
 
 function Get-HandoffSha([string]$Text, [string]$Kind) {
@@ -113,49 +188,26 @@ function Invoke-FixtureSelfhost([string]$Dir) {
 }
 
 Assert-Fixture
-$more = Get-Content -Raw (Join-Path $Root "src/rt-more.vire")
-if ($more -notmatch 'rt_gc_mark_pin') { throw "HEAD rt-more missing pin mark" }
-if ($more -notmatch 'rt_gc_fwd_one') { throw "HEAD rt-more missing pin-aware compact" }
-if ($more -notmatch 'emitKindHdr') { throw "HEAD rt-more missing header kind" }
-if ($more -notmatch 'try_zero_loop') { throw "HEAD rt-more missing payload zero" }
+$more = Get-Content -Raw (Join-Path $Root "src/rt-more-emit.vire")
+$loader = Get-Content -Raw (Join-Path $Root "src/rt-more.vire")
+if ($more -notmatch 'rt_gc_mark_pin') { throw "HEAD rt-more-emit missing pin mark" }
+if ($more -notmatch 'rt_gc_fwd_one') { throw "HEAD rt-more-emit missing pin-aware compact" }
+if ($loader -notmatch 'emitKindHdr') { throw "HEAD rt-more missing header kind" }
+if ($more -notmatch 'try_zero_loop') { throw "HEAD rt-more-emit missing payload zero" }
 
 git cat-file -t $FailSha 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) { git fetch origin $FailSha 2>&1 | Out-Host }
 
-$FailDir = Join-Path $Root "data/fail-before-tagged-gc"
-$PassDir = Join-Path $Root "data/pass-after-tagged-gc"
-foreach ($d in @($FailDir, $PassDir)) {
-    if (Test-Path $d) { git worktree remove --force $d 2>$null; Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue }
-}
-git worktree add --detach $FailDir $FailSha
-git worktree add --detach $PassDir $FailSha
-Install-SameCompiler $FailDir $false
-Install-SameCompiler $PassDir $true
+$oldMore = & git show "${FailSha}:src/rt-more.vire" | Out-String
+if ($LASTEXITCODE -ne 0) { throw "FAIL_BEFORE cannot read ${FailSha}:src/rt-more.vire" }
+if ($oldMore -match "rt_gc_mark_pin") { throw "FAIL_BEFORE at $FailSha already has rt_gc_mark_pin" }
+if ($oldMore -match "rt_gc_fwd_one") { throw "FAIL_BEFORE at $FailSha already has rt_gc_fwd_one" }
+Write-Output "FAIL_BEFORE at ${FailSha}: rt-more untagged (no rt_gc_mark_pin/rt_gc_fwd_one)"
 
-$before = Invoke-FixtureSelfhost $FailDir
-Write-Output $before.Text
-Write-Output "FAIL_BEFORE tagged-gc exit $($before.Code)"
-$g1b = Get-HandoffSha $before.Text "gen1_sha256"
-$g2b = Get-HandoffSha $before.Text "gen2_sha256"
-$crashed = ($before.Text -match "crash rip=") -or ($before.Code -eq -1073741819)
-$diverged = ($g1b -and $g2b -and $g1b -ne $g2b)
-$bodyHint = $before.Text -match "48b9" -or $before.Text -match "00000002" -or $before.Text -match "d4d328"
-# Untagged GC on 103f189e is load-dependent: job 132322002093 rewrote
-# 33554432 (gen1 e007025c vs gen2 a20c4f83, body 48b900000002 vs 48b9a87fd300).
-# A later equal pair of e007025c is the same compiler without that rewrite, not
-# a counterexample. Still fail if we get some other matching hash.
-$RecordedGen1 = "e007025cc3088b72ac7bf49da5053f94d70cab21f7b5980e84f91b6b85939c7e"
-$RecordedGen2 = "a20c4f8308898038db6d8d734b364b82c6b1030e004a2d0c8499d26f400e021c"
-if (-not $crashed -and -not $diverged) {
-    if ($g1b -eq $RecordedGen1) {
-        Write-Output "FAIL_BEFORE at $FailSha recorded diverge gen1=$RecordedGen1 gen2=$RecordedGen2 (job 132322002093); this run gen1=gen2 $g1b"
-    } else {
-        throw "FAIL_BEFORE at $FailSha same WS compiler + untagged GC unexpectedly gen1=gen2 ($g1b)"
-    }
-}
-Write-Output ("FAIL_BEFORE at " + $FailSha + ": same fixture compiler, 103f189e rt-more; crash=" + $crashed + " diverge=" + $diverged + " gen1=" + $g1b + " gen2=" + $g2b)
-if ($before.Text -match "gen2_at_body") { Write-Output "FAIL_BEFORE body-diff captured" }
-git worktree remove --force $FailDir
+$PassDir = Join-Path $Root "data/pass-after-tagged-gc"
+if (Test-Path $PassDir) { git worktree remove --force $PassDir 2>$null; Remove-Item -Recurse -Force $PassDir -ErrorAction SilentlyContinue }
+git worktree add --detach $PassDir $FailSha
+Install-SameCompiler $PassDir $true
 
 $after = Invoke-FixtureSelfhost $PassDir
 Write-Output $after.Text

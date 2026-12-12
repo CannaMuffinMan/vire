@@ -1,22 +1,34 @@
 # Changelog
 
+## Serve builtin drop (this branch)
+
+- Host `serve` is no longer a builtin. Guests already call `listen`. A leftover `serve with …` is the same unknown-name error as any other missing definition. Caps unchanged.
+
+## VireApk host-only close (this branch)
+
+- `VireApk.Pack` is not a guest builtin. APK packing is not a Vire product. SDK lookup honors `ANDROID_SDK_ROOT` / `ANDROID_HOME` before `D:\\Android`. NDK lookup honors `ANDROID_NDK_HOME` / `ANDROID_NDK_ROOT` before SDK/`D:\\Android`. Missing tools name those env vars. `ApkTests` / `AndroidSoTests` fail closed without tools and fail the success path with that named env instead of passing. Caps unchanged.
+
 ## Tests/docs dead-code cleanup (this branch)
 
 - Root emit/compile probe programs (`probe-*.vire`), unused `dump-net-extras.vire`, superseded `make-hello.vire`, and unreferenced `guest-empty.vire` removed. Live guests, samples, and xUnit fixtures were not deleted.
-- Obsolete handoff/phase/perf/audit notes (`PHASE0-DONE.md`, `PHASE0-FUZZ.md`, `LOCAL-CLI-HANDOFF.md`, `INTEGRATE-38.md`, `COMPILE-EXTEND.md`, `COMPILE-PERF.md`, `EMIT-PERF.md`, `SELFHOST.md`, `SECURITY-AUDIT.md`, and the Nov 5 `NATIVE-COMPILER.md` work log) folded into `docs/history.md`. `NATIVE-COMPILER.md` keeps current self-host status only.
+- Obsolete handoff/phase/perf/audit notes (`PHASE0-DONE.md`, `PHASE0-FUZZ.md`, `LOCAL-CLI-HANDOFF.md`, `INTEGRATE-38.md`, `COMPILE-EXTEND.md`, `EMIT-PERF.md`, `SELFHOST.md`, `SECURITY-AUDIT.md`, and the Nov 5 `NATIVE-COMPILER.md` work log) folded into `docs/history.md`. `COMPILE-PERF.md` is still at the repo root. `NATIVE-COMPILER.md` keeps current self-host status only.
 - Unfinished rebuild sidecars stay as `TODO(VIRE-FINISH-NOW)` lines in their `BLOCKED.md` files and `docs/FINISH-LIST.md`. Caps unchanged.
 
 ## WebSocket refuse fail-closed (this branch)
 
-- Packed native `listen` no longer overwrites HTTP `rt_listen` with an auto-101 dispatcher. RFC 6455 101 is emitted only when the route returns `"status":101`. GET `/ws/refuse` is 403 on host and ELF (`tools/ws-refuse-proof.sh`). With `"port"` both splice (host `TryWsHijack` / packed `land_ws_send`). CouchStation: `tools/ws-refuse-windows.ps1` (PE not executed here). Residual: native 101 without `"port"` is JSON HTTP 101 (in-process echo stays on the host). Caps unchanged.
+- Packed native `listen` no longer overwrites HTTP `rt_listen` with an auto-101 dispatcher. RFC 6455 101 is emitted only when the route returns `"status":101`. GET `/ws/refuse` is 403 on host and ELF (`tools/ws-refuse-proof.sh`). With `"port"` both splice (host `TryWsHijack` / packed `land_ws_send`). Windows proof PC: `tools/ws-refuse-windows.ps1` (PE not executed here). Residual: native 101 without `"port"` is JSON HTTP 101 (in-process echo stays on the host). Caps unchanged.
 
 ## Packed listen + proxy_reply (this branch)
 
-- Packed 3-param `listen` parks the route `body` as `lea rdx,[rip+txt_empty]` (in-place blob+2728, reloc `txt_empty`) so GET/HEAD nobody is a heap text, not integer 1. FAIL_BEFORE `962be3ac`: native empty HTTP / SEGV `rdx=1` vs host `200 up-ok`. Extra Vire trampoline statements overflowed list cap 100000 on self-host; this patch does not grow `emitLandingHttp`. `tools/proxy-reply-proof.sh`. CouchStation: `tools/proxy-reply-windows.ps1` (PE not executed here). Residual: packed POST body is also `txt_empty` on this 24-byte site; `land_st_405` still dropped (list cap 100000, not raised). Caps unchanged.
+- Packed 3-param `listen` parks the route `body` as `lea rdx,[rip+txt_empty]` (in-place blob+2728, reloc `txt_empty`) so GET/HEAD nobody is a heap text, not integer 1. FAIL_BEFORE `962be3ac`: native empty HTTP / SEGV `rdx=1` vs host `200 up-ok`. Extra Vire trampoline statements overflowed list cap 100000 on self-host; this patch does not grow `emitLandingHttp`. `tools/proxy-reply-proof.sh`. Windows proof PC: `tools/proxy-reply-windows.ps1` (PE not executed here). Residual: packed POST body is also `txt_empty` on this 24-byte site; `land_st_405` still dropped (list cap 100000, not raised). Caps unchanged.
+
+## Windows PE Postgres/Redis TLS without Postgres 16 or Redis
+
+- `tools/VireProof` `pg-tls-stub` answers SSLRequest with `S`, then TLS 1.2+, trust auth, and `SELECT 1` / `SELECT 42`. `redis-tls-stub` speaks RESP2 AUTH/PING/SET/GET over TLS, plus a plaintext port and an expired-cert port. `tools/pg-tls-prove-windows.ps1` and `tools/redis-tls-prove-windows.ps1` start those stubs (wired in `tools/windows-proof-all.ps1`). PE execute stays Windows proof PC-only. Residual: RESP3, live `postgres`/`redis-server` binaries. SCRAM-SHA-256-PLUS fail-closed stays PR #148 (`73ad94ab`); this PR does not edit `src/rt-pg.vire`.
 
 ## Native Postgres / Redis TLS on PE SChannel (this branch)
 
-- Merge of #109 / #116 onto #126. ELF OpenSSL is unchanged. PE `tls_wrap` is emitted through the SChannel guest (`src/rt-tls-pe.vire`): hostname verification on, TLS 1.2+, no skip-verify, no `LoadLibrary`. `pg_open_ssl` verify-full and `rediss://` (tls_connect) use that stack. CouchStation: `tools/pg-redis-tls-windows.ps1`. Residual: SCRAM-SHA-256-PLUS, RESP3, PE execute on this Linux agent.
+- Merge of #109 / #116 onto #126. ELF OpenSSL is unchanged. PE `tls_wrap` is emitted through the SChannel guest (`src/rt-tls-pe.vire`): hostname verification on, TLS 1.2+, no skip-verify, no `LoadLibrary`. `pg_open_ssl` verify-full and `rediss://` (tls_connect) use that stack. Windows proof PC: `tools/pg-redis-tls-windows.ps1`. Residual: SCRAM-SHA-256-PLUS, RESP3, PE execute on this Linux agent.
 
 ## Native Postgres TLS (this branch)
 
@@ -26,8 +38,8 @@
 ## Native TLS (this branch)
 
 - Guest `tls_connect` / `tls_send` / `tls_recv` / `tls_close`. Host `SslStream`. Linux ELF OpenSSL 3 only on TLS guests (`docs/native-tls.md`). CA paths use the data/site gate. `OpenSSL_version_num` must be ≥ 3.0. Test certs at test time.
-- `tls_listen`: TLS 1.2+ termination on the HTTP listener (rank 11). Host `SslStream`; Linux ELF `SSL_accept` wrapping `rt_listen`. Loopback tests, fail-closed handshake/plaintext/downgrade. Windows PE still fail-closed. Contract `tests/rebuild/contracts/health.json`.
-- Listen-side RFC 6455 Upgrade hijack: valid websocket GET is spliced onto a loopback upstream (`{"status":101,"port":N}`). Host `VireListen` + native `land_ws_send`. `wss://` on `tls_listen`. `tools/rebuild-listen-ws-diff.sh` / `rebuild-listen-wss-diff.sh`. PE CouchStation: `tools/listen-ws-windows.ps1` (not run on Linux).
+- `tls_listen`: TLS 1.2+ termination on the HTTP listener (rank 11). Host `SslStream`; Linux ELF `SSL_accept` wrapping `rt_listen`. Loopback tests, fail-closed handshake/plaintext/downgrade. Contract `tests/rebuild/contracts/health.json`.
+- Listen-side RFC 6455 Upgrade hijack: valid websocket GET is spliced onto a loopback upstream (`{"status":101,"port":N}`). Host `VireListen` + native `land_ws_send`. `tools/rebuild-listen-wss-diff.sh` is in the tree and is not a workflow step. WebSocket over TLS and one-line JSON logs are pull request #222, open and not merged. PE Windows proof: `tools/listen-ws-windows.ps1` (not run on Linux).
 
 ## Phase 0
 
@@ -40,7 +52,7 @@ Hardening of the local runner on .NET 10. Commits C0–C9, in order.
 - C4. Shared `SafeName`, write-then-run refused, SSRF connect-to-checked-IP with an allowlisted public-address set.
 - C5. XOR `VIRE1` seals removed. `VC2` AES-256-GCM, required key, `vire keygen`.
 - C6. `listen`: per-request budget and 5 s deadline, 64 slots, header/body limits, `Connection: close`.
-- C7. `POST /block` server-computed index/previous/proof, segmented chain ≤ 512 KB, 503 on a broken chain, 507 when full. Write path later required a Bearer secret (`FCG_BLOCK_TOKEN` / `FCG_API_TOKEN`), deny-by-default.
+- C7. `POST /block` server-computed index/previous/proof, segmented chain ≤ 512 KB, 503 on a broken chain, 507 when full. Write path later required a Bearer secret (`VIRE_AUTH_TOKEN` / `VIRE_API_TOKEN`), deny-by-default.
 - C8. `serve` removed. `listen` GET/HEAD of `site/` with SafePath, no listing, 404 on traversal, symlink, and `.vire`.
 - C9. `SECURITY.md`, GUIDE limits/seal/`listen`/paths/.NET 10, this changelog.
 

@@ -1,54 +1,61 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
 static class VireListen
 {
+    [DllImport("kernel32.dll")]
+    static extern bool SetConsoleCtrlHandler(IntPtr handlerRoutine, bool add);
+
     public delegate object RouteCall(string method, string path, string body, string head, int line, out int maxOutput);
 
     const int ListenSlotsMax = 64;
     static readonly SemaphoreSlim ListenSlots = new SemaphoreSlim(ListenSlotsMax, ListenSlotsMax);
 
-    public static void WithCancel(int port, int line, string root, RouteCall route, Func<object, string> show, Action<int> setPort)
+    public static void WithCancel(int port, int line, string root, RouteCall route, Func<object, string> show, Action<int> setPort, bool replyContract = false)
     {
-        WithCancel(port, line, root, route, show, setPort, null);
+        WithCancel(port, line, root, route, show, setPort, null, replyContract);
     }
 
-    public static void WithCancel(int port, int line, string root, RouteCall route, Func<object, string> show, Action<int> setPort, X509Certificate2 tlsCert)
+    public static void WithCancel(int port, int line, string root, RouteCall route, Func<object, string> show, Action<int> setPort, X509Certificate2 tlsCert, bool replyContract = false)
     {
         using (CancellationTokenSource cts = new CancellationTokenSource())
         {
+            if (OperatingSystem.IsWindows())
+                SetConsoleCtrlHandler(IntPtr.Zero, false);
             ConsoleCancelEventHandler onCancel = delegate (object sender, ConsoleCancelEventArgs e)
             {
                 e.Cancel = true;
                 cts.Cancel();
             };
             Console.CancelKeyPress += onCancel;
-            try { Run(port, line, cts.Token, root, route, show, setPort, tlsCert); }
+            try { Run(port, line, cts.Token, root, route, show, setPort, tlsCert, replyContract); }
             finally { Console.CancelKeyPress -= onCancel; }
         }
     }
 
-    public static void Run(int port, int line, CancellationToken stop, string root, RouteCall route, Func<object, string> show, Action<int> setPort)
+    public static void Run(int port, int line, CancellationToken stop, string root, RouteCall route, Func<object, string> show, Action<int> setPort, bool replyContract = false)
     {
-        Run(port, line, stop, root, route, show, setPort, null);
+        Run(port, line, stop, root, route, show, setPort, null, replyContract);
     }
 
-    public static void Run(int port, int line, CancellationToken stop, string root, RouteCall route, Func<object, string> show, Action<int> setPort, X509Certificate2 tlsCert)
+    public static void Run(int port, int line, CancellationToken stop, string root, RouteCall route, Func<object, string> show, Action<int> setPort, X509Certificate2 tlsCert, bool replyContract = false)
     {
         string envPort = Environment.GetEnvironmentVariable("PORT");
         if (!string.IsNullOrWhiteSpace(envPort)) port = Machine.RequirePort(envPort.Trim(), line);
         string bindMode = ListenHooks.OverrideEnv ? ListenHooks.BindMode : Environment.GetEnvironmentVariable("VIRE_BIND");
-        string token = ListenHooks.OverrideEnv ? ListenHooks.Token : Environment.GetEnvironmentVariable("FCG_API_TOKEN");
-        string blockToken = ListenHooks.OverrideEnv ? ListenHooks.BlockToken : Environment.GetEnvironmentVariable("FCG_BLOCK_TOKEN");
+        string token = ListenHooks.OverrideEnv ? ListenHooks.Token : Environment.GetEnvironmentVariable("VIRE_API_TOKEN");
+        string blockToken = ListenHooks.OverrideEnv ? ListenHooks.BlockToken : Environment.GetEnvironmentVariable("VIRE_AUTH_TOKEN");
         string writeSecret = WriteSecret(blockToken, token);
         bool publish = string.Equals(bindMode, "public", StringComparison.Ordinal);
         if (publish && (string.IsNullOrEmpty(token) || token.Length < 16))
-            throw new VireError("a public listener needs FCG_API_TOKEN of at least 16 characters", line);
+            throw new VireError("a public listener needs VIRE_API_TOKEN of at least 16 characters", line);
         IPAddress bind = publish ? IPAddress.Any : IPAddress.Parse("127.0.0.1");
         TcpListener listener = BindListen(bind, port);
         IPEndPoint bound = (IPEndPoint)listener.LocalEndpoint;
@@ -73,20 +80,44 @@ static class VireListen
         Console.Out.Flush();
         try
         {
+            using (stop.Register(delegate { try { listener.Stop(); } catch (Exception) { } }))
             while (!stop.IsCancellationRequested)
             {
-                IAsyncResult pending = listener.BeginAcceptTcpClient(null, null);
+                if (ListenHooks.BeforeBeginAccept != null) ListenHooks.BeforeBeginAccept();
+                IAsyncResult pending;
+                try { pending = listener.BeginAcceptTcpClient(null, null); }
+                catch (ObjectDisposedException) { break; }
+                catch (InvalidOperationException) { break; }
+                if (ListenHooks.BeforeAcceptWait != null) ListenHooks.BeforeAcceptWait();
                 WaitHandle[] wait = new WaitHandle[] { pending.AsyncWaitHandle, stop.WaitHandle };
                 int which = WaitHandle.WaitAny(wait);
-                if (which != 0)
+                TcpClient dropped = null;
+                if (pending.IsCompleted)
                 {
-                    try { listener.EndAcceptTcpClient(pending).Close(); } catch (Exception) { }
+                    try { dropped = listener.EndAcceptTcpClient(pending); }
+                    catch (ObjectDisposedException) { break; }
+                    catch (SocketException) { dropped = null; }
+                    catch (Exception) { dropped = null; }
+                }
+                if (ListenHooks.BeforeAcceptDecision != null) ListenHooks.BeforeAcceptDecision();
+                if (which != 0 || stop.IsCancellationRequested)
+                {
+                    try { listener.Stop(); } catch (Exception) { }
+                    if (dropped != null)
+                    {
+                        Interlocked.Increment(ref ListenHooks.CancelAcceptsEnded);
+                        Interlocked.Increment(ref ListenHooks.CancelAcceptsUnclosed);
+                        try
+                        {
+                            dropped.Close();
+                            Interlocked.Decrement(ref ListenHooks.CancelAcceptsUnclosed);
+                        }
+                        catch (Exception) { }
+                    }
                     break;
                 }
-                TcpClient client;
-                try { client = listener.EndAcceptTcpClient(pending); }
-                catch (ObjectDisposedException) { break; }
-                catch (SocketException) { continue; }
+                if (dropped == null) continue;
+                TcpClient client = dropped;
                 if (!ListenSlots.Wait(0))
                 {
                     try
@@ -105,7 +136,7 @@ static class VireListen
                     try
                     {
                         held.NoDelay = true;
-                        AnswerApi(held, line, token, writeSecret, publish, stop, root, route, show, tlsCert);
+                        AnswerApi(held, line, token, writeSecret, publish, stop, root, route, show, tlsCert, replyContract);
                     }
                     catch (IOException) { }
                     catch (SocketException) { }
@@ -141,6 +172,7 @@ static class VireListen
         finally
         {
             try { listener.Stop(); } catch (Exception) { }
+            try { if (tlsCert != null) VireTls.ReleaseListenCertificate(tlsCert); } catch (Exception) { }
         }
     }
 
@@ -208,9 +240,11 @@ static class VireListen
         return path == "/health" || path == "/info" || path == "/chain";
     }
 
-    static void AnswerApi(TcpClient client, int line, string token, string writeSecret, bool publish, CancellationToken stop, string root, RouteCall route, Func<object, string> show, X509Certificate2 tlsCert)
+    static void AnswerApi(TcpClient client, int line, string token, string writeSecret, bool publish, CancellationToken stop, string root, RouteCall route, Func<object, string> show, X509Certificate2 tlsCert, bool replyContract)
     {
         Stream stream = client.GetStream();
+        try
+        {
         if (tlsCert != null)
         {
             try { stream = VireTls.WrapServer(stream, tlsCert, line); }
@@ -346,8 +380,7 @@ static class VireListen
         if (text == null) text = show(result);
         if (text == null) text = "null";
         if (text.Length > maxOutput) text = "{\"error\":\"response too large\"}";
-        bool fcgbc = FcgbcHttp();
-        int code = fcgbc ? FcgbcStatus(method, text) : StatusOf(text, 200);
+        int code = StatusOf(text, 200);
         if (wsIntent == 1 && code == 101)
         {
             // 101 only after the route status. Default matches packed land_ws_send
@@ -368,99 +401,17 @@ static class VireListen
             SendApi(stream, 500, "{\"error\":\"route failed\"}", "");
             return;
         }
-        if (fcgbc) extra = extra + FcgbcCors(head);
-        SendApi(stream, code, text, extra);
-    }
-
-    static bool FcgbcHttp()
-    {
-        string v = Environment.GetEnvironmentVariable("VIRE_FCGBC_HTTP");
-        return v == "1";
-    }
-
-    static int FcgbcStatus(string method, string text)
-    {
-        if (method == "OPTIONS") return 204;
-        if (text == null) return 200;
-        if (text.IndexOf("Rate limit exceeded", StringComparison.Ordinal) >= 0) return 429;
-        if (text.IndexOf("mining disabled: chain rules are not executed", StringComparison.Ordinal) >= 0) return 503;
-        if (text.IndexOf("wallet key operations refused", StringComparison.Ordinal) >= 0) return 503;
-        if (text.IndexOf("peer broadcast refused", StringComparison.Ordinal) >= 0) return 503;
-        if (text.IndexOf("refused: behavior is not proven to match the Node service", StringComparison.Ordinal) >= 0) return 503;
-        if (text.IndexOf("invalid json", StringComparison.Ordinal) >= 0) return 400;
-        if (text.IndexOf("Block not found", StringComparison.Ordinal) >= 0) return 404;
-        if (text.IndexOf("Session not found", StringComparison.Ordinal) >= 0) return 404;
-        if (text.IndexOf("contract routes are not implemented", StringComparison.Ordinal) >= 0) return 404;
-        if (text.IndexOf("\"error\":\"Not found\"", StringComparison.Ordinal) >= 0) return 404;
-        return StatusOf(text, 200);
-    }
-
-    static string HeaderLine(string head, string name)
-    {
-        if (head == null) return "";
-        string[] lines = head.Split(new string[] { "\r\n" }, StringSplitOptions.None);
-        for (int i = 1; i < lines.Length; i++)
-        {
-            string line = lines[i];
-            int colon = line.IndexOf(':');
-            if (colon <= 0) continue;
-            string key = line.Substring(0, colon).Trim(' ', '\t');
-            if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
-                return line.Substring(colon + 1).Trim(' ', '\t');
+        SendApi(stream, code, text, extra, replyContract ? method : null, replyContract ? path : null);
         }
-        return "";
-    }
-
-    static bool FcgbcLocalOrigin(string origin)
-    {
-        if (origin.StartsWith("https://", StringComparison.Ordinal)) origin = origin.Substring(8);
-        else if (origin.StartsWith("http://", StringComparison.Ordinal)) origin = origin.Substring(7);
-        else return false;
-        if (origin.IndexOf('/') >= 0) return false;
-        int colon = origin.LastIndexOf(':');
-        string host = origin;
-        if (colon > 0) host = origin.Substring(0, colon);
-        return host == "localhost" || host == "127.0.0.1";
-    }
-
-    static string FcgbcCors(string head)
-    {
-        string methods = "Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS\r\n";
-        string headers = "Access-Control-Allow-Headers: Origin, X-Requested-With, Content-Type, Accept, Authorization, x-fcgbc-admin-secret\r\n";
-        bool prod = string.Equals(Environment.GetEnvironmentVariable("NODE_ENV"), "production", StringComparison.OrdinalIgnoreCase);
-        string origin = HeaderLine(head, "Origin");
-        string allow = "";
-        if (origin == "")
+        finally
         {
-            if (!prod) allow = "Access-Control-Allow-Origin: *\r\n";
-        }
-        else
-        {
-            bool listed = origin == "https://admin.forevercouchgang.space"
-                || origin == "https://rpc.forevercouchgang.space"
-                || origin == "https://forevercouchgang.space"
-                || origin == "https://www.forevercouchgang.space"
-                || origin == "https://app.forevercouchgang.space"
-                || origin == "https://dev.forevercouchgang.space"
-                || origin == "http://localhost:3000"
-                || origin == "http://localhost:3001"
-                || origin == "http://localhost:3002"
-                || origin == "http://localhost:3003"
-                || origin == "http://localhost:5173";
-            string extra = Environment.GetEnvironmentVariable("FCGBC_CORS_ORIGINS");
-            if (string.IsNullOrEmpty(extra)) extra = Environment.GetEnvironmentVariable("CORS_ORIGINS");
-            if (!listed && !string.IsNullOrEmpty(extra))
+            if (stream != null && !(stream is NetworkStream))
             {
-                string[] parts = extra.Split(',');
-                for (int i = 0; i < parts.Length; i++)
-                {
-                    if (parts[i].Trim() == origin) listed = true;
-                }
+                try { stream.Dispose(); } catch (Exception) { }
+                try { VireTls.DeleteHandshakeAppearedKeys(); } catch (Exception) { }
             }
-            if (listed || (!prod && FcgbcLocalOrigin(origin)))
-                allow = "Access-Control-Allow-Origin: " + origin + "\r\nVary: Origin\r\n";
         }
-        return allow + methods + headers;    }
+    }
 
     static bool IsRequestBudget(VireError err)
     {
@@ -561,6 +512,11 @@ static class VireListen
 
     static void SendApi(Stream stream, int code, string body, string extra)
     {
+        SendApi(stream, code, body, extra, null, null);
+    }
+
+    static void SendApi(Stream stream, int code, string body, string extra, string method, string path)
+    {
         byte[] data = Encoding.UTF8.GetBytes(body ?? "");
         string extraSafe = HeaderField(extra);
         if (extra != null && extraSafe == null)
@@ -577,10 +533,174 @@ static class VireListen
             + "Cache-Control: no-store\r\n"
             + extraSafe
             + "\r\n";
+        if (method != null && path != null)
+            head = ApplyReplyContract(head, method, path);
         byte[] prefix = Encoding.ASCII.GetBytes(head);
         stream.Write(prefix, 0, prefix.Length);
         if (data.Length > 0) stream.Write(data, 0, data.Length);
         try { stream.Flush(); } catch (IOException) { }
+    }
+
+    static string ApplyReplyContract(string head, string method, string path)
+    {
+        int at = head.IndexOf("\r\nConnection: ", StringComparison.Ordinal);
+        if (at < 0) return head;
+        string tail = ReplyTail(head.Substring(at), method, path);
+        return head.Substring(0, at) + tail;
+    }
+
+    static string ReplyTail(string tail, string method, string path)
+    {
+        string[] names;
+        string[] rows;
+        if (!ReplyContract(out names, out rows)) return tail;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            string[] part = rows[i].Split(new char[] { ' ' }, 4);
+            if (part.Length != 4) continue;
+            if (part[0] != method || part[1] != path) continue;
+            string name = part[2];
+            string value = part[3];
+            if (!NameListed(names, name)) continue;
+            if (!HeaderToken(name) || !HeaderValueSafe(value)) continue;
+            tail = MergeTail(tail, name, value);
+        }
+        return tail;
+    }
+
+    static bool HeaderToken(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == ' ' || c == '\t' || c == ':' || c == '\r' || c == '\n' || c == '\0') return false;
+        }
+        return true;
+    }
+
+    static bool HeaderValueSafe(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return false;
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (c == '\r' || c == '\n' || c == '\0') return false;
+        }
+        return true;
+    }
+
+    static bool NameListed(string[] names, string name)
+    {
+        for (int i = 0; i < names.Length; i++)
+            if (names[i] == name) return true;
+        return false;
+    }
+
+    static string MergeTail(string tail, string name, string value)
+    {
+        string needle = name + ": ";
+        int from = 0;
+        while (from < tail.Length)
+        {
+            int i = tail.IndexOf(needle, from, StringComparison.Ordinal);
+            if (i < 0) break;
+            if (i == 0 || tail[i - 1] == '\n')
+            {
+                int val = i + needle.Length;
+                int cr = tail.IndexOf('\r', val);
+                if (cr < 0) return tail;
+                return tail.Substring(0, val) + value + tail.Substring(cr);
+            }
+            from = i + 1;
+        }
+        string line = needle + value + "\r\n";
+        if (tail.EndsWith("\r\n\r\n", StringComparison.Ordinal))
+            return tail.Substring(0, tail.Length - 2) + line + "\r\n";
+        return tail + line;
+    }
+
+    static readonly object ReplyGate = new object();
+    static string[] ReplyNames;
+    static string[] ReplyRows;
+    static int ReplyLoaded;
+
+    static bool ReplyContract(out string[] names, out string[] rows)
+    {
+        names = ReplyNames;
+        rows = ReplyRows;
+        if (ReplyLoaded == 1) return names != null && names.Length > 0;
+        lock (ReplyGate)
+        {
+            if (ReplyLoaded == 1)
+            {
+                names = ReplyNames;
+                rows = ReplyRows;
+                return names != null && names.Length > 0;
+            }
+            ReplyLoaded = 1;
+            string path = FindReplyContract();
+            if (path == null)
+            {
+                ReplyNames = new string[0];
+                ReplyRows = new string[0];
+                names = ReplyNames;
+                rows = ReplyRows;
+                return false;
+            }
+            List<string> nameList = new List<string>();
+            List<string> rowList = new List<string>();
+            string[] lines = File.ReadAllLines(path);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                int hash = line.IndexOf('#');
+                if (hash >= 0) line = line.Substring(0, hash);
+                line = line.Trim();
+                if (line.Length == 0) continue;
+                if (line.StartsWith("name ", StringComparison.Ordinal))
+                {
+                    string name = line.Substring(5).Trim();
+                    if (HeaderToken(name)) nameList.Add(name);
+                    continue;
+                }
+                if (line.StartsWith("route ", StringComparison.Ordinal))
+                {
+                    string rest = line.Substring(6).Trim();
+                    string[] part = rest.Split(new char[] { ' ' }, 4);
+                    if (part.Length != 4) continue;
+                    if (!HeaderToken(part[0]) || !HeaderToken(part[1]) || !HeaderToken(part[2])) continue;
+                    if (!HeaderValueSafe(part[3].Trim())) continue;
+                    bool listed = false;
+                    for (int n = 0; n < nameList.Count; n++)
+                        if (nameList[n] == part[2]) listed = true;
+                    if (!listed) continue;
+                    rowList.Add(part[0] + " " + part[1] + " " + part[2] + " " + part[3].Trim());
+                }
+            }
+            ReplyNames = nameList.ToArray();
+            ReplyRows = rowList.ToArray();
+            names = ReplyNames;
+            rows = ReplyRows;
+            return names.Length > 0;
+        }
+    }
+
+    static string FindReplyContract()
+    {
+        string[] starts = new string[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory };
+        for (int s = 0; s < starts.Length; s++)
+        {
+            string dir = starts[s];
+            for (int n = 0; n < 8 && !string.IsNullOrEmpty(dir); n++)
+            {
+                string file = Path.Combine(dir, "tests", "rebuild", "contracts", "listen-reply-extra.txt");
+                if (File.Exists(file)) return file;
+                DirectoryInfo parent = Directory.GetParent(dir);
+                dir = parent == null ? null : parent.FullName;
+            }
+        }
+        return null;
     }
 
     static bool TrySite(Stream stream, string method, string url, string head, int line, string root)

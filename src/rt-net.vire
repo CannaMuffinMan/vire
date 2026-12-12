@@ -61,32 +61,50 @@ define applyPackedFixes with fixes, base, raw, names
   return true
 end
 
+define applyPackedFixesTail with fixes, base, raw, names
+  ~ 8-byte records: u32 off, u16 name id, u16 RIP tail (imm after disp32).
+  let i be 0
+  let n be length with raw
+  while i + 15 < n
+    let off be parseU32 with raw, i
+    let id be parseU16 with raw, (i + 8)
+    let extra be parseU16 with raw, (i + 12)
+    push with fixes, {"at": (base + off), "to": (names at id), "tail": extra}
+    let i be i + 16
+  end
+  return true
+end
+
 define netNames
-  return ["rt_net_init", "net_init_done", "net_init_fail", "rt_net_mktext", "mktext_oom", "rt_net_sendall", "send_loop", "send_done", "rt_net_sendhttp", "sh_errph", "sh_ph", "rt_net_hdrend", "hdrend_loop", "hdrend_hit", "hdrend_none", "rt_net_hdrunsafe", "hu_loop", "hu_next", "hu_lf", "hu_cr", "hu_ok", "hu_bad", "rt_net_pathok", "po_loop", "po_next", "po_ok", "po_bad", "rt_net_prefixci", "px_loop", "px_d", "px_c", "px_colon", "px_no", "rt_net_clval", "cv_colon", "cv_after", "cv_sp", "cv_sk", "cv_num", "cv_d", "cv_end", "cv_bad", "rt_net_client", "cl_hdr", "cl_rl", "cl_rl_end", "cl_sp1", "cl_gotm", "cl_sp2", "cl_gotp", "cl_mok", "cl_verok", "cl_hd", "cl_hline", "cl_notecl", "cl_hdnext", "cl_readcl", "cl_hddone", "cl_body", "cl_more", "cl_gotbody", "cl_nobody", "cl_bodytxt", "cl_400", "cl_408", "cl_413", "cl_431", "cl_501", "rt_listen", "listen_port_ok", "listen_loop", "listen_bad_port", "listen_fail", "rt_json_skip", "js_loop", "js_adv", "js_done", "rt_json_kw", "kw_bad", "rt_json_enc", "je_null", "je_bool", "je_false", "je_boolw", "je_int", "je_str", "je_ch", "je_escq", "je_escb", "je_escn", "je_escr", "je_esct", "je_escc", "je_hx1", "je_hx2", "je_strend", "je_list", "je_li", "je_lit", "je_le", "je_map", "je_mi", "je_mit", "je_me", "je_badkey", "je_deep", "rt_json", "rt_json_val", "jv_num", "jv_nd", "jv_nl", "jv_nend", "jv_npos", "jv_nbad", "jv_null", "jv_true", "jv_false", "jv_str", "jv_sc", "jv_sx", "jv_sn", "jv_sr", "jv_st", "jv_sxx", "jv_sp", "jv_se", "jv_arr", "jv_ai", "jv_ac", "jv_ae", "jv_obj", "jv_oi", "jv_oc", "jv_oe", "jv_bad", "rt_parse", "jp_bad", "ws2_ready", "rt_alloc", "iat_wsa", "msg_net", "rt_fail", "rt_memcpy", "msg_oom", "iat_sd", "rt_buf_new", "txt_http11", "rt_buf_text", "rt_int_text", "txt_sp_ok", "txt_sp_err", "txt_hdrs", "txt_hdr2", "rt_buf_finish", "iat_ss", "iat_gt", "iat_rv", "txt_GET", "rt_texteq", "txt_POST", "txt_HEAD", "txt_PUT", "txt_http11v", "txt_http10v", "txt_empty", "txt_clen", "txt_te", "txt_host", "rt_save_frame", "fn_route", "rt_restore_frame", "rt_to_text", "txt_err400", "txt_err408", "txt_err413", "txt_err431", "txt_err501", "iat_sk", "iat_bd", "iat_ln", "iat_gn", "txt_listen", "rt_text_cat", "rt_say", "iat_ac", "iat_cs", "msg_port", "rt_memeq", "msg_json", "txt_null", "txt_true", "txt_false", "rt_buf_byte", "rt_push_none", "rt_push_bool", "rt_list_new", "rt_push", "rt_map_new", "rt_map_put", "hu_fold", "hu_frame", "rt_net_statusof", "rt_net_ctype", "txt_hdrs_plain", "mktext_cap", "cl_needcl", "cl_411", "cl_401", "cl_tokengate", "txt_err401", "txt_err411", "txt_xfctoken", "txt_healthp", "txt_fcgenv", "envp_ptr", "iat_ev", "token_env", "token_left", "token_right", "cl_bodyleaf", "land_ws_send", "txt_st101", "txt_portk", "ws_iobuf", "ws_tls_ptr", "iat_cn", "txt_upg", "txt_wsock", "land_ws_gate", "txt_infop", "txt_chainp", "txt_blockp", "txt_blockenv", "txt_bearer", "txt_authznm", "cl_blockgate"]
+  return ["rt_net_init", "net_init_done", "net_init_fail", "rt_net_mktext", "mktext_oom", "rt_net_sendall", "send_loop", "send_done", "rt_net_sendhttp", "sh_errph", "sh_ph", "rt_net_hdrend", "hdrend_loop", "hdrend_hit", "hdrend_none", "rt_net_hdrunsafe", "hu_loop", "hu_next", "hu_lf", "hu_cr", "hu_ok", "hu_bad", "rt_net_pathok", "po_loop", "po_next", "po_ok", "po_bad", "rt_net_prefixci", "px_loop", "px_d", "px_c", "px_colon", "px_no", "rt_net_clval", "cv_colon", "cv_after", "cv_sp", "cv_sk", "cv_num", "cv_d", "cv_end", "cv_bad", "rt_net_client", "cl_hdr", "cl_rl", "cl_rl_end", "cl_sp1", "cl_gotm", "cl_sp2", "cl_gotp", "cl_mok", "cl_verok", "cl_hd", "cl_hline", "cl_notecl", "cl_hdnext", "cl_readcl", "cl_hddone", "cl_body", "cl_more", "cl_gotbody", "cl_nobody", "cl_bodytxt", "cl_400", "cl_408", "cl_413", "cl_431", "cl_501", "rt_listen", "listen_port_ok", "listen_loop", "listen_bad_port", "listen_fail", "rt_json_skip", "js_loop", "js_adv", "js_done", "rt_json_kw", "kw_bad", "rt_json_enc", "je_null", "je_bool", "je_false", "je_boolw", "je_int", "je_str", "je_ch", "je_escq", "je_escb", "je_escn", "je_escr", "je_esct", "je_escc", "je_hx1", "je_hx2", "je_strend", "je_list", "je_li", "je_lit", "je_le", "je_map", "je_mi", "je_mit", "je_me", "je_badkey", "je_deep", "rt_json", "rt_json_val", "jv_num", "jv_nd", "jv_nl", "jv_nend", "jv_npos", "jv_nbad", "jv_null", "jv_true", "jv_false", "jv_str", "jv_sc", "jv_sx", "jv_sn", "jv_sr", "jv_st", "jv_sxx", "jv_sp", "jv_se", "jv_arr", "jv_ai", "jv_ac", "jv_ae", "jv_obj", "jv_oi", "jv_oc", "jv_oe", "jv_bad", "rt_parse", "jp_bad", "ws2_ready", "rt_alloc", "iat_wsa", "msg_net", "rt_fail", "rt_memcpy", "msg_oom", "iat_sd", "rt_buf_new", "txt_http11", "rt_buf_text", "rt_int_text", "txt_sp_ok", "txt_sp_err", "txt_hdrs", "txt_hdr2", "rt_buf_finish", "iat_ss", "iat_gt", "iat_rv", "txt_GET", "rt_texteq", "txt_POST", "txt_HEAD", "txt_PUT", "txt_http11v", "txt_http10v", "txt_empty", "txt_clen", "txt_te", "txt_host", "rt_save_frame", "fn_route", "rt_restore_frame", "rt_to_text", "txt_err400", "txt_err408", "txt_err413", "txt_err431", "txt_err501", "iat_sk", "iat_bd", "iat_ln", "iat_gn", "txt_listen", "rt_text_cat", "rt_say", "iat_ac", "iat_cs", "msg_port", "rt_memeq", "msg_json", "txt_null", "txt_true", "txt_false", "rt_buf_byte", "rt_push_none", "rt_push_bool", "rt_list_new", "rt_push", "rt_map_new", "rt_map_put", "hu_fold", "hu_frame", "rt_net_statusof", "rt_net_ctype", "txt_hdrs_plain", "mktext_cap", "cl_needcl", "cl_411", "cl_401", "cl_tokengate", "txt_err401", "txt_err411", "txt_apitoken", "txt_healthp", "txt_apienv", "envp_ptr", "iat_ev", "token_env", "token_left", "token_right", "cl_bodyleaf", "land_ws_send", "txt_st101", "txt_portk", "ws_iobuf", "ws_tls_ptr", "iat_cn", "txt_upg", "txt_wsock", "land_ws_gate", "txt_infop", "txt_chainp", "txt_blockp", "txt_blockenv", "txt_bearer", "txt_authznm", "cl_blockgate", "park_full", "rt_net_locprefix", "txt_k_loc", "txt_loc_pre", "txt_loc_suf"]
 end
 
 define netNamesR4 
-  return ["rt_net_init", "net_init_done", "net_init_fail", "rt_net_mktext", "mktext_oom", "rt_net_sendall", "send_loop", "send_done", "rt_net_sendhttp", "sh_errph", "sh_ph", "rt_net_hdrend", "hdrend_loop", "hdrend_hit", "hdrend_none", "rt_net_hdrunsafe", "hu_loop", "hu_next", "hu_lf", "hu_cr", "hu_ok", "hu_bad", "rt_net_pathok", "po_loop", "po_next", "po_ok", "po_bad", "rt_net_prefixci", "px_loop", "px_d", "px_c", "px_colon", "px_no", "rt_net_clval", "cv_colon", "cv_after", "cv_sp", "cv_sk", "cv_num", "cv_d", "cv_end", "cv_bad", "rt_net_client", "cl_hdr", "cl_rl", "cl_rl_end", "cl_sp1", "cl_gotm", "cl_sp2", "cl_gotp", "cl_mok", "cl_verok", "cl_hd", "cl_hline", "cl_notecl", "cl_hdnext", "cl_readcl", "cl_hddone", "cl_body", "cl_more", "cl_gotbody", "cl_nobody", "cl_bodytxt", "cl_400", "cl_408", "cl_413", "cl_431", "cl_501", "rt_listen", "listen_port_ok", "listen_loop", "listen_bad_port", "listen_fail", "rt_json_skip", "js_loop", "js_adv", "js_done", "rt_json_kw", "kw_bad", "rt_json_enc", "je_null", "je_bool", "je_false", "je_boolw", "je_int", "je_str", "je_ch", "je_escq", "je_escb", "je_escn", "je_escr", "je_esct", "je_escc", "je_hx1", "je_hx2", "je_strend", "je_list", "je_li", "je_lit", "je_le", "je_map", "je_mi", "je_mit", "je_me", "je_badkey", "je_deep", "rt_json", "rt_json_val", "jv_num", "jv_nd", "jv_nl", "jv_nend", "jv_npos", "jv_nbad", "jv_null", "jv_true", "jv_false", "jv_str", "jv_sc", "jv_sx", "jv_sn", "jv_sr", "jv_st", "jv_sxx", "jv_sp", "jv_se", "jv_arr", "jv_ai", "jv_ac", "jv_ae", "jv_obj", "jv_oi", "jv_oc", "jv_oe", "jv_bad", "rt_parse", "jp_bad", "hu_fold", "hu_frame", "rt_net_statusof", "rt_net_ctype", "mktext_cap", "cl_needcl", "cl_411", "cl_401", "cl_tokengate", "cl_bodyleaf", "cl_emptybody", "dns_skip", "dns_sk_loop", "dns_sk_ptr", "dns_sk_j2", "dns_sk_nul", "dns_sk_ok", "dns_sk_bad", "dns_hostok", "dns_hk_lp", "dns_hk_ch", "dns_hk_dot", "dns_hk_end", "dns_hk_no", "dns_fmta", "dns_fa_oct", "dns_fa_num", "dns_fa_h", "dns_fa_hs", "dns_fa_t0", "dns_fa_t", "dns_fa_ts", "dns_fa_tw", "dns_fa_o", "dns_fa_done", "dns_build", "dns_b_lab", "dns_b_flush", "dns_b_cp", "dns_b_copied", "dns_b_tail", "dns_b_cp2", "dns_b_endlab", "dns_b_bad", "dns_parse", "dns_p_an", "dns_p_next", "dns_p_yes", "dns_p_no", "dns_udp", "dns_u_recv", "dns_u_cs", "dns_u_no", "dns_ns", "dns_ns_cf", "dns_ns_scan", "dns_ns_sp", "dns_ns_pr", "dns_ns_have", "dns_ns_etc", "dns_ns_win", "rt_resolve", "dns_r_id", "dns_r_ok", "dns_r_name", "dns_r_fail", "rt_connect", "conn_recheck", "conn_close", "conn_notloop", "conn_dns", "conn_host", "conn_port", "conn_addr", "conn_priv", "conn_fail", "rt_send", "send_fail", "send_bad", "send_closed", "rt_recv", "recv_cap", "recv_fail", "recv_bad", "recv_closed", "rt_close", "close_bad", "rt_net_statusof_blob", "rt_net_has", "land_has_i", "land_has_j", "land_has_next", "land_has_yes", "land_has_no", "land_has_done", "land_st_sub", "land_st_auth", "land_st_307", "land_st_405", "land_st_502", "land_st_blob", "rt_net_ctype_land", "land_ct_ws", "land_ct_sk", "land_ct_plain2", "land_ct_obj", "land_ct_paychk", "land_ct_html", "land_ct_locm", "land_ct_locp", "land_ct_locs", "land_ct_auth", "land_ct_payh", "land_ct_keep", "pr_back", "rt_net_find", "hf_i", "hf_j", "hf_next", "hf_yes", "hf_no", "rt_net_jsonfield", "jf_scan", "jf_end", "jf_miss", "jf_bad", "rt_net_addfield", "af_keep", "af_bad", "rt_net_guestextra", "ge_skip1", "ge_skip2", "ge_skip3", "ge_skip4", "ge_bad", "rt_net_afterroute", "ar_fail", "ar_send", "rt_net_applyextra", "ae_cp", "ae_end", "ae_done", "rt_net_ci1", "rt_net_reqfield", "rf_skipl", "rf_hdr0", "rf_line", "rf_n", "rf_colon", "rf_sp", "rf_sk", "rf_val", "rf_ve", "rf_take", "rf_nl", "rf_skip", "rf_none", "rt_net_onehead", "oh_keep", "rt_net_headapp", "ha_p", "ha_pv", "ha_v", "ha_pc", "ha_c", "ha_done", "rt_net_extraapp", "ea_p", "ea_pv", "ea_v", "ea_pc", "ea_c", "ea_done", "rt_net_reqhead", "rh_cpy", "rh_cdone", "rh_host", "rh_auth", "rh_done", "rh_empty", "rt_net_pushroute", "pr_body_ok", "ws2_ready", "rt_alloc", "iat_wsa", "msg_net", "rt_fail", "rt_memcpy", "msg_oom", "iat_sd", "rt_buf_new", "txt_http11", "rt_buf_text", "rt_int_text", "txt_sp_ok", "txt_sp_err", "txt_hdr2", "rt_buf_finish", "iat_ss", "iat_gt", "iat_rv", "txt_GET", "rt_texteq", "txt_POST", "txt_HEAD", "txt_PUT", "txt_http11v", "txt_http10v", "txt_empty", "txt_clen", "txt_te", "txt_host", "fn_route", "rt_restore_frame", "rt_to_text", "txt_err400", "txt_err408", "txt_err413", "txt_err431", "txt_err501", "iat_sk", "iat_bd", "iat_ln", "iat_gn", "txt_listen", "rt_text_cat", "rt_say", "iat_ac", "iat_cs", "msg_port", "rt_memeq", "msg_json", "txt_null", "txt_true", "txt_false", "rt_buf_byte", "rt_push_none", "rt_push_bool", "rt_list_new", "rt_push", "rt_map_new", "rt_map_put", "txt_hdrs", "txt_hdrs_plain", "txt_err411", "txt_err401", "txt_fcgenv", "token_env", "iat_ev", "txt_healthp", "txt_xfctoken", "token_left", "token_right", "rt_save_frame", "iat_cn", "linux_flag", "dns_path_fix", "iat_cf", "iat_rf", "iat_ch", "dns_path_resolv", "msg_dnsname", "msg_resolve", "tcp_socks", "msg_conn_host", "msg_conn_port", "msg_conn_addr", "msg_conn_priv", "msg_conn_fail", "msg_send_bad", "msg_conn_closed", "msg_recv_bad", "txt_held", "txt_suboff", "txt_authreq", "txt_st307", "txt_st405", "txt_st502", "txt_hdrs_html", "txt_hdrs_locm", "txt_hdrs_locp", "txt_hdrs_locs", "txt_hdrs_auth", "txt_hdrs_pay", "park_full", "txt_crlf", "extra_hold", "txt_k_loc", "txt_hn_loc", "txt_k_set", "txt_hn_set", "txt_k_www", "txt_hn_www", "txt_k_cc", "txt_hn_cc", "guest_extra", "txt_err500", "head_out", "head_hold", "txt_nm_cookie", "txt_hn_cookie", "txt_nm_host", "txt_hn_host", "txt_nm_authz", "txt_hn_authz", "txt_infop", "txt_chainp", "txt_blockp", "txt_blockenv", "txt_bearer", "txt_authznm", "cl_blockgate"]
+  return ["rt_net_init", "net_init_done", "net_init_fail", "rt_net_mktext", "mktext_oom", "rt_net_sendall", "send_loop", "send_done", "rt_net_sendhttp", "sh_errph", "sh_ph", "rt_net_hdrend", "hdrend_loop", "hdrend_hit", "hdrend_none", "rt_net_hdrunsafe", "hu_loop", "hu_next", "hu_lf", "hu_cr", "hu_ok", "hu_bad", "rt_net_pathok", "po_loop", "po_next", "po_ok", "po_bad", "rt_net_prefixci", "px_loop", "px_d", "px_c", "px_colon", "px_no", "rt_net_clval", "cv_colon", "cv_after", "cv_sp", "cv_sk", "cv_num", "cv_d", "cv_end", "cv_bad", "rt_net_client", "cl_hdr", "cl_rl", "cl_rl_end", "cl_sp1", "cl_gotm", "cl_sp2", "cl_gotp", "cl_mok", "cl_verok", "cl_hd", "cl_hline", "cl_notecl", "cl_hdnext", "cl_readcl", "cl_hddone", "cl_body", "cl_more", "cl_gotbody", "cl_nobody", "cl_bodytxt", "cl_400", "cl_408", "cl_413", "cl_431", "cl_501", "rt_listen", "listen_port_ok", "listen_loop", "listen_bad_port", "listen_fail", "rt_json_skip", "js_loop", "js_adv", "js_done", "rt_json_kw", "kw_bad", "rt_json_enc", "je_null", "je_bool", "je_false", "je_boolw", "je_int", "je_str", "je_ch", "je_escq", "je_escb", "je_escn", "je_escr", "je_esct", "je_escc", "je_hx1", "je_hx2", "je_strend", "je_list", "je_li", "je_lit", "je_le", "je_map", "je_mi", "je_mit", "je_me", "je_badkey", "je_deep", "rt_json", "rt_json_val", "jv_num", "jv_nd", "jv_nl", "jv_nend", "jv_npos", "jv_nbad", "jv_null", "jv_true", "jv_false", "jv_str", "jv_sc", "jv_sx", "jv_sn", "jv_sr", "jv_st", "jv_sxx", "jv_sp", "jv_se", "jv_arr", "jv_ai", "jv_ac", "jv_ae", "jv_obj", "jv_oi", "jv_oc", "jv_oe", "jv_bad", "rt_parse", "jp_bad", "hu_fold", "hu_frame", "rt_net_statusof", "rt_net_ctype", "mktext_cap", "cl_needcl", "cl_411", "cl_401", "cl_tokengate", "cl_bodyleaf", "cl_emptybody", "dns_skip", "dns_sk_loop", "dns_sk_ptr", "dns_sk_j2", "dns_sk_nul", "dns_sk_ok", "dns_sk_bad", "dns_hostok", "dns_hk_lp", "dns_hk_ch", "dns_hk_dot", "dns_hk_end", "dns_hk_no", "dns_fmta", "dns_fa_oct", "dns_fa_num", "dns_fa_h", "dns_fa_hs", "dns_fa_t0", "dns_fa_t", "dns_fa_ts", "dns_fa_tw", "dns_fa_o", "dns_fa_done", "dns_build", "dns_b_lab", "dns_b_flush", "dns_b_cp", "dns_b_copied", "dns_b_tail", "dns_b_cp2", "dns_b_endlab", "dns_b_bad", "dns_parse", "dns_p_an", "dns_p_next", "dns_p_yes", "dns_p_no", "dns_udp", "dns_u_recv", "dns_u_cs", "dns_u_no", "dns_ns", "dns_ns_cf", "dns_ns_scan", "dns_ns_sp", "dns_ns_pr", "dns_ns_have", "dns_ns_etc", "dns_ns_win", "rt_resolve", "dns_r_id", "dns_r_ok", "dns_r_name", "dns_r_fail", "rt_connect", "conn_recheck", "conn_close", "conn_notloop", "conn_dns", "conn_host", "conn_port", "conn_addr", "conn_priv", "conn_fail", "rt_send", "send_fail", "send_bad", "send_closed", "rt_recv", "recv_cap", "recv_fail", "recv_bad", "recv_closed", "rt_close", "close_bad", "rt_net_statusof_blob", "rt_net_has", "land_has_i", "land_has_j", "land_has_next", "land_has_yes", "land_has_no", "land_has_done", "land_st_sub", "land_st_auth", "land_st_307", "land_st_405", "land_st_502", "land_st_blob", "rt_net_ctype_land", "land_ct_ws", "land_ct_sk", "land_ct_plain2", "land_ct_obj", "land_ct_paychk", "land_ct_html", "land_ct_locm", "land_ct_locp", "land_ct_locs", "land_ct_auth", "land_ct_payh", "land_ct_keep", "pr_back", "rt_net_find", "hf_i", "hf_j", "hf_next", "hf_yes", "hf_no", "rt_net_jsonfield", "jf_scan", "jf_end", "jf_miss", "jf_bad", "rt_net_addfield", "af_keep", "af_bad", "rt_net_guestextra", "ge_skip1", "ge_skip2", "ge_skip3", "ge_skip4", "ge_bad", "rt_net_afterroute", "ar_fail", "ar_send", "rt_net_applyextra", "ae_cp", "ae_end", "ae_done", "rt_net_ci1", "rt_net_reqfield", "rf_skipl", "rf_hdr0", "rf_line", "rf_n", "rf_colon", "rf_sp", "rf_sk", "rf_val", "rf_ve", "rf_take", "rf_nl", "rf_skip", "rf_none", "rt_net_onehead", "oh_keep", "rt_net_headapp", "ha_p", "ha_pv", "ha_v", "ha_pc", "ha_c", "ha_done", "rt_net_extraapp", "ea_p", "ea_pv", "ea_v", "ea_pc", "ea_c", "ea_done", "rt_net_reqhead", "rh_cpy", "rh_cdone", "rh_host", "rh_auth", "rh_done", "rh_empty", "rt_net_pushroute", "pr_body_ok", "ws2_ready", "rt_alloc", "iat_wsa", "msg_net", "rt_fail", "rt_memcpy", "msg_oom", "iat_sd", "rt_buf_new", "txt_http11", "rt_buf_text", "rt_int_text", "txt_sp_ok", "txt_sp_err", "txt_hdr2", "rt_buf_finish", "iat_ss", "iat_gt", "iat_rv", "txt_GET", "rt_texteq", "txt_POST", "txt_HEAD", "txt_PUT", "txt_http11v", "txt_http10v", "txt_empty", "txt_clen", "txt_te", "txt_host", "fn_route", "rt_restore_frame", "rt_to_text", "txt_err400", "txt_err408", "txt_err413", "txt_err431", "txt_err501", "iat_sk", "iat_bd", "iat_ln", "iat_gn", "txt_listen", "rt_text_cat", "rt_say", "iat_ac", "iat_cs", "msg_port", "rt_memeq", "msg_json", "txt_null", "txt_true", "txt_false", "rt_buf_byte", "rt_push_none", "rt_push_bool", "rt_list_new", "rt_push", "rt_map_new", "rt_map_put", "txt_hdrs", "txt_hdrs_plain", "txt_err411", "txt_err401", "txt_apienv", "token_env", "iat_ev", "txt_healthp", "txt_apitoken", "token_left", "token_right", "rt_save_frame", "iat_cn", "linux_flag", "dns_path_fix", "iat_cf", "iat_rf", "iat_ch", "dns_path_resolv", "msg_dnsname", "msg_resolve", "tcp_socks", "msg_conn_host", "msg_conn_port", "msg_conn_addr", "msg_conn_priv", "msg_conn_fail", "msg_send_bad", "msg_conn_closed", "msg_recv_bad", "txt_held", "txt_suboff", "txt_authreq", "txt_st307", "txt_st405", "txt_st502", "txt_hdrs_html", "txt_hdrs_locm", "txt_hdrs_locp", "txt_hdrs_locs", "txt_hdrs_auth", "txt_hdrs_pay", "park_full", "txt_crlf", "extra_hold", "txt_k_loc", "txt_hn_loc", "txt_k_set", "txt_hn_set", "txt_k_www", "txt_hn_www", "txt_k_cc", "txt_hn_cc", "guest_extra", "txt_err500", "head_out", "head_hold", "txt_nm_cookie", "txt_hn_cookie", "txt_nm_host", "txt_hn_host", "txt_nm_authz", "txt_hn_authz", "txt_infop", "txt_chainp", "txt_blockp", "txt_blockenv", "txt_bearer", "txt_authznm", "cl_blockgate", "dns_parse_ip", "dns_init", "dns_take", "msg_nx"]
 end
 
 
 ~ Prebuilt json encode/parse (rt-net-json-blob) holds the value in GPRs/rbp
 ~ across helper calls. Helpers (buf_*, push, map_put, to_text) are parked.
-~ TODO(VIRE-FINISH-NOW): regen rt-net-json-blob so parked helper roots match GPR/rbp encode/parse.
+~ Packed blob parks those rbp slots on the VM stack (tag 2) so compact
+~ updates them. tools/pack-rt-net-json.py regenerates blob/pins/fixes.
 ~ rt_net_statusof (appended to rt-net-blob) maps JSON "status":N the same way
 ~ host VireListen.StatusOf does. Route replies call it before sendhttp.
-~ rt_net_ctype picks txt_hdrs (JSON), txt_hdrs_plain, or landing HTML/auth/redirect
-~ prefixes (leading `{` / `[` / `<` after whitespace), matching host SendApi.
 ~ JSON Content-Type is application/json with no charset (Go writeJSON).
 ~ Request body is a heap text: length at [0], bytes at [8], capped by
 ~ Content-Length and HttpWire.MaxRequestBody (1000000). POST/PUT without
 ~ Content-Length is 411. Oversize is 413. Headers are scanned to the
 ~ terminator including the last line (any order, case-insensitive names).
 ~ Duplicate Content-Length is 400. The route `body` argument is never
-~ a stale pointer. Native FCG_API_TOKEN uses iat_ev (GetEnvironmentVariableA
+~ a stale pointer. Native VIRE_API_TOKEN uses iat_ev (GetEnvironmentVariableA
 ~ / ELF envp scan) and constant-time header compare before fn_route.
-~ POST /block is deny-by-default Bearer (FCG_BLOCK_TOKEN else FCG_API_TOKEN,
-~ length at least 16). GET/HEAD /health /info /chain stay open.
+~ POST /block is deny-by-default Bearer (VIRE_AUTH_TOKEN else VIRE_API_TOKEN,
+~ length at least 16). Write-secret compare walks the full token (pads 4096).
+~ GET/HEAD /health /info /chain stay open.
+~ cl_more (need more body) jumps cl_blockgate first so a missing Bearer
+~ answers 401 without a second recv / SO_RCVTIMEO wait. After a passing
+~ compare, trampoline at tokengate+5 resumes GetTickCount+recv when
+~ ctx+0x40 is still 0; a body already parked takes rt_net_pushroute.
 
 define emitNetRuntime with image, fixes, labels, has_route, need_net, route_nparams
   let base be length with image
@@ -95,12 +113,16 @@ define emitNetRuntime with image, fixes, labels, has_route, need_net, route_npar
     ~ the smaller blob plus emitTcpClient/emitLandingHttp. resolve-only guests
     ~ have route_nparams 0; without r4, finish dies: map has no key rt_resolve.
     ~ Do not pin r4's linux_flag cell (applyPackedPins skips it).
+    ~ 4-param applyextra is retargeted to the packed tail of rt-net-r4-blob.
+    ~ That tail's names and route rows are the bytes of
+    ~ tests/rebuild/contracts/listen-reply-extra.txt (pack-listen-reply-extra.py).
     if (route_nparams == 4) or (route_nparams == 0)
       let names be netNamesR4
       let image be emitHex with image, (read with "data/src/rt-net-r4-blob.txt")
       applyPackedPins with labels, base, (read with "data/src/rt-net-r4-pins.txt"), names
       applyPackedFixes with fixes, base, (read with "data/src/rt-net-r4-fixes.txt"), names
-      return image
+      let image be emitDnsNsEnv with image, fixes, labels
+      return emitDnsFailPrint with image, fixes, labels
     end
     let names be netNames
     let image be emitHex with image, (read with "data/src/rt-net-blob.txt")
@@ -118,10 +140,169 @@ define emitNetRuntime with image, fixes, labels, has_route, need_net, route_npar
   return image
 end
 
+~ Packed json_val leftover skip is JMP leave (blob 5845 E9, reloc 5846
+~ removed so it is not rewritten to skip). land_sock_fini / emitPackedListenFixes: r4 listen_loop d3b
+~ calls linger+closesocket. Windows linger is two u16 (l_onoff|l_linger)
+~ optlen 4; two u32/optlen 8 is RST abort. linux_flag skips linger.
+~ Heartbeat RST needs a framed drain before closesocket. A new emit*
+~ body (even two statements) makes gen1's image list exceed itemCap 1e6
+~ while emitHex of the r4 blob runs. Packed fini is not rewritten.
+~ rt_json parks map on r13 across buf_new; je_map parks across buf_byte
+~ / json_enc. Number digits stay in ecx for add rdx,rcx. No extra emitList.
+
+~ mov ecx, code; jmp dns_fail_core (print + ExitProcess).
+define emitDnsX with image, fixes, labels, name, code
+  pin with labels, name, image
+  emitList with image, [185]
+  emitU32 with image, code
+  emitList with image, [233]
+  emitRel with image, fixes, "dns_fail_core"
+  return image
+end
+
+define emitDnsNsEnv with image, fixes, labels
+  ~ Continuation of dns_ns. xor r8d,r8d then mov r8d,64.
+  pin with labels, "dns_ns_env", image
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "env_vire_dns"
+  emitList with image, [72, 141, 85, 128, 69, 49, 192, 65, 184, 64, 0, 0, 0]
+  emitIat with image, fixes, "iat_ev"
+  emitList with image, [133, 192, 15, 132]
+  emitRel with image, fixes, "dns_ns_env_def"
+  emitList with image, [61, 64, 0, 0, 0, 15, 131]
+  emitRel with image, fixes, "dns_ns_env_def"
+  emitList with image, [137, 69, 240, 49, 219]
+  pin with labels, "dns_ns_env_scan", image
+  emitList with image, [59, 93, 240, 15, 131]
+  emitRel with image, fixes, "dns_ns_env_def"
+  emitList with image, [15, 182, 68, 29, 128, 60, 58, 15, 132]
+  emitRel with image, fixes, "dns_ns_env_colon"
+  emitList with image, [255, 195]
+  emitJmpTo with image, fixes, "dns_ns_env_scan"
+  pin with labels, "dns_ns_env_colon", image
+  emitList with image, [255, 195, 49, 201]
+  pin with labels, "dns_ns_env_pr", image
+  emitList with image, [59, 93, 240, 15, 131]
+  emitRel with image, fixes, "dns_ns_env_have"
+  emitList with image, [15, 182, 68, 29, 128, 60, 48, 15, 130]
+  emitRel with image, fixes, "dns_ns_env_have"
+  emitList with image, [60, 57, 15, 135]
+  emitRel with image, fixes, "dns_ns_env_have"
+  emitList with image, [107, 201, 10, 15, 182, 68, 29, 128, 44, 48, 1, 193, 255, 195]
+  emitJmpTo with image, fixes, "dns_ns_env_pr"
+  pin with labels, "dns_ns_env_have", image
+  emitList with image, [133, 201, 15, 132]
+  emitRel with image, fixes, "dns_ns_env_def"
+  emitList with image, [129, 249]
+  emitU32 with image, 65535
+  emitJcc with image, fixes, 135, "dns_ns_env_def"
+  emitList with image, [184, 127, 0, 0, 1, 137, 202, 91, 201, 195]
+  pin with labels, "dns_ns_env_def", image
+  if has with labels, "iat_gnp"
+    ~ GetNetworkParams. Buffer 1024 at [rsp+0x30], IpAddress at +280. Port 53.
+    ~ sub rsp,0x430 keeps Win64 alignment (dns_ns already pushed rbx).
+    emitList with image, [72, 129, 236, 48, 4, 0, 0, 199, 68, 36, 32, 0, 4, 0, 0, 72, 141, 76, 36, 48, 72, 141, 84, 36, 32]
+    emitIat with image, fixes, "iat_gnp"
+    emitList with image, [133, 192, 15, 133]
+    emitRel with image, fixes, "dns_ns_ad_none"
+    emitList with image, [72, 141, 180, 36, 72, 1, 0, 0, 49, 219]
+    pin with labels, "dns_ns_ad_try", image
+    emitCallTo with image, fixes, "dns_parse_ip"
+    emitList with image, [133, 192, 15, 133]
+    emitRel with image, fixes, "dns_ns_ad_ok"
+    emitList with image, [131, 251, 4, 15, 141]
+    emitRel with image, fixes, "dns_ns_ad_none"
+    emitList with image, [255, 195, 72, 139, 70, 248, 72, 133, 192, 15, 132]
+    emitRel with image, fixes, "dns_ns_ad_none"
+    emitList with image, [72, 141, 112, 8]
+    emitJmpTo with image, fixes, "dns_ns_ad_try"
+    pin with labels, "dns_ns_ad_ok", image
+    emitList with image, [72, 129, 196, 48, 4, 0, 0, 186, 53, 0, 0, 0, 91, 201, 195]
+    pin with labels, "dns_ns_ad_none", image
+    emitList with image, [72, 129, 196, 48, 4, 0, 0, 49, 192, 49, 210, 91, 201, 195]
+  else
+    emitList with image, [49, 192, 49, 210, 91, 201, 195]
+  end
+  return image
+end
+
+define emitDnsRSave with image, fixes, labels
+  pin with labels, "dns_r_save", image
+  emitList with image, [83, 86, 87, 80, 85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 247, 196, 8, 0, 0, 0, 15, 133]
+  emitRel with image, fixes, "dns_x_en"
+  emitJmpTo with image, fixes, "dns_r_body"
+  return image
+end
+
+define emitDnsRAfter with image, fixes, labels
+  pin with labels, "dns_r_after", image
+  emitList with image, [133, 192, 15, 132]
+  emitRel with image, fixes, "dns_r_rest"
+  emitList with image, [73, 131, 125, 240, 4, 15, 133]
+  emitRel with image, fixes, "dns_r_rest"
+  emitList with image, [73, 139, 85, 248, 72, 133, 210, 15, 132]
+  emitRel with image, fixes, "dns_r_rest"
+  emitList with image, [72, 139, 2, 72, 133, 192, 15, 132]
+  emitRel with image, fixes, "dns_r_rest"
+  pin with labels, "dns_r_rest", image
+  emitList with image, [201, 89, 95, 94, 91, 144, 144, 144, 144, 144, 195]
+  return image
+end
+
+define emitDnsFailPrint with image, fixes, labels
+  pin with labels, "dns_fail_core", image
+  emitList with image, [85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 137, 77, 240, 72, 141, 21]
+  emitRel with image, fixes, "msg_resolve"
+  emitList with image, [72, 137, 211, 185]
+  emitU32 with image, 4294967285
+  emitList with image, [255, 21]
+  emitRel with image, fixes, "iat_gs"
+  emitList with image, [76, 139, 3, 72, 141, 83, 8, 72, 137, 193, 72, 137, 195, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
+  emitRel with image, fixes, "iat_wf"
+  emitList with image, [72, 137, 217, 72, 141, 21]
+  emitRel with image, fixes, "nlchar"
+  emitList with image, [65, 184, 1, 0, 0, 0, 76, 141, 77, 248, 72, 199, 68, 36, 32, 0, 0, 0, 0, 255, 21]
+  emitRel with image, fixes, "iat_wf"
+  emitList with image, [139, 77, 240, 255, 21]
+  emitRel with image, fixes, "iat_ep"
+  emitList with image, [201, 195]
+  pin with labels, "dns_fail_print", image
+  emitList with image, [185, 53, 0, 0, 0, 233]
+  emitRel with image, fixes, "dns_fail_core"
+  let image be emitDnsX with image, fixes, labels, "dns_x_en", 51
+  let image be emitDnsX with image, fixes, labels, "dns_x_ps", 54
+  let image be emitDnsX with image, fixes, labels, "dns_x_sk", 52
+  let image be emitDnsX with image, fixes, labels, "dns_x_ns", 58
+  let image be emitDnsX with image, fixes, labels, "dns_x_bd", 50
+  let image be emitDnsX with image, fixes, labels, "dns_x_rv", 60
+  let image be emitDnsX with image, fixes, labels, "dns_x_id", 61
+  let image be emitDnsX with image, fixes, labels, "dns_x_rc", 62
+  let image be emitDnsX with image, fixes, labels, "dns_x_an", 63
+  let image be emitDnsX with image, fixes, labels, "dns_x_rr", 64
+  let image be emitDnsX with image, fixes, labels, "dns_x_rd", 65
+  let image be emitDnsX with image, fixes, labels, "dns_x_cn", 55
+  let image be emitDnsX with image, fixes, labels, "dns_x_pz", 70
+  let image be emitDnsX with image, fixes, labels, "dns_x_tg", 71
+  let image be emitDnsX with image, fixes, labels, "dns_x_ln", 72
+  let image be emitDnsX with image, fixes, labels, "dns_x_fa", 73
+  let image be emitDnsRAfter with image, fixes, labels
+  pin with labels, "dns_pre_sk", image
+  emitList with image, [72, 247, 196, 8, 0, 0, 0, 15, 132]
+  emitRel with image, fixes, "dns_x_ps"
+  emitList with image, [72, 131, 236, 40, 255, 21]
+  emitRel with image, fixes, "iat_sk"
+  emitList with image, [72, 131, 196, 40, 195]
+  put ((labels at "rt_resolve") + 11) into labels at "dns_r_body"
+  return emitDnsRSave with image, fixes, labels
+end
+
 define parkDns with image, labels
   parkMsg with image, labels, "msg_resolve", "could not resolve"
   parkMsg with image, labels, "msg_dnsname", "that name is not valid"
+  parkMsg with image, labels, "msg_nx", "no such name"
   parkMsg with image, labels, "dns_loop_ip", "127.0.0.1"
+  pin with labels, "env_vire_dns", image
+  emitStr with image, "VIRE_DNS"
   pin with labels, "dns_path_fix", image
   emitStr with image, "data/vire-dns"
   pin with labels, "dns_path_resolv", image
@@ -142,9 +323,8 @@ define parkNet with image, labels
   parkMsg with image, labels, "txt_hdrs_html", "Content-Type: text/html; charset=utf-8\r\nX-Payments-Enabled: off\r\nContent-Length: "
   parkMsg with image, labels, "txt_hdrs_auth", "Content-Type: text/plain; charset=utf-8\r\nWWW-Authenticate: Basic realm=\"Protected\"\r\nContent-Length: "
   parkMsg with image, labels, "txt_hdrs_pay", "Content-Type: application/json\r\nX-Payments-Enabled: off\r\nContent-Length: "
-  parkMsg with image, labels, "txt_hdrs_locp", "Content-Type: application/json\r\nLocation: /partners\r\nContent-Length: "
-  parkMsg with image, labels, "txt_hdrs_locs", "Content-Type: application/json\r\nLocation: /sop\r\nContent-Length: "
-  parkMsg with image, labels, "txt_hdrs_locm", "Content-Type: application/json\r\nLocation: /sop/access?next=/sop/media-lab\r\nContent-Length: "
+  parkMsg with image, labels, "txt_loc_pre", "Content-Type: application/json\r\nLocation: "
+  parkMsg with image, labels, "txt_loc_suf", "\r\nContent-Length: "
   parkMsg with image, labels, "txt_held", "{\"reason\":\"data_held\"}"
   parkMsg with image, labels, "txt_suboff", "{\"enabled\":false}"
   parkMsg with image, labels, "txt_authreq", "Authentication required."
@@ -152,10 +332,6 @@ define parkNet with image, labels
   parkMsg with image, labels, "txt_st405", "\"status\":405"
   parkMsg with image, labels, "txt_st502", "\"status\":502"
   parkMsg with image, labels, "txt_st101", "\"status\":101"
-  parkMsg with image, labels, "txt_locp", "\"location\":\"/partners\""
-  parkMsg with image, labels, "txt_locs", "\"location\":\"/sop\"}"
-  parkMsg with image, labels, "txt_locm", "\"location\":\"/sop/access?next=/sop/media-lab\""
-  parkMsg with image, labels, "txt_adsense", "\"adsenseClientId\""
   pin with labels, "txt_hdr2", image
   let hdr2 be "\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n\r\n"
   let image be emitU64 with image, (length with hdr2)
@@ -227,27 +403,27 @@ define parkNet with image, labels
   parkMsg with image, labels, "txt_portk", "\"port\":"
   parkMsg with image, labels, "txt_upg", "upgrade:"
   parkMsg with image, labels, "txt_wsock", "websocket"
-  parkMsg with image, labels, "txt_xfctoken", "x-fcg-token"
+  parkMsg with image, labels, "txt_apitoken", "x-api-token"
   parkMsg with image, labels, "txt_healthp", "/health"
-  parkMsg with image, labels, "txt_fcgenv", "FCG_API_TOKEN"
+  parkMsg with image, labels, "txt_apienv", "VIRE_API_TOKEN"
   let image be emitU8 with image, 0
   pin with labels, "envp_ptr", image
   let image be emitU64 with image, 0
   pin with labels, "token_env", image
   let z be 0
-  while z < 256
+  while z < 4096
     let image be emitU8 with image, 0
     let z be z + 1
   end
   pin with labels, "token_left", image
   let z be 0
-  while z < 256
+  while z < 4096
     let image be emitU8 with image, 0
     let z be z + 1
   end
   pin with labels, "token_right", image
   let z be 0
-  while z < 256
+  while z < 4096
     let image be emitU8 with image, 0
     let z be z + 1
   end
@@ -288,8 +464,7 @@ define emitLandingHttp with image, fixes, labels, base
   put (labels at "rt_net_statusof") into labels at "rt_net_statusof_blob"
   pin with labels, "rt_net_has", image
   let image be emitPro with image
-  emitList with image, [72, 137, 77, 248, 72, 137, 85, 240, 49, 192]
-  emitList with image, [72, 133, 201]
+  emitList with image, [72, 137, 77, 248, 72, 137, 85, 240, 49, 192, 72, 133, 201]
   emitJcc with image, fixes, 132, "land_has_done"
   emitList with image, [72, 133, 210]
   emitJcc with image, fixes, 132, "land_has_done"
@@ -305,8 +480,7 @@ define emitLandingHttp with image, fixes, labels, base
   pin with labels, "land_has_j", image
   emitList with image, [72, 139, 85, 240, 76, 139, 10, 76, 57, 77, 224]
   emitJcc with image, fixes, 131, "land_has_yes"
-  emitList with image, [72, 139, 77, 248, 76, 141, 81, 8, 76, 3, 85, 232, 76, 3, 85, 224, 69, 15, 182, 18]
-  emitList with image, [72, 139, 85, 240, 76, 141, 90, 8, 76, 3, 93, 224, 69, 15, 182, 27, 69, 56, 218]
+  emitList with image, [72, 139, 77, 248, 76, 141, 81, 8, 76, 3, 85, 232, 76, 3, 85, 224, 69, 15, 182, 18, 72, 139, 85, 240, 76, 141, 90, 8, 76, 3, 93, 224, 69, 15, 182, 27, 69, 56, 218]
   emitJcc with image, fixes, 133, "land_has_next"
   emitList with image, [72, 255, 69, 224]
   emitJmpTo with image, fixes, "land_has_j"
@@ -322,8 +496,7 @@ define emitLandingHttp with image, fixes, labels, base
   emitEpi with image
   pin with labels, "rt_net_statusof", image
   let image be emitPro with image
-  emitList with image, [72, 137, 77, 248, 76, 137, 69, 240]
-  emitList with image, [77, 133, 192]
+  emitList with image, [72, 137, 77, 248, 76, 137, 69, 240, 77, 133, 192]
   emitJcc with image, fixes, 132, "land_st_blob"
   emitList with image, [76, 137, 193, 72, 141, 21]
   emitRel with image, fixes, "txt_held"
@@ -369,8 +542,16 @@ define emitLandingHttp with image, fixes, labels, base
   emitRel with image, fixes, "txt_st101"
   emitCallTo with image, fixes, "rt_net_has"
   emitList with image, [133, 192]
-  emitJcc with image, fixes, 132, "land_st_502"
+  emitJcc with image, fixes, 132, "land_st_405"
   emitList with image, [72, 139, 77, 248, 76, 139, 69, 240, 186, 101, 0, 0, 0]
+  emitEpi with image
+  pin with labels, "land_st_405", image
+  emitList with image, [72, 139, 77, 240, 72, 141, 21]
+  emitRel with image, fixes, "txt_st405"
+  emitCallTo with image, fixes, "rt_net_has"
+  emitList with image, [133, 192]
+  emitJcc with image, fixes, 132, "land_st_502"
+  emitList with image, [72, 139, 77, 248, 76, 139, 69, 240, 186, 149, 1, 0, 0]
   emitEpi with image
   pin with labels, "land_st_502", image
   emitList with image, [72, 139, 77, 240, 72, 141, 21]
@@ -425,15 +606,14 @@ define emitLandingHttp with image, fixes, labels, base
   pin with labels, "land_ct_obj", image
   emitList with image, [72, 139, 69, 232, 72, 133, 192]
   emitJcc with image, fixes, 132, "land_ct_keep"
-  emitList with image, [76, 139, 0, 76, 141, 72, 8, 73, 131, 248, 32]
-  emitJcc with image, fixes, 130, "land_ct_paychk"
-  emitList with image, [65, 139, 65, 10, 37, 255, 255, 255, 0, 61, 51, 48, 55, 0]
-  emitJcc with image, fixes, 133, "land_ct_paychk"
-  emitList with image, [65, 128, 121, 30, 47]
-  emitJcc with image, fixes, 132, "land_ct_locm"
-  emitList with image, [65, 128, 121, 27, 112]
-  emitJcc with image, fixes, 132, "land_ct_locp"
-  emitJmpTo with image, fixes, "land_ct_locs"
+  emitList with image, [81, 72, 137, 193]
+  emitCallTo with image, fixes, "rt_net_locprefix"
+  emitList with image, [89, 72, 133, 210]
+  emitJcc with image, fixes, 133, "land_ct_keep"
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "txt_hdrs"
+  emitList with image, [72, 139, 69, 232, 76, 139, 0, 76, 141, 72, 8]
+  emitJmpTo with image, fixes, "land_ct_paychk"
   pin with labels, "land_ct_paychk", image
   emitList with image, [73, 131, 248, 8]
   emitJcc with image, fixes, 130, "land_ct_keep"
@@ -443,18 +623,6 @@ define emitLandingHttp with image, fixes, labels, base
   pin with labels, "land_ct_html", image
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "txt_hdrs_html"
-  emitJmpTo with image, fixes, "land_ct_keep"
-  pin with labels, "land_ct_locm", image
-  emitList with image, [72, 141, 21]
-  emitRel with image, fixes, "txt_hdrs_locm"
-  emitJmpTo with image, fixes, "land_ct_keep"
-  pin with labels, "land_ct_locp", image
-  emitList with image, [72, 141, 21]
-  emitRel with image, fixes, "txt_hdrs_locp"
-  emitJmpTo with image, fixes, "land_ct_keep"
-  pin with labels, "land_ct_locs", image
-  emitList with image, [72, 141, 21]
-  emitRel with image, fixes, "txt_hdrs_locs"
   emitJmpTo with image, fixes, "land_ct_keep"
   pin with labels, "land_ct_auth", image
   emitList with image, [72, 141, 21]
@@ -470,6 +638,88 @@ define emitLandingHttp with image, fixes, labels, base
   push with fixes, {"at": (base + 6919), "to": "rt_net_ctype_land"}
   push with fixes, {"at": (base + 2800), "to": "rt_net_statusof"}
   push with fixes, {"at": (base + 2805), "to": "land_ws_send"}
+  ~ Packed rt_parse only accepted tag 2. Listen mktext bodies are tag 4 (json blob
+  ~ accepts both). Overlay the cmp so POST listen+parse matches host.
+  put (base + 5788) into labels at "cl_parse_ok"
+  pin with labels, "land_parse_tag", image
+  emitList with image, [72, 131, 248, 2]
+  emitJcc with image, fixes, 132, "cl_parse_ok"
+  emitList with image, [72, 131, 248, 4]
+  emitJcc with image, fixes, 132, "cl_parse_ok"
+  emitJmpTo with image, fixes, "jp_bad"
+  put 233 into image at (base + 5778)
+  push with fixes, {"at": (base + 5779), "to": "land_parse_tag"}
+  ~ Packed 3-param already jmps blob+2728 to ctx+0x40 body park (0x2c9c).
+  ~ blob+0x2768 is GET /health -> public route, not POST /block.
+  ~ land_block_eax is 3-param only. r4 POST /block is VIRE_AUTH_TOKEN else
+  ~ VIRE_API_TOKEN (host WriteSecret). Unset BLOCK still reads API. Do not
+  ~ short-circuit that fallback.
+  put (base + 10423) into labels at "cl_block_have"
+  pin with labels, "land_block_eax", image
+  emitList with image, [133, 192]
+  emitJcc with image, fixes, 132, "cl_401"
+  emitJmpTo with image, fixes, "cl_block_have"
+  put 233 into image at (base + 10385)
+  push with fixes, {"at": (base + 10386), "to": "land_block_eax"}
+  ~ Packed land_ws_send maps 101 then sendhttp JSON when JSON has no "port".
+  ~ Host VireWs.Answer echos in-process. Overlay the no-port jz (blob+8216).
+  pin with labels, "land_ws_echo", image
+  emitList with image, [72, 139, 77, 232, 72, 141, 21]
+  emitRel with image, fixes, "txt_portk"
+  emitCallTo with image, fixes, "rt_net_has"
+  emitList with image, [133, 192]
+  emitJcc with image, fixes, 133, "land_ws_port_resume"
+  emitList with image, [72, 139, 69, 224, 72, 139, 8, 72, 137, 13]
+  emitRel with image, fixes, "ws_cli"
+  emitList with image, [72, 139, 69, 224, 72, 139, 80, 8, 72, 137, 85, 216, 72, 139, 69, 224, 76, 139, 64, 24, 76, 137, 69, 208, 185]
+  emitU32 with image, 8210
+  emitCallTo with image, fixes, "rt_alloc"
+  emitLeaf with image
+  emitList with image, [72, 141, 72, 8, 72, 137, 13]
+  emitRel with image, fixes, "ws_hbuf"
+  emitList with image, [76, 139, 69, 208, 76, 137, 5]
+  emitRel with image, fixes, "ws_hlen"
+  emitList with image, [72, 139, 85, 216]
+  emitCallTo with image, fixes, "rt_memcpy"
+  emitCallTo with image, fixes, "ws_upok"
+  emitList with image, [133, 192]
+  emitJcc with image, fixes, 132, "land_ws_http"
+  emitCallTo with image, fixes, "ws_echo"
+  emitList with image, [201, 195]
+  pin with labels, "land_ws_http", image
+  emitJmpTo with image, fixes, "land_ws_sendhttp"
+  pin with labels, "land_ws_port_resume", image
+  emitList with image, [72, 139, 69, 224, 72, 139, 72, 40]
+  emitJmpTo with image, fixes, "land_ws_port_cont"
+  put (base + 8199) into labels at "land_ws_port_cont"
+  put (base + 9046) into labels at "land_ws_sendhttp"
+  put 233 into image at (base + 8191)
+  push with fixes, {"at": (base + 8192), "to": "land_ws_echo"}
+  push with fixes, {"at": (base + 8216), "to": "land_ws_echo"}
+  push with fixes, {"at": (base + 8229), "to": "land_ws_echo"}
+  ~ Wrap fn_route so empty trap (number with (args at 0)) sends 500 and
+  ~ returns to listen_loop instead of rt_fail_exit. Overlay the 5-byte
+  ~ call at blob+2752. last packed fix at 2753 is replaced below.
+  pin with labels, "pr_route_wrap", image
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "pr_route_catch"
+  emitCallTo with image, fixes, "rt_trap_push"
+  emitCallTo with image, fixes, "fn_route"
+  emitCallTo with image, fixes, "rt_trap_pop"
+  emitJmpTo with image, fixes, "pr_route_cont"
+  pin with labels, "pr_route_catch", image
+  ~ rt_fail restores r13 with 3 args + error (64). r15 still has route
+  ~ save_frame (rt_restore_frame is at packed 2757, which we skip).
+  emitCallTo with image, fixes, "rt_restore_frame"
+  emitList with image, [73, 131, 237, 64]
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "txt_err500"
+  emitList with image, [73, 137, 192, 72, 139, 77, 248, 72, 139, 9, 186, 244, 1, 0, 0]
+  emitCallTo with image, fixes, "rt_net_sendhttp"
+  emitList with image, [201, 195]
+  put (base + 2757) into labels at "pr_route_cont"
+  put 233 into image at (base + 2752)
+  push with fixes, {"at": (base + 2753), "to": "pr_route_wrap"}
   return image
 end
 
@@ -515,18 +765,13 @@ define emitTcpClient with image, fixes, labels
   emitList with image, [72, 131, 248, 255, 15, 132]
   emitRel with image, fixes, "conn_fail"
   ~ Same sockaddr layout as rt_listen (rbp-48). htons via xchg al,ah.
-  emitList with image, [72, 137, 69, 240, 72, 199, 69, 208, 0, 0, 0, 0]
-  emitList with image, [72, 199, 69, 216, 0, 0, 0, 0, 198, 69, 208, 2]
-  emitList with image, [139, 69, 232, 102, 134, 224, 102, 137, 69, 210]
-  emitList with image, [198, 69, 212, 127, 198, 69, 213, 0, 198, 69, 214, 0, 198, 69, 215, 1]
-  emitList with image, [72, 139, 77, 240, 72, 141, 85, 208, 65, 184]
+  emitList with image, [72, 137, 69, 240, 72, 199, 69, 208, 0, 0, 0, 0, 72, 199, 69, 216, 0, 0, 0, 0, 198, 69, 208, 2, 139, 69, 232, 102, 134, 224, 102, 137, 69, 210, 198, 69, 212, 127, 198, 69, 213, 0, 198, 69, 214, 0, 198, 69, 215, 1, 72, 139, 77, 240, 72, 141, 85, 208, 65, 184]
   emitU32 with image, 16
   let image be emitIat with image, fixes, "iat_cn"
   emitList with image, [133, 192, 15, 133]
   emitRel with image, fixes, "conn_close"
   ~ SO_RCVTIMEO / SO_SNDTIMEO 5000ms. Win DWORD; Linux stub_ss maps to timeval.
-  emitList with image, [199, 69, 184, 136, 19, 0, 0]
-  emitList with image, [72, 139, 77, 240, 186]
+  emitList with image, [199, 69, 184, 136, 19, 0, 0, 72, 139, 77, 240, 186]
   emitU32 with image, 65535
   emitList with image, [65, 184]
   emitU32 with image, 4102
@@ -576,8 +821,7 @@ define emitTcpClient with image, fixes, labels
   emitRel with image, fixes, "send_bad"
   emitList with image, [72, 131, 250, 1, 15, 133]
   emitRel with image, fixes, "send_closed"
-  emitList with image, [76, 137, 77, 240]
-  emitList with image, [72, 139, 13]
+  emitList with image, [76, 137, 77, 240, 72, 139, 13]
   emitRel with image, fixes, "tcp_socks"
   emitList with image, [72, 133, 201, 15, 132]
   emitRel with image, fixes, "send_closed"

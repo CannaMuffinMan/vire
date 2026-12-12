@@ -98,11 +98,13 @@ Copy-Item (Join-Path $Root "compile-native.vire") (Join-Path $Data "compile-nati
 foreach ($leaf in @(
     "asm.vire", "pe.vire", "rt.vire", "rt-more.vire", "rt-net.vire", "rt-ws.vire",
     "rt-dns.vire", "elf.vire", "rt-linux.vire", "rt-tls.vire", "rt-tls-pe.vire",
-    "rt-crypto.vire",
+    "rt-tls-elf.vire", "rt-crypto.vire",
     "rt-tls-pe-blob.txt", "rt-tls-pe-pins.txt", "rt-tls-pe-fixes.txt",
+    "rt-tls-elf-blob.txt", "rt-tls-elf-pins.txt", "rt-tls-elf-fixes.txt",
     "rt-net-blob.txt", "rt-net-pins.txt", "rt-net-fixes.txt",
     "rt-net-json-blob.txt", "rt-net-json-pins.txt", "rt-net-json-fixes.txt",
-    "rt-net-r4-blob.txt", "rt-net-r4-pins.txt", "rt-net-r4-fixes.txt"
+    "rt-net-r4-blob.txt", "rt-net-r4-pins.txt", "rt-net-r4-fixes.txt",
+    "rt-more-blob.txt", "rt-more-pins.txt", "rt-more-fixes.txt", "rt-more-names.txt"
 )) {
     Copy-Item (Join-Path $Root "src/$leaf") (Join-Path $Src $leaf) -Force
 }
@@ -120,10 +122,14 @@ $pairs = @(
     @("src/rt-linux.vire", "data/src/rt-linux.vire"),
     @("src/rt-tls.vire", "data/src/rt-tls.vire"),
     @("src/rt-tls-pe.vire", "data/src/rt-tls-pe.vire"),
+    @("src/rt-tls-elf.vire", "data/src/rt-tls-elf.vire"),
     @("src/rt-crypto.vire", "data/src/rt-crypto.vire"),
     @("src/rt-tls-pe-blob.txt", "data/src/rt-tls-pe-blob.txt"),
     @("src/rt-tls-pe-pins.txt", "data/src/rt-tls-pe-pins.txt"),
     @("src/rt-tls-pe-fixes.txt", "data/src/rt-tls-pe-fixes.txt"),
+    @("src/rt-tls-elf-blob.txt", "data/src/rt-tls-elf-blob.txt"),
+    @("src/rt-tls-elf-pins.txt", "data/src/rt-tls-elf-pins.txt"),
+    @("src/rt-tls-elf-fixes.txt", "data/src/rt-tls-elf-fixes.txt"),
     @("src/rt-net-blob.txt", "data/src/rt-net-blob.txt"),
     @("src/rt-net-pins.txt", "data/src/rt-net-pins.txt"),
     @("src/rt-net-fixes.txt", "data/src/rt-net-fixes.txt"),
@@ -132,7 +138,11 @@ $pairs = @(
     @("src/rt-net-json-fixes.txt", "data/src/rt-net-json-fixes.txt"),
     @("src/rt-net-r4-blob.txt", "data/src/rt-net-r4-blob.txt"),
     @("src/rt-net-r4-pins.txt", "data/src/rt-net-r4-pins.txt"),
-    @("src/rt-net-r4-fixes.txt", "data/src/rt-net-r4-fixes.txt")
+    @("src/rt-net-r4-fixes.txt", "data/src/rt-net-r4-fixes.txt"),
+    @("src/rt-more-blob.txt", "data/src/rt-more-blob.txt"),
+    @("src/rt-more-pins.txt", "data/src/rt-more-pins.txt"),
+    @("src/rt-more-fixes.txt", "data/src/rt-more-fixes.txt"),
+    @("src/rt-more-names.txt", "data/src/rt-more-names.txt")
 )
 foreach ($pair in $pairs) {
     $ha = (Get-FileHash -Algorithm SHA256 (Join-Path $Root $pair[0])).Hash
@@ -164,7 +174,10 @@ $r = Invoke-Bounded -Name "gen1_host" -TimeoutSec 1800 -FilePath "dotnet" -Argum
 if ($savedBudget) { $env:VIRE_BUDGET = $savedBudget }
 if ($r.StdOut -notmatch "compiled") { throw "gen1_host missing compiled" }
 Convert-HexToExe $gen1Hex $gen1Exe
-Write-Output ("gen1_exe_bytes " + (Get-Item $gen1Exe).Length)
+$gen1Len = (Get-Item $gen1Exe).Length
+Write-Output ("gen1_exe_bytes " + $gen1Len)
+$gen1Cap = 999424
+if ($gen1Len -gt $gen1Cap) { throw "FAIL gen1 PE $gen1Len > $gen1Cap" }
 try { Unblock-File -Path $gen1Exe } catch { }
 Start-Sleep -Seconds 2
 try {

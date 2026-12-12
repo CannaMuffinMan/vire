@@ -102,17 +102,24 @@ sealed class CompiledMachine
         return Call(name, args, 1, 1);
     }
 
+    bool RouteReplyContract()
+    {
+        Dictionary<string, object> routeFn = (Dictionary<string, object>)funcs["route"];
+        return ((List<object>)routeFn["params"]).Count >= 4;
+    }
+
     internal void ListenCore(int port, int line, CancellationToken stop)
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
-        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p);
+        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, RouteReplyContract());
     }
 
     internal void ListenCoreTls(int port, int line, CancellationToken stop, string certPath, string keyPath)
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
         X509Certificate2 cert = VireTls.LoadPemPair(certPath, keyPath, line, 1);
-        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert);
+        try { VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert, RouteReplyContract()); }
+        finally { VireTls.ReleaseListenCertificate(cert); }
     }
 
     public object Call(string name, List<object> args, int line, int col)
@@ -321,7 +328,7 @@ sealed class CompiledMachine
             string called = (string)expr[1];
             object found;
             if (env.TryGetValue(called, out found)) return found;
-            if (called == "args" || called == "bytes" || called == "now" || called == "ticks" || called == "linux" || called == "term" || called == "screen" || called == "show" || called == "marks" || called == "clear")
+            if (called == "args" || called == "bytes" || called == "now" || called == "ticks" || called == "linux" || called == "clock_unix" || called == "term" || called == "screen" || called == "show" || called == "marks" || called == "clear")
                 return Builtin(called, new List<object>(), AsLine(expr), AsCol(expr));
             if (funcs.ContainsKey(called))
             {
@@ -521,7 +528,21 @@ sealed class CompiledMachine
         if (name == "bytes") return new List<object>();
         if (name == "now") return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         if (name == "ticks") return Machine.ClockTicks();
+        if (name == "clock_unix")
+        {
+            long raw = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (raw < 1) return 1;
+            if (raw > int.MaxValue) return int.MaxValue;
+            return (int)raw;
+        }
         if (name == "linux") return OperatingSystem.IsLinux();
+        if (name == "getenv")
+        {
+            if (args.Count != 1) throw new VireError("getenv takes 1 values, got " + args.Count, line, col);
+            string key = args[0] as string;
+            if (key == null) throw new VireError("getenv needs text", line, col);
+            return Environment.GetEnvironmentVariable(key) ?? "";
+        }
         if (name == "halt")
         {
             int code = 1;
@@ -614,6 +635,11 @@ sealed class CompiledMachine
         {
             if (args.Count != 2) throw new VireError("hmac takes 2 values, got " + args.Count, line, col);
             return Program.HmacSha256(args[0], args[1], line, col);
+        }
+        if (name == "os_random")
+        {
+            if (args.Count != 1) throw new VireError("os_random takes 1 values, got " + args.Count, line, col);
+            return Program.OsRandomBytes(args[0], line, col);
         }
         if (name == "chr")
         {
@@ -789,6 +815,16 @@ sealed class CompiledMachine
             if (url == null || !(url.StartsWith("https://") || url.StartsWith("http://")))
                 throw new VireError("fetch needs an http or https address", line, col);
             try { return VireNet.SendWeb(HttpMethod.Get, url, null, line, col); }
+            catch (VireError) { throw; }
+            catch (Exception) { throw new VireError("could not fetch that address", line, col); }
+        }
+        if (name == "fetch_bytes")
+        {
+            if (args.Count != 1) throw new VireError("fetch_bytes takes 1 values, got " + args.Count, line, col);
+            string rawUrl = args[0] as string;
+            if (rawUrl == null || !(rawUrl.StartsWith("https://") || rawUrl.StartsWith("http://")))
+                throw new VireError("fetch_bytes needs an http or https address", line, col);
+            try { return VireNet.SendWebBytes(HttpMethod.Get, rawUrl, line, col); }
             catch (VireError) { throw; }
             catch (Exception) { throw new VireError("could not fetch that address", line, col); }
         }
@@ -994,7 +1030,7 @@ sealed class CompiledMachine
         {
             if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line, col);
             int port = Machine.RequirePort(args[0], line);
-            VireListen.WithCancel(port, line, root, DispatchRoute, Show, p => ListenPort = p);
+            VireListen.WithCancel(port, line, root, DispatchRoute, Show, p => ListenPort = p, RouteReplyContract());
             return null;
         }
         if (name == "connect")
@@ -1047,7 +1083,8 @@ sealed class CompiledMachine
             if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line, col);
             int tlsPort = Machine.RequirePort(args[0], line);
             X509Certificate2 cert = VireTls.LoadPemPair(Safe(args[1], line, col), Safe(args[2], line, col), line, col);
-            VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert);
+            try { VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert, RouteReplyContract()); }
+            finally { VireTls.ReleaseListenCertificate(cert); }
             return null;
         }
         if (name == "tls_send")
@@ -1064,6 +1101,16 @@ sealed class CompiledMachine
         {
             if (args.Count != 1) throw new VireError("tls_close takes 1 values, got " + args.Count, line, col);
             return VireTls.CloseHandle(args[0], tcp, line, col);
+        }
+        if (name == "tls_peer_cert")
+        {
+            if (args.Count != 1) throw new VireError("tls_peer_cert takes 1 values, got " + args.Count, line, col);
+            return VireTls.PeerCert(args[0], tcp, line, col);
+        }
+        if (name == "tls_end_point")
+        {
+            if (args.Count != 1) throw new VireError("tls_end_point takes 1 values, got " + args.Count, line, col);
+            return VireTls.EndPoint(args[0], line, col);
         }
         if (name == "line")
         {
@@ -1147,9 +1194,6 @@ sealed class CompiledMachine
             termOps.Clear();
             return 0;
         }
-        if (name == "serve")
-            // TODO(VIRE-FINISH-NOW): drop the serve name once guests no longer call it
-            throw new VireError("serve was removed; use listen", line, col);
         throw new VireError("compiled builtin missing: " + name, line, col);
     }
 

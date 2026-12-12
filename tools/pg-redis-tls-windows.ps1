@@ -1,11 +1,12 @@
-# TODO(VIRE-FINISH-NOW): CouchStation 50f01259 PE tls_wrap ping missing PONG. Packed PE tls_wrap (pre-cleanup c813695).
-# Native PE Postgres/Redis TLS through SChannel for CouchStation.
+# GHA native-pg-redis-tls-windows on 53381573: PE tls_wrap ping returned PONG. Do not reopen wrap codegen.
+# Native PE Postgres/Redis TLS through SChannel for Windows proof PC.
 # Loopback 127.0.0.1 only. Throwaway test CA. Caps 32MB / 100000 / 5M.
 # Linux agents cannot execute PE; this script is the Windows execute proof.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
 . (Join-Path $PSScriptRoot "native-host-info.ps1")
+$script:cngBefore = Snapshot-UserCngKeys
 $env:VIRE_BUDGET = "5000000"
 $env:VIRE_HEADLESS = "1"
 $Data = Join-Path $Root "data"
@@ -16,7 +17,7 @@ $FailBeforeSha = "1328b737d5d121cf5f898cb13e86a26d9f5f772f"
 $AfterSha = (git rev-parse HEAD).Trim()
 Write-Output "fail_before_sha $FailBeforeSha"
 Write-Output "pass_after_sha $AfterSha"
-Write-Output "pg_redis_tls_residual no SCRAM-SHA-256-PLUS no RESP3; PE execute is CouchStation-only"
+Write-Output "pg_redis_tls_residual no SCRAM-SHA-256-PLUS no RESP3; PE execute is Windows proof PC-only"
 Write-VireHostInfo
 
 function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
@@ -104,7 +105,7 @@ if (Get-Variable -Name IsWindows -ErrorAction SilentlyContinue) {
     if ($IsWindows) { $OnWindows = $true }
 }
 if (-not $OnWindows) {
-    Write-Output "pe_execute_skipped linux agent cannot run PE; CouchStation must run this script"
+    Write-Output "pe_execute_skipped linux agent cannot run PE; Windows proof PC must run this script"
     Write-Output "PASS_AFTER compile-only: wrap/pg/redis PE import SChannel"
     Write-Output "pg_redis_tls_windows compile_ok"
     exit 0
@@ -127,6 +128,10 @@ define main
   tls_send with h, "PING"
   let got be tls_recv with h, 16
   tls_close with h
+  if got != "PONG"
+    say "FAIL wrap " + got
+    halt with 1
+  end
   say got
 end
 "@
@@ -137,8 +142,12 @@ if ($code -ne 0) { throw "PE wrap-run compile failed" }
 $env:VIRE_BUDGET = "5000000"
 Convert-HexToExe (Join-Path $Data "pg-redis-wrap-run.hex") (Join-Path $Data "pg-redis-wrap-run.exe")
 $wrapOut = & (Join-Path $Data "pg-redis-wrap-run.exe")
+$wrapCode = $LASTEXITCODE
 Write-Output $wrapOut
-if ("$wrapOut" -notmatch "PONG") { throw "PE tls_wrap ping missing PONG" }
+Write-Output "wrap_pe_exit $wrapCode"
+Write-Output ("wrap_pe_status_hex 0x{0:X8}" -f $wrapCode)
+if ("$wrapOut" -match "schannel_status 0x([0-9A-Fa-f]+)") { Write-Output ("wrap_pe_schannel_status 0x" + $Matches[1]) }
+if ("$wrapOut" -notmatch "PONG") { throw "PE tls_wrap ping missing PONG (exit $wrapCode)" }
 Write-Output "pe_tls_wrap_ping_ok"
 
 $bad = @"
@@ -182,6 +191,7 @@ Write-Output "pe_untrusted_ca_fail_closed"
             try { $echoProc.Kill() } catch { }
         }
     } catch { }
+    Forget-NewUserCngKeys $script:cngBefore "pg-redis-tls"
 }
 Write-Output "PASS_AFTER at $AfterSha PE wrap/pg/redis import SChannel; wrap ping; hostname mismatch and untrusted CA fail closed"
 Write-Output "pg_redis_tls_windows ok"

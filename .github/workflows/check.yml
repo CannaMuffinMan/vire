@@ -32,35 +32,127 @@ jobs:
           dotnet-version: 10.0.x
       - name: host C and Java toolchains
         run: sudo apt-get update && sudo apt-get install -y gcc clang mingw-w64 default-jdk-headless
+      - run: python3 -m pip install --user -q unicorn
       - run: dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release --nologo
-      - run: dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release --nologo --no-build --filter "FullyQualifiedName~HostCheckThenOpenToctouFailBeforePassAfter|FullyQualifiedName~LinuxWritableZoneCompareIsCaseSensitive|FullyQualifiedName~F13_ArenaCheckUsesOneMegHeaderReserves|FullyQualifiedName~F8_EmitU8WrapsToAnd255|FullyQualifiedName~HardLinkCannotRewriteDepsLock" --logger "console;verbosity=detailed"
+      - run: dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release --nologo --no-build --filter "FullyQualifiedName~HostCheckThenOpenToctouFailBeforePassAfter|FullyQualifiedName~LinuxWritableZoneCompareIsCaseSensitive|FullyQualifiedName~F13_ArenaCheckUsesOneMegHeaderReserves|FullyQualifiedName~F8_EmitU8WrapsToAnd255|FullyQualifiedName~HardLinkCannotRewriteDepsLock|FullyQualifiedName~ProcessCtrlCExitsCleanAndReleasesListenSocketFailBeforePassAfter|FullyQualifiedName~CancelBeforeBeginAcceptReleasesListenerWithoutThrowingFailBeforePassAfter|FullyQualifiedName~CancelWithCompletedAcceptClosesTcpClientFailBeforePassAfter" --logger "console;verbosity=detailed"
+      - name: portal redirect Location ELF
+        run: bash tools/portal-location-diff.sh
   tracked-binaries:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
       - run: bash tools/check-tracked-binaries.sh
+      - run: bash tools/check-no-private-brand.sh
+  pstack-models:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
+      - run: bash tools/check-pstack-models.sh
   image:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
       - run: docker build -t vire .
       - run: docker run --rm vire tests.vire
-  selfhost:
+  selfhost-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
         with:
           fetch-depth: 0
+      - run: bash tools/selfhost-coverage-diff.sh
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: 10.0.x
-      - run: dotnet build vire.csproj -c Release
+      - name: unicorn for the compiler cache key
+        run: python3 -m pip install --user -q unicorn
+      - id: key
+        run: echo "key=vire-selfhost-c-$(bash tools/selfhost-compiler-key.sh)" >> "$GITHUB_OUTPUT"
+      - id: compiler-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            bin/Release/net10.0
+            selfhost-cache
+          key: ${{ steps.key.outputs.key }}
+      - name: Build compiler on cache miss
+        if: steps.compiler-cache.outputs.cache-hit != 'true'
+        run: bash tools/selfhost-compiler-build.sh
+      - name: Verify compiler cache
+        run: bash tools/selfhost-compiler-verify.sh
+      - name: gen1 ELF and PE file cap
+        run: bash tools/gen1-size-cap.sh
+      - name: Save compiler cache
+        if: steps.compiler-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            bin/Release/net10.0
+            selfhost-cache
+          key: ${{ steps.key.outputs.key }}
       - run: bash tools/selfhost-check.sh
       - run: bash tools/native-arena-check.sh
       - run: bash tools/native-sec-emu-check.sh
       - run: bash tools/l1-residuals-check.sh
       - run: bash tools/gen2-emitfix-if-check.sh
-      - run: bash tools/native-gc-kind-check.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: selfhost-compiler
+          path: bin/Release/net10.0
+          if-no-files-found: error
+  selfhost-shard:
+    needs: selfhost-build
+    runs-on: ubuntu-latest
+    # Planned heaviest shard is 1400s from run 47514221841 weights. 90 fails a stuck emu.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+      - run: python3 -m pip install --user -q unicorn
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: selfhost-compiler
+          path: bin/Release/net10.0
+      - name: native gc-kind shard
+        env:
+          VIRE_GC_SHARD: ${{ matrix.shard }}
+          VIRE_GC_SHARDS: ${{ strategy.job-total }}
+          VIRE_GC_RAN_FILE: ran.txt
+        run: bash tools/native-gc-kind-check.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: selfhost-ran-${{ matrix.shard }}
+          path: ran.txt
+          if-no-files-found: error
+  selfhost:
+    needs: [selfhost-build, selfhost-shard]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Require the build and every shard
+        run: |
+          echo "selfhost-build ${{ needs.selfhost-build.result }}"
+          echo "selfhost-shard ${{ needs.selfhost-shard.result }}"
+          test "${{ needs.selfhost-build.result }}" = success
+          test "${{ needs.selfhost-shard.result }}" = success
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: selfhost-ran-*
+          path: selfhost-ran
+          merge-multiple: false
+      - run: bash tools/selfhost-coverage-diff.sh selfhost-ran
   selfhost-windows:
     runs-on: windows-latest
     steps:
@@ -81,13 +173,19 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet build vire.csproj -c Release
       - run: pwsh -File tools/native-hello-handoff.ps1
-      - run: dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release --nologo --filter "FullyQualifiedName~HostCheckThenOpenToctouFailBeforePassAfter" --logger "console;verbosity=detailed"
+      - run: dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release --nologo --filter "FullyQualifiedName~HostCheckThenOpenToctouFailBeforePassAfter|FullyQualifiedName~TlsListenDisposeLeavesNoPersistedPrivateKey|FullyQualifiedName~ReleaseOtherListenCertKeepsLoadedKeyFailBeforePassAfter|FullyQualifiedName~ListenDisposeReturnsKeyMapsToBaselineFailBeforePassAfter|FullyQualifiedName~CancelBeforeBeginAcceptReleasesListenerWithoutThrowingFailBeforePassAfter|FullyQualifiedName~CancelWithCompletedAcceptClosesTcpClientFailBeforePassAfter|FullyQualifiedName~ProcessCtrlCExitsCleanAndReleasesListenSocketFailBeforePassAfter|FullyQualifiedName~F6_CrashLogAndRipMatchOnWindowsPe" --logger "console;verbosity=detailed"
+      - name: signal-listen-blocked-accept
+        run: pwsh -File tools/signal-listen-windows.ps1
+      - name: PE tls_listen SChannel
+        run: pwsh -File tools/tls-schannel-windows.ps1
       - run: pwsh -File tools/native-sec-windows.ps1
       - run: pwsh -File tools/native-smoke.ps1
       - run: pwsh -File tools/native-oom.ps1
       - run: pwsh -File tools/native-gc-loop-proof.ps1
       - run: pwsh -File tools/schema-prove-windows.ps1
       - run: pwsh -File tools/native-tcp-windows.ps1
+      - name: portal redirect Location PE
+        run: pwsh -File tools/portal-location-windows.ps1
       - run: pwsh -File tools/native-list-cap-proof.ps1
   native-selfhost-windows:
     runs-on: windows-latest
@@ -97,6 +195,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet build vire.csproj -c Release
+      - name: gen1 PE file cap
+        run: pwsh -File tools/gen1-size-cap.ps1
       - name: bounded native selfhost
         run: pwsh -File tools/native-selfhost-handoff.ps1
   native-pg-windows:
@@ -116,6 +216,37 @@ jobs:
         run: pwsh -File tools/pg-prove-windows.ps1
       - name: pin 5b10ea5f reachable for FAIL_BEFORE worktree
         run: git merge-base --is-ancestor 5b10ea5fa5eea46859f17a52b36037d9d088c01d HEAD
+  native-pg16-linux:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vire
+          POSTGRES_PASSWORD: ThrowawayVireCi1
+          POSTGRES_DB: vire
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vire -d vire"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: vire
+      PGDATABASE: vire
+      PGPASSWORD: ThrowawayVireCi1
+      PG_TLS_PORT: "5433"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1 (tag v4)
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build vire.csproj -c Release
+      - name: PostgreSQL 16 SCRAM TLS native prove
+        run: bash tools/pg-prove-pg16.sh
   native-pg-tls-windows:
     runs-on: windows-latest
     env:

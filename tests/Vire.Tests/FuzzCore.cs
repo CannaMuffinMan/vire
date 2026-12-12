@@ -65,6 +65,14 @@ static class FuzzCore
         if (target == "builtins") return baseSeed + 102;
         if (target == "gc") return baseSeed + 103;
         if (target == "path") return baseSeed + 104;
+        if (target == "http") return baseSeed + 105;
+        if (target == "json") return baseSeed + 106;
+        if (target == "dns") return baseSeed + 107;
+        if (target == "token") return baseSeed + 108;
+        if (target == "caps") return baseSeed + 109;
+        if (target == "redis") return baseSeed + 110;
+        if (target == "pg") return baseSeed + 111;
+        if (target == "tls") return baseSeed + 112;
         return baseSeed;
     }
 

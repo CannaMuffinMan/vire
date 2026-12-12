@@ -190,7 +190,11 @@ static class VireThreads
 
     public static void Say(string text)
     {
-        lock (SayLock) Console.WriteLine(text);
+        lock (SayLock)
+        {
+            Console.Out.Write(text);
+            Console.Out.Write('\n');
+        }
     }
 
     public static object Copy(object value)
@@ -315,6 +319,11 @@ static class ListenHooks
     internal static string BindMode;
     internal static string Token;
     internal static string BlockToken;
+    internal static Action BeforeBeginAccept;
+    internal static Action BeforeAcceptWait;
+    internal static Action BeforeAcceptDecision;
+    internal static int CancelAcceptsEnded;
+    internal static int CancelAcceptsUnclosed;
 
     internal static void Reset()
     {
@@ -323,6 +332,11 @@ static class ListenHooks
         BindMode = null;
         Token = null;
         BlockToken = null;
+        BeforeBeginAccept = null;
+        BeforeAcceptWait = null;
+        BeforeAcceptDecision = null;
+        CancelAcceptsEnded = 0;
+        CancelAcceptsUnclosed = 0;
     }
 }
 
@@ -372,14 +386,14 @@ sealed class Machine
 
     static readonly HashSet<string> Builtins = new HashSet<string>(new string[] {
         "length", "push", "text", "number", "ask", "read", "write", "slice", "keys", "has", "kind", "join",
-        "abs", "min", "max", "lower", "upper", "split", "find", "span", "drop", "sort", "escape", "serve",
+        "abs", "min", "max", "lower", "upper", "split", "find", "span", "drop", "sort", "escape",
         "files", "json", "parse", "now", "ticks", "fetch", "post", "open", "line", "field", "button", "value", "show", "place", "mark",
         "sheet", "ink", "stroke", "fill", "dot", "watch", "term", "screen", "marks",
         "replace", "begins", "ends", "exists", "folders", "erase", "copy", "append",
         "round", "pick", "clear", "hash", "digest", "hmac", "hex", "chr", "seal", "run", "sources", "args", "bytes", "listen", "halt", "foreign", "build", "idiv", "extend", "shl8",
         "connect", "send", "recv", "close", "resolve",
-        "tls_connect", "tls_wrap", "tls_listen", "tls_send", "tls_recv", "tls_close",
-        "start", "wait", "result", "linux"
+        "tls_connect", "tls_wrap", "tls_listen", "tls_send", "tls_recv", "tls_close", "tls_peer_cert", "tls_end_point",
+        "start", "wait", "result", "linux", "getenv", "clock_unix", "os_random", "fetch_bytes"
     });
 
     public Machine(Dictionary<string, Func> funcs, string root)
@@ -601,7 +615,7 @@ sealed class Machine
     object Builtin(string name, List<object> args, int line, int col)
     {
         int need = 1;
-        if (name == "now" || name == "ticks" || name == "show" || name == "term" || name == "screen" || name == "marks" || name == "clear" || name == "args" || name == "bytes" || name == "linux") need = 0;
+        if (name == "now" || name == "ticks" || name == "show" || name == "term" || name == "screen" || name == "marks" || name == "clear" || name == "args" || name == "bytes" || name == "linux" || name == "clock_unix") need = 0;
         if (name == "wait" || name == "result") need = 1;
         if (name == "start")
         {
@@ -616,7 +630,6 @@ sealed class Machine
         if (name == "ink" || name == "dot" || name == "replace") need = 3;
         if (name == "stroke" || name == "fill") need = 4;
         if (name == "mark") need = 5;
-        if (name == "serve" || name == "escape") need = 1;
         if (name == "slice") need = 3;
         if (args.Count != need) throw new VireError(name + " takes " + need + " values, got " + args.Count, line, col);
         if (name == "length")
@@ -756,12 +769,15 @@ sealed class Machine
             string certPath = SafePath(args[1], line, col);
             string keyPath = SafePath(args[2], line, col);
             X509Certificate2 cert = VireTls.LoadPemPair(certPath, keyPath, line, col);
-            VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert);
+            try { VireListen.WithCancel(tlsPort, line, root, DispatchRoute, Show, p => ListenPort = p, cert, funcs["route"].Params.Count >= 4); }
+            finally { VireTls.ReleaseListenCertificate(cert); }
             return null;
         }
         if (name == "tls_send") return VireTls.SendAll(args[0], args[1], tcp, line, col);
         if (name == "tls_recv") return VireTls.RecvBound(args[0], args[1], tcp, line, col);
         if (name == "tls_close") return VireTls.CloseHandle(args[0], tcp, line, col);
+        if (name == "tls_peer_cert") return VireTls.PeerCert(args[0], tcp, line, col);
+        if (name == "tls_end_point") return VireTls.EndPoint(args[0], line, col);
         if (name == "kind") return KindOf(args[0]);
         if (name == "foreign") return VireForeign.CallProgram(root, args, line, col);
         if (name == "build") return VireBuild.Compile(root, args[0], args[1], line, col);
@@ -779,6 +795,7 @@ sealed class Machine
         }
         if (name == "digest") return Program.Sha256Bytes(args[0], line, col);
         if (name == "hmac") return Program.HmacSha256(args[0], args[1], line, col);
+        if (name == "os_random") return Program.OsRandomBytes(args[0], line, col);
         if (name == "seal")
         {
             string raw = args[0] as string;
@@ -893,9 +910,6 @@ sealed class Machine
             if (raw == null) raw = Show(args[0]);
             return raw.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
         }
-        if (name == "serve")
-            // TODO(VIRE-FINISH-NOW): drop the serve name from Builtins once guests no longer call it
-            throw new VireError("serve was removed; use listen", line, col);
         if (name == "files")
         {
             string path = SafePath(args[0], line, col);
@@ -928,13 +942,35 @@ sealed class Machine
         }
         if (name == "now") return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         if (name == "ticks") return ClockTicks();
+        if (name == "clock_unix")
+        {
+            long raw = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (raw < 1) return 1;
+            if (raw > int.MaxValue) return int.MaxValue;
+            return (int)raw;
+        }
         if (name == "linux") return OperatingSystem.IsLinux();
+        if (name == "getenv")
+        {
+            string key = args[0] as string;
+            if (key == null) throw new VireError("getenv needs text", line, col);
+            return Environment.GetEnvironmentVariable(key) ?? "";
+        }
         if (name == "fetch")
         {
             string url = args[0] as string;
             if (url == null || !(url.StartsWith("https://") || url.StartsWith("http://")))
                 throw new VireError("fetch needs an http or https address", line, col);
             try { return VireNet.SendWeb(HttpMethod.Get, url, null, line, col); }
+            catch (VireError) { throw; }
+            catch (Exception) { throw new VireError("could not fetch that address", line, col); }
+        }
+        if (name == "fetch_bytes")
+        {
+            string url = args[0] as string;
+            if (url == null || !(url.StartsWith("https://") || url.StartsWith("http://")))
+                throw new VireError("fetch_bytes needs an http or https address", line, col);
+            try { return VireNet.SendWebBytes(HttpMethod.Get, url, line, col); }
             catch (VireError) { throw; }
             catch (Exception) { throw new VireError("could not fetch that address", line, col); }
         }
@@ -1412,20 +1448,21 @@ sealed class Machine
     void Listen(int port, int line)
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
-        VireListen.WithCancel(port, line, root, DispatchRoute, Show, p => ListenPort = p);
+        VireListen.WithCancel(port, line, root, DispatchRoute, Show, p => ListenPort = p, funcs["route"].Params.Count >= 4);
     }
 
     internal void ListenCore(int port, int line, CancellationToken stop)
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
-        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p);
+        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, funcs["route"].Params.Count >= 4);
     }
 
     internal void ListenCoreTls(int port, int line, CancellationToken stop, string certPath, string keyPath)
     {
         if (!funcs.ContainsKey("route")) throw new VireError("listen needs define route with method, path, body", line);
         X509Certificate2 cert = VireTls.LoadPemPair(certPath, keyPath, line, 1);
-        VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert);
+        try { VireListen.Run(port, line, stop, root, DispatchRoute, Show, p => ListenPort = p, cert, funcs["route"].Params.Count >= 4); }
+        finally { VireTls.ReleaseListenCertificate(cert); }
     }
 
     object DispatchRoute(string method, string path, string body, string head, int line, out int maxOutput)
@@ -1639,7 +1676,7 @@ sealed class Machine
         if (kind == "var")
         {
             string name = (string)tree[1];
-            if (!env.Has(name) && (name == "term" || name == "screen" || name == "show" || name == "marks" || name == "clear" || name == "args" || name == "bytes" || name == "ticks" || name == "linux"))
+            if (!env.Has(name) && (name == "term" || name == "screen" || name == "show" || name == "marks" || name == "clear" || name == "args" || name == "bytes" || name == "ticks" || name == "linux" || name == "clock_unix"))
                 return Builtin(name, new List<object>(), line, col);
             if (!env.Has(name) && funcs.ContainsKey(name) && funcs[name].Params.Count == 0)
                 return Call(name, new List<object>(), line, col);
@@ -2944,6 +2981,11 @@ internal static class HttpWire
         string path = bits[1];
         int queryAt = path.IndexOf('?');
         if (queryAt >= 0) path = path.Substring(0, queryAt);
+        if (path.Length == 0)
+        {
+            Fail(result, 400, "bad request");
+            return result;
+        }
         result.Path = path;
         result.Head = head;
         result.BodyAt = headerEnd + 4;
@@ -3062,6 +3104,16 @@ sealed class Program
         List<object> list = new List<object>(raw.Length);
         for (int i = 0; i < raw.Length; i++) list.Add((int)raw[i]);
         return list;
+    }
+
+    internal static List<object> OsRandomBytes(object value, int line, int col)
+    {
+        if (!(value is int)) throw new VireError("os_random needs a whole number", line, col);
+        int n = (int)value;
+        if (n < 1 || n > 256) throw new VireError("os_random needs 1 to 256 bytes", line, col);
+        byte[] raw = new byte[n];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(raw);
+        return IntBytes(raw);
     }
 
     internal static List<object> Sha256Bytes(object value, int line, int col)
@@ -3240,7 +3292,7 @@ sealed class Program
 
     public static bool HeaderTokenMatches(string head, string expected)
     {
-        return HeaderSecretMatches(head, "X-FCG-Token", null, expected);
+        return HeaderSecretMatches(head, "X-Api-Token", null, expected);
     }
 
     public static bool HeaderBearerMatches(string head, string expected)
@@ -3272,17 +3324,19 @@ sealed class Program
             else
                 provided = "";
         }
-        byte[] left = new byte[256];
-        byte[] right = new byte[256];
         byte[] given = Encoding.UTF8.GetBytes(provided ?? "");
         byte[] want = Encoding.UTF8.GetBytes(expected);
-        int copyGiven = given.Length > left.Length ? left.Length : given.Length;
-        int copyWant = want.Length > right.Length ? right.Length : want.Length;
-        Buffer.BlockCopy(given, 0, left, 0, copyGiven);
-        Buffer.BlockCopy(want, 0, right, 0, copyWant);
+        int n = given.Length;
+        int m = want.Length;
+        int lim = n > m ? n : m;
         int diff = hits == 1 ? 0 : 1;
-        diff |= given.Length ^ want.Length;
-        diff |= CryptographicOperations.FixedTimeEquals(left, right) ? 0 : 1;
+        diff |= n ^ m;
+        for (int i = 0; i < lim; i++)
+        {
+            int a = i < n ? given[i] : 0;
+            int b = i < m ? want[i] : 0;
+            diff |= a ^ b;
+        }
         return diff == 0;
     }
 
@@ -3530,8 +3584,7 @@ sealed class Program
                 machine.UseCompilerLimits();
                 CompilerNote("loaded, running main");
             }
-            List<object> extra = new List<object>();
-            for (int i = 1; i < rest.Length; i++) extra.Add(rest[i]);
+            List<object> extra = GuestArgsFromCommandLine(program, rest);
             machine.UseArgs(extra);
             machine.Run();
             if (hostCompiler)
@@ -3554,6 +3607,62 @@ sealed class Program
                 Console.Error.WriteLine("vire: internal error (" + ex.GetType().Name + ")");
             return 3;
         }
+    }
+
+    static List<object> GuestArgsFromCommandLine(string program, string[] rest)
+    {
+        List<object> extra = new List<object>();
+        if (string.Equals(Environment.GetEnvironmentVariable("OS"), "Windows_NT", StringComparison.Ordinal))
+        {
+            string cmd = Environment.CommandLine ?? "";
+            string file = Path.GetFileName(program);
+            int at = cmd.IndexOf(program, StringComparison.OrdinalIgnoreCase);
+            if (at < 0) at = cmd.IndexOf(program.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
+            if (at < 0) at = cmd.IndexOf(program.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
+            if (at < 0 && !string.IsNullOrEmpty(file)) at = cmd.IndexOf(file, StringComparison.OrdinalIgnoreCase);
+            if (at >= 0)
+            {
+                int i = at;
+                while (i < cmd.Length && cmd[i] != ' ' && cmd[i] != '\t') i++;
+                while (i < cmd.Length && (cmd[i] == ' ' || cmd[i] == '\t')) i++;
+                while (i < cmd.Length)
+                {
+                    if (cmd[i] == '"')
+                    {
+                        i++;
+                        int start = i;
+                        while (i < cmd.Length && cmd[i] != '"')
+                        {
+                            if (cmd[i] == '\\' && i + 1 < cmd.Length) i++;
+                            i++;
+                        }
+                        extra.Add(UnescapePeQuotes(cmd.Substring(start, i - start)));
+                        if (i < cmd.Length && cmd[i] == '"') i++;
+                    }
+                    else
+                    {
+                        int start = i;
+                        while (i < cmd.Length && cmd[i] != ' ' && cmd[i] != '\t') i++;
+                        extra.Add(cmd.Substring(start, i - start));
+                    }
+                    while (i < cmd.Length && (cmd[i] == ' ' || cmd[i] == '\t')) i++;
+                }
+                return extra;
+            }
+        }
+        for (int i = 1; i < rest.Length; i++) extra.Add(rest[i]);
+        return extra;
+    }
+
+    static string UnescapePeQuotes(string raw)
+    {
+        StringBuilder sb = new StringBuilder(raw.Length);
+        for (int i = 0; i < raw.Length; i++)
+        {
+            if (raw[i] == '\\' && i + 1 < raw.Length) { i++; sb.Append(raw[i]); continue; }
+            sb.Append(raw[i]);
+        }
+        return sb.ToString();
     }
 
     static string[] StripKeyFile(string[] args, out string keyFile)

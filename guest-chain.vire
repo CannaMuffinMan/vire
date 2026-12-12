@@ -1,6 +1,5 @@
-~ Native FCG GET /chain + POST /block. Same rules as api/fcgcpa.vire.
 ~ POST /block parses the request body with builtin parse (listen+parse is fixed).
-~ Write auth is packed listen Bearer (FCG_BLOCK_TOKEN / FCG_API_TOKEN), not this route.
+~ Write auth is packed listen Bearer (VIRE_AUTH_TOKEN / VIRE_API_TOKEN), not this route.
 ~ Segment files still use find/slice: native parse of ~16KB+ string payload
 ~ is not valid yet, and 64×512KB would exceed the 32MB arena.
 ~ Proof = hash of "[" + text(index) + "," + json(previous) + "," + json(text) + "]"
@@ -501,7 +500,7 @@ define appendBlock with body
   return reply + ",\"proof\":\"" + proof + "\"}"
 end
 
-define route with method, path, body
+define route with method, path, body, head
   if path == "/chain"
     if not (fileHere with "data/chain/head.json")
       bootChain

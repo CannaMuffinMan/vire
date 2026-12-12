@@ -37,8 +37,7 @@ while True:
     while i < len(data) and data[i] != 0:
         i += 1 + data[i]
     i += 1
-    qname = data[12:i]
-    ans += qname + bytes([0, 1, 0, 1, 0, 0, 0, 0, 0, 4, 127, 0, 0, 1])
+    ans += bytes([0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 0, 0, 4, 127, 0, 0, 1])
     s.sendto(ans, addr)
 PY
 DNSPID=$!

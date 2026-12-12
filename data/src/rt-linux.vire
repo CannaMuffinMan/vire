@@ -1,5 +1,7 @@
 ~ Linux x86-64 syscall shims. Win64 callers, raw syscalls, no libc.
 
+use "src/rt-signal.vire"
+
 define emitLeaRdi with image, fixes, name
   let image be emitHex with image, "488d3d"
   let image be emitRel with image, fixes, name
@@ -89,6 +91,51 @@ define emitLinuxRtLinux with image, fixes, labels
   let image be emitHex with image, "e8"
   let image be emitRel with image, fixes, "rt_push_bool"
   let image be emitHex with image, "c9c3"
+  let image be emitElfClockUnix with image, fixes, labels
+  return image
+end
+
+define emitElfClockUnix with image, fixes, labels
+  ~ clock_gettime(CLOCK_REALTIME). Negative rax halts. The ticks counter stays rdtsc.
+  pin with labels, "rt_clock_unix", image
+  let image be emitPro with image
+  let image be emitHex with image, "31ff488d75f0b8"
+  let image be emitU32 with image, 228
+  let image be emitHex with image, "0f054885c00f88"
+  let image be emitRel with image, fixes, "clock_elf_bad"
+  let image be emitHex with image, "488b4df0"
+  let image be emitCallTo with image, fixes, "rt_push_int"
+  let image be emitEpi with image
+  pin with labels, "clock_elf_bad", image
+  let image be emitHex with image, "b9"
+  let image be emitU32 with image, 1
+  let image be emitHex with image, "ff15"
+  let image be emitRel with image, fixes, "iat_ep"
+  let image be emitHex with image, "c3"
+  return image
+end
+
+define emitPeClockUnix with image, fixes, labels
+  ~ GetSystemTimeAsFileTime via iat_gst. FILETIME/1e7 - 11644473600. Never rdtsc.
+  pin with labels, "rt_clock_unix", image
+  let image be emitPro with image
+  let image be emitHex with image, "488d4df0ff15"
+  let image be emitRel with image, fixes, "iat_gst"
+  let image be emitHex with image, "488b45f04831d248b9"
+  let image be emitU64 with image, 10000000
+  let image be emitHex with image, "48f7f148b9"
+  let image be emitU64 with image, 11644473600
+  let image be emitHex with image, "4829c80f88"
+  let image be emitRel with image, fixes, "clock_pe_bad"
+  let image be emitHex with image, "4889c1"
+  let image be emitCallTo with image, fixes, "rt_push_int"
+  let image be emitEpi with image
+  pin with labels, "clock_pe_bad", image
+  let image be emitHex with image, "b9"
+  let image be emitU32 with image, 1
+  let image be emitHex with image, "ff15"
+  let image be emitRel with image, fixes, "iat_ep"
+  let image be emitHex with image, "c3"
   return image
 end
 
@@ -509,6 +556,47 @@ define emitLinuxStubs with image, fixes, labels
   let image be emitU64 with image, 1000000
   let image be emitHex with image, "48f7f1488b55f04869d2e80300004801d0c9c3"
 
+  ~ GetEnvironmentVariableA: scan envp saved at process start. rcx=name, rdx=buf, r8=size.
+  pin with labels, "stub_ev", image
+  let image be emitHex with image, "554889e54883ec3048894df8488955f04c8945e8488b05"
+  let image be emitRel with image, fixes, "envp_ptr"
+  let image be emitHex with image, "4885c00f84"
+  let image be emitRel with image, fixes, "ev_miss"
+  let image be emitHex with image, "488945e0"
+  pin with labels, "ev_walk", image
+  let image be emitHex with image, "488b45e0488b304885f60f84"
+  let image be emitRel with image, fixes, "ev_miss"
+  let image be emitHex with image, "488b7df8"
+  pin with labels, "ev_cmp", image
+  let image be emitHex with image, "0fb60f0fb61684c90f84"
+  let image be emitRel with image, fixes, "ev_eq"
+  let image be emitHex with image, "38d10f85"
+  let image be emitRel with image, fixes, "ev_next"
+  let image be emitHex with image, "48ffc748ffc6e9"
+  let image be emitRel with image, fixes, "ev_cmp"
+  pin with labels, "ev_eq", image
+  let image be emitHex with image, "80fa3d0f85"
+  let image be emitRel with image, fixes, "ev_next"
+  let image be emitHex with image, "48ffc6488b7df0488b4de84885c90f84"
+  let image be emitRel with image, fixes, "ev_miss"
+  let image be emitHex with image, "31c0"
+  pin with labels, "ev_copy", image
+  let image be emitHex with image, "4885c90f84"
+  let image be emitRel with image, fixes, "ev_done"
+  let image be emitHex with image, "0fb616881784d20f84"
+  let image be emitRel with image, fixes, "ev_nul"
+  let image be emitHex with image, "48ffc648ffc7ffc048ffc9e9"
+  let image be emitRel with image, fixes, "ev_copy"
+  pin with labels, "ev_nul", image
+  let image be emitHex with image, "c9c3"
+  pin with labels, "ev_done", image
+  let image be emitHex with image, "c60700c9c3"
+  pin with labels, "ev_next", image
+  let image be emitHex with image, "488345e008e9"
+  let image be emitRel with image, fixes, "ev_walk"
+  pin with labels, "ev_miss", image
+  let image be emitHex with image, "31c0c9c3"
+
   return image
 end
 
@@ -535,22 +623,39 @@ define emitLinuxNetStubs with image, fixes, labels
   let image be emitHex with image, "c3"
 
   pin with labels, "stub_ac", image
+  let image be emitCmpByte with image, fixes, "sig_drain", 0
+  let image be emitJcc with image, fixes, 133, "ac_exit"
   let image be emitHex with image, "89cf4889d64c89c2"
+  pin with labels, "ac_retry", image
   let image be emitSys with image, 43
+  let image be emitHex with image, "4883f8fc"
+  let image be emitJcc with image, fixes, 133, "ac_map"
+  let image be emitCmpByte with image, fixes, "sig_drain", 0
+  let image be emitJcc with image, fixes, 132, "ac_retry"
+  pin with labels, "ac_exit", image
+  let image be emitHex with image, "31c9"
+  let image be emitJmpTo with image, fixes, "stub_ep"
+  pin with labels, "ac_map", image
   let image be emitSysNeg1 with image
   let image be emitHex with image, "c3"
 
   pin with labels, "stub_rv", image
   let image be emitHex with image, "554889e589cf4889d64489c24d89ca"
+  pin with labels, "rv_again", image
   let image be emitHex with image, "4d31c04d31c9"
   let image be emitSys with image, 45
+  let image be emitHex with image, "4883f8fc"
+  let image be emitJcc with image, fixes, 132, "rv_again"
   let image be emitSysNeg1 with image
   let image be emitHex with image, "5dc3"
 
   pin with labels, "stub_sd", image
   let image be emitHex with image, "554889e589cf4889d64489c24d89ca"
+  pin with labels, "sd_again", image
   let image be emitHex with image, "4d31c04d31c9"
   let image be emitSys with image, 44
+  let image be emitHex with image, "4883f8fc"
+  let image be emitJcc with image, fixes, 132, "sd_again"
   let image be emitSysNeg1 with image
   let image be emitHex with image, "5dc3"
 
@@ -612,46 +717,5 @@ define emitLinuxNetStubs with image, fixes, labels
   let image be emitSys with image, 42
   let image be emitSysNeg1 with image
   let image be emitHex with image, "c3"
-
-  ~ GetEnvironmentVariableA: scan envp saved at process start. rcx=name, rdx=buf, r8=size.
-  pin with labels, "stub_ev", image
-  let image be emitHex with image, "554889e54883ec3048894df8488955f04c8945e8488b05"
-  let image be emitRel with image, fixes, "envp_ptr"
-  let image be emitHex with image, "4885c00f84"
-  let image be emitRel with image, fixes, "ev_miss"
-  let image be emitHex with image, "488945e0"
-  pin with labels, "ev_walk", image
-  let image be emitHex with image, "488b45e0488b304885f60f84"
-  let image be emitRel with image, fixes, "ev_miss"
-  let image be emitHex with image, "488b7df8"
-  pin with labels, "ev_cmp", image
-  let image be emitHex with image, "0fb60f0fb61684c90f84"
-  let image be emitRel with image, fixes, "ev_eq"
-  let image be emitHex with image, "38d10f85"
-  let image be emitRel with image, fixes, "ev_next"
-  let image be emitHex with image, "48ffc748ffc6e9"
-  let image be emitRel with image, fixes, "ev_cmp"
-  pin with labels, "ev_eq", image
-  let image be emitHex with image, "80fa3d0f85"
-  let image be emitRel with image, fixes, "ev_next"
-  let image be emitHex with image, "48ffc6488b7df0488b4de84885c90f84"
-  let image be emitRel with image, fixes, "ev_miss"
-  let image be emitHex with image, "31c0"
-  pin with labels, "ev_copy", image
-  let image be emitHex with image, "4885c90f84"
-  let image be emitRel with image, fixes, "ev_done"
-  let image be emitHex with image, "0fb616881784d20f84"
-  let image be emitRel with image, fixes, "ev_nul"
-  let image be emitHex with image, "48ffc648ffc7ffc048ffc9e9"
-  let image be emitRel with image, fixes, "ev_copy"
-  pin with labels, "ev_nul", image
-  let image be emitHex with image, "c9c3"
-  pin with labels, "ev_done", image
-  let image be emitHex with image, "c60700c9c3"
-  pin with labels, "ev_next", image
-  let image be emitHex with image, "488345e008e9"
-  let image be emitRel with image, fixes, "ev_walk"
-  pin with labels, "ev_miss", image
-  let image be emitHex with image, "31c0c9c3"
   return image
 end

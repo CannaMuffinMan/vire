@@ -1,0 +1,55 @@
+use "src/sec-cid-fetch.vire"
+
+define main
+  let url be getenv with "VIRE_CID_URL"
+  let cid be "bafkreich76r6urnhbofedqwaqjo7gi6abkfxuaob5idaqpgedxo4yaarem"
+  let got be cid_fetch with cid, url
+  if (got at 0) != "ok"
+    say "fetch good"
+    halt with 1
+  end
+  let body be got at 1
+  if (length with body) != 3
+    say "fetch len"
+    halt with 1
+  end
+  if (body at 0) != 0
+    say "fetch b0"
+    halt with 1
+  end
+  if (body at 1) != 255
+    say "fetch b1"
+    halt with 1
+  end
+  if (body at 2) != 1
+    say "fetch b2"
+    halt with 1
+  end
+  let bad be cid_fetch with "bafyreifqwkmiw256ojf2zws6tzjeonw6bpd5vza4i22ccpcq4hjv2ts7cm", url
+  if (bad at 0) != "bad"
+    say "fetch kept"
+    halt with 1
+  end
+  if (length with bad) != 2
+    say "fetch leak"
+    halt with 1
+  end
+  if (bad at 1) != "cid"
+    say "fetch reason"
+    halt with 1
+  end
+  let valued be cid_fetch_value with cid, url
+  if (valued at 0) != "ok"
+    say "fetch value"
+    halt with 1
+  end
+  if (length with (valued at 1)) != 3
+    say "fetch value len"
+    halt with 1
+  end
+  if ((valued at 1) at 1) != 255
+    say "fetch value byte"
+    halt with 1
+  end
+  say "CID FETCH pass"
+end

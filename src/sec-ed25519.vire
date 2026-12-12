@@ -1,0 +1,1440 @@
+~ Ed25519 sign and verify. RFC 8032, strict S < L and canonical points.
+~ Field limbs are 16 unsigned 16-bit words, reduced modulo 2^255-19.
+~ Secret branches stay off the ladder and the scalar reduction.
+~ Messages are at most 4096 bytes.
+
+use "src/sec-sha512.vire"
+
+define fe_zero
+  return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+end
+
+define fe_one
+  return [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+end
+
+define fe_p
+  return [65517, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 65535, 32767]
+end
+
+define fe_d
+  return [30883, 4953, 19914, 30187, 55467, 16705, 2637, 112, 59544, 30585, 16505, 36039, 65139, 11119, 27886, 20995]
+end
+
+define fe_I
+  return [41136, 18958, 6951, 50414, 58488, 44335, 6150, 12099, 55207, 15867, 153, 11085, 57099, 20417, 9344, 11139]
+end
+
+define ed_bx
+  return [54554, 36645, 11616, 51542, 42930, 38181, 51040, 26924, 56412, 64982, 57905, 49316, 21502, 52590, 14035, 8553]
+end
+
+define ed_by
+  return [26200, 26214, 26214, 26214, 26214, 26214, 26214, 26214, 26214, 26214, 26214, 26214, 26214, 26214, 26214, 26214]
+end
+
+define sc_L
+  return [54253, 23797, 25370, 22546, 40150, 41719, 63966, 5342, 0, 0, 0, 0, 0, 0, 0, 4096]
+end
+
+define fe_carry_n with acc, n
+  let c be 0
+  let i be 0
+  while i < n
+    let v be (acc at i) + c
+    put (v % 65536) into acc at i
+    let c be idiv with v, 65536
+    let i be i + 1
+  end
+  return c
+end
+
+define fe_csub with a
+  let br be 0
+  let v be (a at 0) + 65536 - 65517 - br
+  let y0 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 1) + 65536 - 65535 - br
+  let y1 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 2) + 65536 - 65535 - br
+  let y2 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 3) + 65536 - 65535 - br
+  let y3 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 4) + 65536 - 65535 - br
+  let y4 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 5) + 65536 - 65535 - br
+  let y5 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 6) + 65536 - 65535 - br
+  let y6 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 7) + 65536 - 65535 - br
+  let y7 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 8) + 65536 - 65535 - br
+  let y8 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 9) + 65536 - 65535 - br
+  let y9 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 10) + 65536 - 65535 - br
+  let y10 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 11) + 65536 - 65535 - br
+  let y11 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 12) + 65536 - 65535 - br
+  let y12 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 13) + 65536 - 65535 - br
+  let y13 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 14) + 65536 - 65535 - br
+  let y14 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let v be (a at 15) + 65536 - 32767 - br
+  let y15 be v % 65536
+  let br be 1 - (idiv with v, 65536)
+  let bit be 1 - br
+  let nb be 1 - bit
+  return [((bit * y0) + (nb * (a at 0))), ((bit * y1) + (nb * (a at 1))), ((bit * y2) + (nb * (a at 2))), ((bit * y3) + (nb * (a at 3))), ((bit * y4) + (nb * (a at 4))), ((bit * y5) + (nb * (a at 5))), ((bit * y6) + (nb * (a at 6))), ((bit * y7) + (nb * (a at 7))), ((bit * y8) + (nb * (a at 8))), ((bit * y9) + (nb * (a at 9))), ((bit * y10) + (nb * (a at 10))), ((bit * y11) + (nb * (a at 11))), ((bit * y12) + (nb * (a at 12))), ((bit * y13) + (nb * (a at 13))), ((bit * y14) + (nb * (a at 14))), ((bit * y15) + (nb * (a at 15)))]
+end
+
+define fe_finish with a
+  let x be fe_csub with a
+  let x be fe_csub with x
+  let x be fe_csub with x
+  let x be fe_csub with x
+  return x
+end
+
+define fe_add with a, b
+  let c be 0
+  let v be (a at 0) + (b at 0) + c
+  let z0 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 1) + (b at 1) + c
+  let z1 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 2) + (b at 2) + c
+  let z2 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 3) + (b at 3) + c
+  let z3 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 4) + (b at 4) + c
+  let z4 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 5) + (b at 5) + c
+  let z5 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 6) + (b at 6) + c
+  let z6 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 7) + (b at 7) + c
+  let z7 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 8) + (b at 8) + c
+  let z8 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 9) + (b at 9) + c
+  let z9 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 10) + (b at 10) + c
+  let z10 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 11) + (b at 11) + c
+  let z11 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 12) + (b at 12) + c
+  let z12 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 13) + (b at 13) + c
+  let z13 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 14) + (b at 14) + c
+  let z14 be v % 65536
+  let c be idiv with v, 65536
+  let v be (a at 15) + (b at 15) + c
+  let z15 be v % 65536
+  let c be idiv with v, 65536
+  let z0 be z0 + (c * 38)
+  let c be z0
+  let z0 be c % 65536
+  let c be z1 + (idiv with c, 65536)
+  let z1 be c % 65536
+  let c be z2 + (idiv with c, 65536)
+  let z2 be c % 65536
+  let c be z3 + (idiv with c, 65536)
+  let z3 be c % 65536
+  let c be z4 + (idiv with c, 65536)
+  let z4 be c % 65536
+  let c be z5 + (idiv with c, 65536)
+  let z5 be c % 65536
+  let c be z6 + (idiv with c, 65536)
+  let z6 be c % 65536
+  let c be z7 + (idiv with c, 65536)
+  let z7 be c % 65536
+  let c be z8 + (idiv with c, 65536)
+  let z8 be c % 65536
+  let c be z9 + (idiv with c, 65536)
+  let z9 be c % 65536
+  let c be z10 + (idiv with c, 65536)
+  let z10 be c % 65536
+  let c be z11 + (idiv with c, 65536)
+  let z11 be c % 65536
+  let c be z12 + (idiv with c, 65536)
+  let z12 be c % 65536
+  let c be z13 + (idiv with c, 65536)
+  let z13 be c % 65536
+  let c be z14 + (idiv with c, 65536)
+  let z14 be c % 65536
+  let c be z15 + (idiv with c, 65536)
+  let z15 be c % 65536
+  let c be idiv with c, 65536
+  let z0 be z0 + (c * 38)
+  let c be z0
+  let z0 be c % 65536
+  let c be z1 + (idiv with c, 65536)
+  let z1 be c % 65536
+  let c be z2 + (idiv with c, 65536)
+  let z2 be c % 65536
+  let c be z3 + (idiv with c, 65536)
+  let z3 be c % 65536
+  let c be z4 + (idiv with c, 65536)
+  let z4 be c % 65536
+  let c be z5 + (idiv with c, 65536)
+  let z5 be c % 65536
+  let c be z6 + (idiv with c, 65536)
+  let z6 be c % 65536
+  let c be z7 + (idiv with c, 65536)
+  let z7 be c % 65536
+  let c be z8 + (idiv with c, 65536)
+  let z8 be c % 65536
+  let c be z9 + (idiv with c, 65536)
+  let z9 be c % 65536
+  let c be z10 + (idiv with c, 65536)
+  let z10 be c % 65536
+  let c be z11 + (idiv with c, 65536)
+  let z11 be c % 65536
+  let c be z12 + (idiv with c, 65536)
+  let z12 be c % 65536
+  let c be z13 + (idiv with c, 65536)
+  let z13 be c % 65536
+  let c be z14 + (idiv with c, 65536)
+  let z14 be c % 65536
+  let c be z15 + (idiv with c, 65536)
+  let z15 be c % 65536
+  return fe_finish with [z0, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15]
+end
+
+define fe_sub with a, b
+  let borrow be 0
+  let v be (a at 0) + 65536 - (b at 0) - borrow
+  let z0 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 1) + 65536 - (b at 1) - borrow
+  let z1 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 2) + 65536 - (b at 2) - borrow
+  let z2 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 3) + 65536 - (b at 3) - borrow
+  let z3 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 4) + 65536 - (b at 4) - borrow
+  let z4 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 5) + 65536 - (b at 5) - borrow
+  let z5 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 6) + 65536 - (b at 6) - borrow
+  let z6 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 7) + 65536 - (b at 7) - borrow
+  let z7 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 8) + 65536 - (b at 8) - borrow
+  let z8 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 9) + 65536 - (b at 9) - borrow
+  let z9 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 10) + 65536 - (b at 10) - borrow
+  let z10 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 11) + 65536 - (b at 11) - borrow
+  let z11 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 12) + 65536 - (b at 12) - borrow
+  let z12 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 13) + 65536 - (b at 13) - borrow
+  let z13 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 14) + 65536 - (b at 14) - borrow
+  let z14 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be (a at 15) + 65536 - (b at 15) - borrow
+  let z15 be v % 65536
+  let borrow be 1 - (idiv with v, 65536)
+  let v be z0 + 65536 - (borrow * 38)
+  let z0 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z1 + 65536 - extra
+  let z1 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z2 + 65536 - extra
+  let z2 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z3 + 65536 - extra
+  let z3 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z4 + 65536 - extra
+  let z4 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z5 + 65536 - extra
+  let z5 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z6 + 65536 - extra
+  let z6 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z7 + 65536 - extra
+  let z7 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z8 + 65536 - extra
+  let z8 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z9 + 65536 - extra
+  let z9 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z10 + 65536 - extra
+  let z10 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z11 + 65536 - extra
+  let z11 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z12 + 65536 - extra
+  let z12 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z13 + 65536 - extra
+  let z13 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z14 + 65536 - extra
+  let z14 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  let v be z15 + 65536 - extra
+  let z15 be v % 65536
+  let extra be 1 - (idiv with v, 65536)
+  return fe_finish with [z0, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15]
+end
+
+define fe_mul with a, b
+  let _t be ticks
+  let acc be [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let ai be a at 0
+  put ((acc at 0) + (ai * (b at 0))) into acc at 0
+  put ((acc at 1) + (ai * (b at 1))) into acc at 1
+  put ((acc at 2) + (ai * (b at 2))) into acc at 2
+  put ((acc at 3) + (ai * (b at 3))) into acc at 3
+  put ((acc at 4) + (ai * (b at 4))) into acc at 4
+  put ((acc at 5) + (ai * (b at 5))) into acc at 5
+  put ((acc at 6) + (ai * (b at 6))) into acc at 6
+  put ((acc at 7) + (ai * (b at 7))) into acc at 7
+  put ((acc at 8) + (ai * (b at 8))) into acc at 8
+  put ((acc at 9) + (ai * (b at 9))) into acc at 9
+  put ((acc at 10) + (ai * (b at 10))) into acc at 10
+  put ((acc at 11) + (ai * (b at 11))) into acc at 11
+  put ((acc at 12) + (ai * (b at 12))) into acc at 12
+  put ((acc at 13) + (ai * (b at 13))) into acc at 13
+  put ((acc at 14) + (ai * (b at 14))) into acc at 14
+  put ((acc at 15) + (ai * (b at 15))) into acc at 15
+  let ai be a at 1
+  put ((acc at 1) + (ai * (b at 0))) into acc at 1
+  put ((acc at 2) + (ai * (b at 1))) into acc at 2
+  put ((acc at 3) + (ai * (b at 2))) into acc at 3
+  put ((acc at 4) + (ai * (b at 3))) into acc at 4
+  put ((acc at 5) + (ai * (b at 4))) into acc at 5
+  put ((acc at 6) + (ai * (b at 5))) into acc at 6
+  put ((acc at 7) + (ai * (b at 6))) into acc at 7
+  put ((acc at 8) + (ai * (b at 7))) into acc at 8
+  put ((acc at 9) + (ai * (b at 8))) into acc at 9
+  put ((acc at 10) + (ai * (b at 9))) into acc at 10
+  put ((acc at 11) + (ai * (b at 10))) into acc at 11
+  put ((acc at 12) + (ai * (b at 11))) into acc at 12
+  put ((acc at 13) + (ai * (b at 12))) into acc at 13
+  put ((acc at 14) + (ai * (b at 13))) into acc at 14
+  put ((acc at 15) + (ai * (b at 14))) into acc at 15
+  put ((acc at 16) + (ai * (b at 15))) into acc at 16
+  let ai be a at 2
+  put ((acc at 2) + (ai * (b at 0))) into acc at 2
+  put ((acc at 3) + (ai * (b at 1))) into acc at 3
+  put ((acc at 4) + (ai * (b at 2))) into acc at 4
+  put ((acc at 5) + (ai * (b at 3))) into acc at 5
+  put ((acc at 6) + (ai * (b at 4))) into acc at 6
+  put ((acc at 7) + (ai * (b at 5))) into acc at 7
+  put ((acc at 8) + (ai * (b at 6))) into acc at 8
+  put ((acc at 9) + (ai * (b at 7))) into acc at 9
+  put ((acc at 10) + (ai * (b at 8))) into acc at 10
+  put ((acc at 11) + (ai * (b at 9))) into acc at 11
+  put ((acc at 12) + (ai * (b at 10))) into acc at 12
+  put ((acc at 13) + (ai * (b at 11))) into acc at 13
+  put ((acc at 14) + (ai * (b at 12))) into acc at 14
+  put ((acc at 15) + (ai * (b at 13))) into acc at 15
+  put ((acc at 16) + (ai * (b at 14))) into acc at 16
+  put ((acc at 17) + (ai * (b at 15))) into acc at 17
+  let ai be a at 3
+  put ((acc at 3) + (ai * (b at 0))) into acc at 3
+  put ((acc at 4) + (ai * (b at 1))) into acc at 4
+  put ((acc at 5) + (ai * (b at 2))) into acc at 5
+  put ((acc at 6) + (ai * (b at 3))) into acc at 6
+  put ((acc at 7) + (ai * (b at 4))) into acc at 7
+  put ((acc at 8) + (ai * (b at 5))) into acc at 8
+  put ((acc at 9) + (ai * (b at 6))) into acc at 9
+  put ((acc at 10) + (ai * (b at 7))) into acc at 10
+  put ((acc at 11) + (ai * (b at 8))) into acc at 11
+  put ((acc at 12) + (ai * (b at 9))) into acc at 12
+  put ((acc at 13) + (ai * (b at 10))) into acc at 13
+  put ((acc at 14) + (ai * (b at 11))) into acc at 14
+  put ((acc at 15) + (ai * (b at 12))) into acc at 15
+  put ((acc at 16) + (ai * (b at 13))) into acc at 16
+  put ((acc at 17) + (ai * (b at 14))) into acc at 17
+  put ((acc at 18) + (ai * (b at 15))) into acc at 18
+  let ai be a at 4
+  put ((acc at 4) + (ai * (b at 0))) into acc at 4
+  put ((acc at 5) + (ai * (b at 1))) into acc at 5
+  put ((acc at 6) + (ai * (b at 2))) into acc at 6
+  put ((acc at 7) + (ai * (b at 3))) into acc at 7
+  put ((acc at 8) + (ai * (b at 4))) into acc at 8
+  put ((acc at 9) + (ai * (b at 5))) into acc at 9
+  put ((acc at 10) + (ai * (b at 6))) into acc at 10
+  put ((acc at 11) + (ai * (b at 7))) into acc at 11
+  put ((acc at 12) + (ai * (b at 8))) into acc at 12
+  put ((acc at 13) + (ai * (b at 9))) into acc at 13
+  put ((acc at 14) + (ai * (b at 10))) into acc at 14
+  put ((acc at 15) + (ai * (b at 11))) into acc at 15
+  put ((acc at 16) + (ai * (b at 12))) into acc at 16
+  put ((acc at 17) + (ai * (b at 13))) into acc at 17
+  put ((acc at 18) + (ai * (b at 14))) into acc at 18
+  put ((acc at 19) + (ai * (b at 15))) into acc at 19
+  let ai be a at 5
+  put ((acc at 5) + (ai * (b at 0))) into acc at 5
+  put ((acc at 6) + (ai * (b at 1))) into acc at 6
+  put ((acc at 7) + (ai * (b at 2))) into acc at 7
+  put ((acc at 8) + (ai * (b at 3))) into acc at 8
+  put ((acc at 9) + (ai * (b at 4))) into acc at 9
+  put ((acc at 10) + (ai * (b at 5))) into acc at 10
+  put ((acc at 11) + (ai * (b at 6))) into acc at 11
+  put ((acc at 12) + (ai * (b at 7))) into acc at 12
+  put ((acc at 13) + (ai * (b at 8))) into acc at 13
+  put ((acc at 14) + (ai * (b at 9))) into acc at 14
+  put ((acc at 15) + (ai * (b at 10))) into acc at 15
+  put ((acc at 16) + (ai * (b at 11))) into acc at 16
+  put ((acc at 17) + (ai * (b at 12))) into acc at 17
+  put ((acc at 18) + (ai * (b at 13))) into acc at 18
+  put ((acc at 19) + (ai * (b at 14))) into acc at 19
+  put ((acc at 20) + (ai * (b at 15))) into acc at 20
+  let ai be a at 6
+  put ((acc at 6) + (ai * (b at 0))) into acc at 6
+  put ((acc at 7) + (ai * (b at 1))) into acc at 7
+  put ((acc at 8) + (ai * (b at 2))) into acc at 8
+  put ((acc at 9) + (ai * (b at 3))) into acc at 9
+  put ((acc at 10) + (ai * (b at 4))) into acc at 10
+  put ((acc at 11) + (ai * (b at 5))) into acc at 11
+  put ((acc at 12) + (ai * (b at 6))) into acc at 12
+  put ((acc at 13) + (ai * (b at 7))) into acc at 13
+  put ((acc at 14) + (ai * (b at 8))) into acc at 14
+  put ((acc at 15) + (ai * (b at 9))) into acc at 15
+  put ((acc at 16) + (ai * (b at 10))) into acc at 16
+  put ((acc at 17) + (ai * (b at 11))) into acc at 17
+  put ((acc at 18) + (ai * (b at 12))) into acc at 18
+  put ((acc at 19) + (ai * (b at 13))) into acc at 19
+  put ((acc at 20) + (ai * (b at 14))) into acc at 20
+  put ((acc at 21) + (ai * (b at 15))) into acc at 21
+  let ai be a at 7
+  put ((acc at 7) + (ai * (b at 0))) into acc at 7
+  put ((acc at 8) + (ai * (b at 1))) into acc at 8
+  put ((acc at 9) + (ai * (b at 2))) into acc at 9
+  put ((acc at 10) + (ai * (b at 3))) into acc at 10
+  put ((acc at 11) + (ai * (b at 4))) into acc at 11
+  put ((acc at 12) + (ai * (b at 5))) into acc at 12
+  put ((acc at 13) + (ai * (b at 6))) into acc at 13
+  put ((acc at 14) + (ai * (b at 7))) into acc at 14
+  put ((acc at 15) + (ai * (b at 8))) into acc at 15
+  put ((acc at 16) + (ai * (b at 9))) into acc at 16
+  put ((acc at 17) + (ai * (b at 10))) into acc at 17
+  put ((acc at 18) + (ai * (b at 11))) into acc at 18
+  put ((acc at 19) + (ai * (b at 12))) into acc at 19
+  put ((acc at 20) + (ai * (b at 13))) into acc at 20
+  put ((acc at 21) + (ai * (b at 14))) into acc at 21
+  put ((acc at 22) + (ai * (b at 15))) into acc at 22
+  let ai be a at 8
+  put ((acc at 8) + (ai * (b at 0))) into acc at 8
+  put ((acc at 9) + (ai * (b at 1))) into acc at 9
+  put ((acc at 10) + (ai * (b at 2))) into acc at 10
+  put ((acc at 11) + (ai * (b at 3))) into acc at 11
+  put ((acc at 12) + (ai * (b at 4))) into acc at 12
+  put ((acc at 13) + (ai * (b at 5))) into acc at 13
+  put ((acc at 14) + (ai * (b at 6))) into acc at 14
+  put ((acc at 15) + (ai * (b at 7))) into acc at 15
+  put ((acc at 16) + (ai * (b at 8))) into acc at 16
+  put ((acc at 17) + (ai * (b at 9))) into acc at 17
+  put ((acc at 18) + (ai * (b at 10))) into acc at 18
+  put ((acc at 19) + (ai * (b at 11))) into acc at 19
+  put ((acc at 20) + (ai * (b at 12))) into acc at 20
+  put ((acc at 21) + (ai * (b at 13))) into acc at 21
+  put ((acc at 22) + (ai * (b at 14))) into acc at 22
+  put ((acc at 23) + (ai * (b at 15))) into acc at 23
+  let ai be a at 9
+  put ((acc at 9) + (ai * (b at 0))) into acc at 9
+  put ((acc at 10) + (ai * (b at 1))) into acc at 10
+  put ((acc at 11) + (ai * (b at 2))) into acc at 11
+  put ((acc at 12) + (ai * (b at 3))) into acc at 12
+  put ((acc at 13) + (ai * (b at 4))) into acc at 13
+  put ((acc at 14) + (ai * (b at 5))) into acc at 14
+  put ((acc at 15) + (ai * (b at 6))) into acc at 15
+  put ((acc at 16) + (ai * (b at 7))) into acc at 16
+  put ((acc at 17) + (ai * (b at 8))) into acc at 17
+  put ((acc at 18) + (ai * (b at 9))) into acc at 18
+  put ((acc at 19) + (ai * (b at 10))) into acc at 19
+  put ((acc at 20) + (ai * (b at 11))) into acc at 20
+  put ((acc at 21) + (ai * (b at 12))) into acc at 21
+  put ((acc at 22) + (ai * (b at 13))) into acc at 22
+  put ((acc at 23) + (ai * (b at 14))) into acc at 23
+  put ((acc at 24) + (ai * (b at 15))) into acc at 24
+  let ai be a at 10
+  put ((acc at 10) + (ai * (b at 0))) into acc at 10
+  put ((acc at 11) + (ai * (b at 1))) into acc at 11
+  put ((acc at 12) + (ai * (b at 2))) into acc at 12
+  put ((acc at 13) + (ai * (b at 3))) into acc at 13
+  put ((acc at 14) + (ai * (b at 4))) into acc at 14
+  put ((acc at 15) + (ai * (b at 5))) into acc at 15
+  put ((acc at 16) + (ai * (b at 6))) into acc at 16
+  put ((acc at 17) + (ai * (b at 7))) into acc at 17
+  put ((acc at 18) + (ai * (b at 8))) into acc at 18
+  put ((acc at 19) + (ai * (b at 9))) into acc at 19
+  put ((acc at 20) + (ai * (b at 10))) into acc at 20
+  put ((acc at 21) + (ai * (b at 11))) into acc at 21
+  put ((acc at 22) + (ai * (b at 12))) into acc at 22
+  put ((acc at 23) + (ai * (b at 13))) into acc at 23
+  put ((acc at 24) + (ai * (b at 14))) into acc at 24
+  put ((acc at 25) + (ai * (b at 15))) into acc at 25
+  let ai be a at 11
+  put ((acc at 11) + (ai * (b at 0))) into acc at 11
+  put ((acc at 12) + (ai * (b at 1))) into acc at 12
+  put ((acc at 13) + (ai * (b at 2))) into acc at 13
+  put ((acc at 14) + (ai * (b at 3))) into acc at 14
+  put ((acc at 15) + (ai * (b at 4))) into acc at 15
+  put ((acc at 16) + (ai * (b at 5))) into acc at 16
+  put ((acc at 17) + (ai * (b at 6))) into acc at 17
+  put ((acc at 18) + (ai * (b at 7))) into acc at 18
+  put ((acc at 19) + (ai * (b at 8))) into acc at 19
+  put ((acc at 20) + (ai * (b at 9))) into acc at 20
+  put ((acc at 21) + (ai * (b at 10))) into acc at 21
+  put ((acc at 22) + (ai * (b at 11))) into acc at 22
+  put ((acc at 23) + (ai * (b at 12))) into acc at 23
+  put ((acc at 24) + (ai * (b at 13))) into acc at 24
+  put ((acc at 25) + (ai * (b at 14))) into acc at 25
+  put ((acc at 26) + (ai * (b at 15))) into acc at 26
+  let ai be a at 12
+  put ((acc at 12) + (ai * (b at 0))) into acc at 12
+  put ((acc at 13) + (ai * (b at 1))) into acc at 13
+  put ((acc at 14) + (ai * (b at 2))) into acc at 14
+  put ((acc at 15) + (ai * (b at 3))) into acc at 15
+  put ((acc at 16) + (ai * (b at 4))) into acc at 16
+  put ((acc at 17) + (ai * (b at 5))) into acc at 17
+  put ((acc at 18) + (ai * (b at 6))) into acc at 18
+  put ((acc at 19) + (ai * (b at 7))) into acc at 19
+  put ((acc at 20) + (ai * (b at 8))) into acc at 20
+  put ((acc at 21) + (ai * (b at 9))) into acc at 21
+  put ((acc at 22) + (ai * (b at 10))) into acc at 22
+  put ((acc at 23) + (ai * (b at 11))) into acc at 23
+  put ((acc at 24) + (ai * (b at 12))) into acc at 24
+  put ((acc at 25) + (ai * (b at 13))) into acc at 25
+  put ((acc at 26) + (ai * (b at 14))) into acc at 26
+  put ((acc at 27) + (ai * (b at 15))) into acc at 27
+  let ai be a at 13
+  put ((acc at 13) + (ai * (b at 0))) into acc at 13
+  put ((acc at 14) + (ai * (b at 1))) into acc at 14
+  put ((acc at 15) + (ai * (b at 2))) into acc at 15
+  put ((acc at 16) + (ai * (b at 3))) into acc at 16
+  put ((acc at 17) + (ai * (b at 4))) into acc at 17
+  put ((acc at 18) + (ai * (b at 5))) into acc at 18
+  put ((acc at 19) + (ai * (b at 6))) into acc at 19
+  put ((acc at 20) + (ai * (b at 7))) into acc at 20
+  put ((acc at 21) + (ai * (b at 8))) into acc at 21
+  put ((acc at 22) + (ai * (b at 9))) into acc at 22
+  put ((acc at 23) + (ai * (b at 10))) into acc at 23
+  put ((acc at 24) + (ai * (b at 11))) into acc at 24
+  put ((acc at 25) + (ai * (b at 12))) into acc at 25
+  put ((acc at 26) + (ai * (b at 13))) into acc at 26
+  put ((acc at 27) + (ai * (b at 14))) into acc at 27
+  put ((acc at 28) + (ai * (b at 15))) into acc at 28
+  let ai be a at 14
+  put ((acc at 14) + (ai * (b at 0))) into acc at 14
+  put ((acc at 15) + (ai * (b at 1))) into acc at 15
+  put ((acc at 16) + (ai * (b at 2))) into acc at 16
+  put ((acc at 17) + (ai * (b at 3))) into acc at 17
+  put ((acc at 18) + (ai * (b at 4))) into acc at 18
+  put ((acc at 19) + (ai * (b at 5))) into acc at 19
+  put ((acc at 20) + (ai * (b at 6))) into acc at 20
+  put ((acc at 21) + (ai * (b at 7))) into acc at 21
+  put ((acc at 22) + (ai * (b at 8))) into acc at 22
+  put ((acc at 23) + (ai * (b at 9))) into acc at 23
+  put ((acc at 24) + (ai * (b at 10))) into acc at 24
+  put ((acc at 25) + (ai * (b at 11))) into acc at 25
+  put ((acc at 26) + (ai * (b at 12))) into acc at 26
+  put ((acc at 27) + (ai * (b at 13))) into acc at 27
+  put ((acc at 28) + (ai * (b at 14))) into acc at 28
+  put ((acc at 29) + (ai * (b at 15))) into acc at 29
+  let ai be a at 15
+  put ((acc at 15) + (ai * (b at 0))) into acc at 15
+  put ((acc at 16) + (ai * (b at 1))) into acc at 16
+  put ((acc at 17) + (ai * (b at 2))) into acc at 17
+  put ((acc at 18) + (ai * (b at 3))) into acc at 18
+  put ((acc at 19) + (ai * (b at 4))) into acc at 19
+  put ((acc at 20) + (ai * (b at 5))) into acc at 20
+  put ((acc at 21) + (ai * (b at 6))) into acc at 21
+  put ((acc at 22) + (ai * (b at 7))) into acc at 22
+  put ((acc at 23) + (ai * (b at 8))) into acc at 23
+  put ((acc at 24) + (ai * (b at 9))) into acc at 24
+  put ((acc at 25) + (ai * (b at 10))) into acc at 25
+  put ((acc at 26) + (ai * (b at 11))) into acc at 26
+  put ((acc at 27) + (ai * (b at 12))) into acc at 27
+  put ((acc at 28) + (ai * (b at 13))) into acc at 28
+  put ((acc at 29) + (ai * (b at 14))) into acc at 29
+  put ((acc at 30) + (ai * (b at 15))) into acc at 30
+  let c be acc at 0
+  put (c % 65536) into acc at 0
+  let c be (acc at 1) + (idiv with c, 65536)
+  put (c % 65536) into acc at 1
+  let c be (acc at 2) + (idiv with c, 65536)
+  put (c % 65536) into acc at 2
+  let c be (acc at 3) + (idiv with c, 65536)
+  put (c % 65536) into acc at 3
+  let c be (acc at 4) + (idiv with c, 65536)
+  put (c % 65536) into acc at 4
+  let c be (acc at 5) + (idiv with c, 65536)
+  put (c % 65536) into acc at 5
+  let c be (acc at 6) + (idiv with c, 65536)
+  put (c % 65536) into acc at 6
+  let c be (acc at 7) + (idiv with c, 65536)
+  put (c % 65536) into acc at 7
+  let c be (acc at 8) + (idiv with c, 65536)
+  put (c % 65536) into acc at 8
+  let c be (acc at 9) + (idiv with c, 65536)
+  put (c % 65536) into acc at 9
+  let c be (acc at 10) + (idiv with c, 65536)
+  put (c % 65536) into acc at 10
+  let c be (acc at 11) + (idiv with c, 65536)
+  put (c % 65536) into acc at 11
+  let c be (acc at 12) + (idiv with c, 65536)
+  put (c % 65536) into acc at 12
+  let c be (acc at 13) + (idiv with c, 65536)
+  put (c % 65536) into acc at 13
+  let c be (acc at 14) + (idiv with c, 65536)
+  put (c % 65536) into acc at 14
+  let c be (acc at 15) + (idiv with c, 65536)
+  put (c % 65536) into acc at 15
+  let c be (acc at 16) + (idiv with c, 65536)
+  put (c % 65536) into acc at 16
+  let c be (acc at 17) + (idiv with c, 65536)
+  put (c % 65536) into acc at 17
+  let c be (acc at 18) + (idiv with c, 65536)
+  put (c % 65536) into acc at 18
+  let c be (acc at 19) + (idiv with c, 65536)
+  put (c % 65536) into acc at 19
+  let c be (acc at 20) + (idiv with c, 65536)
+  put (c % 65536) into acc at 20
+  let c be (acc at 21) + (idiv with c, 65536)
+  put (c % 65536) into acc at 21
+  let c be (acc at 22) + (idiv with c, 65536)
+  put (c % 65536) into acc at 22
+  let c be (acc at 23) + (idiv with c, 65536)
+  put (c % 65536) into acc at 23
+  let c be (acc at 24) + (idiv with c, 65536)
+  put (c % 65536) into acc at 24
+  let c be (acc at 25) + (idiv with c, 65536)
+  put (c % 65536) into acc at 25
+  let c be (acc at 26) + (idiv with c, 65536)
+  put (c % 65536) into acc at 26
+  let c be (acc at 27) + (idiv with c, 65536)
+  put (c % 65536) into acc at 27
+  let c be (acc at 28) + (idiv with c, 65536)
+  put (c % 65536) into acc at 28
+  let c be (acc at 29) + (idiv with c, 65536)
+  put (c % 65536) into acc at 29
+  let c be (acc at 30) + (idiv with c, 65536)
+  put (c % 65536) into acc at 30
+  let c be (acc at 31) + (idiv with c, 65536)
+  put (c % 65536) into acc at 31
+  put ((acc at 0) + (38 * (acc at 16))) into acc at 0
+  put ((acc at 1) + (38 * (acc at 17))) into acc at 1
+  put ((acc at 2) + (38 * (acc at 18))) into acc at 2
+  put ((acc at 3) + (38 * (acc at 19))) into acc at 3
+  put ((acc at 4) + (38 * (acc at 20))) into acc at 4
+  put ((acc at 5) + (38 * (acc at 21))) into acc at 5
+  put ((acc at 6) + (38 * (acc at 22))) into acc at 6
+  put ((acc at 7) + (38 * (acc at 23))) into acc at 7
+  put ((acc at 8) + (38 * (acc at 24))) into acc at 8
+  put ((acc at 9) + (38 * (acc at 25))) into acc at 9
+  put ((acc at 10) + (38 * (acc at 26))) into acc at 10
+  put ((acc at 11) + (38 * (acc at 27))) into acc at 11
+  put ((acc at 12) + (38 * (acc at 28))) into acc at 12
+  put ((acc at 13) + (38 * (acc at 29))) into acc at 13
+  put ((acc at 14) + (38 * (acc at 30))) into acc at 14
+  put ((acc at 15) + (38 * (acc at 31))) into acc at 15
+  let c be acc at 0
+  put (c % 65536) into acc at 0
+  let c be (acc at 1) + (idiv with c, 65536)
+  put (c % 65536) into acc at 1
+  let c be (acc at 2) + (idiv with c, 65536)
+  put (c % 65536) into acc at 2
+  let c be (acc at 3) + (idiv with c, 65536)
+  put (c % 65536) into acc at 3
+  let c be (acc at 4) + (idiv with c, 65536)
+  put (c % 65536) into acc at 4
+  let c be (acc at 5) + (idiv with c, 65536)
+  put (c % 65536) into acc at 5
+  let c be (acc at 6) + (idiv with c, 65536)
+  put (c % 65536) into acc at 6
+  let c be (acc at 7) + (idiv with c, 65536)
+  put (c % 65536) into acc at 7
+  let c be (acc at 8) + (idiv with c, 65536)
+  put (c % 65536) into acc at 8
+  let c be (acc at 9) + (idiv with c, 65536)
+  put (c % 65536) into acc at 9
+  let c be (acc at 10) + (idiv with c, 65536)
+  put (c % 65536) into acc at 10
+  let c be (acc at 11) + (idiv with c, 65536)
+  put (c % 65536) into acc at 11
+  let c be (acc at 12) + (idiv with c, 65536)
+  put (c % 65536) into acc at 12
+  let c be (acc at 13) + (idiv with c, 65536)
+  put (c % 65536) into acc at 13
+  let c be (acc at 14) + (idiv with c, 65536)
+  put (c % 65536) into acc at 14
+  let c be (acc at 15) + (idiv with c, 65536)
+  put (c % 65536) into acc at 15
+  let c be idiv with c, 65536
+  put ((acc at 0) + (c * 38)) into acc at 0
+  let c be acc at 0
+  put (c % 65536) into acc at 0
+  let c be (acc at 1) + (idiv with c, 65536)
+  put (c % 65536) into acc at 1
+  let c be (acc at 2) + (idiv with c, 65536)
+  put (c % 65536) into acc at 2
+  let c be (acc at 3) + (idiv with c, 65536)
+  put (c % 65536) into acc at 3
+  let c be (acc at 4) + (idiv with c, 65536)
+  put (c % 65536) into acc at 4
+  let c be (acc at 5) + (idiv with c, 65536)
+  put (c % 65536) into acc at 5
+  let c be (acc at 6) + (idiv with c, 65536)
+  put (c % 65536) into acc at 6
+  let c be (acc at 7) + (idiv with c, 65536)
+  put (c % 65536) into acc at 7
+  let c be (acc at 8) + (idiv with c, 65536)
+  put (c % 65536) into acc at 8
+  let c be (acc at 9) + (idiv with c, 65536)
+  put (c % 65536) into acc at 9
+  let c be (acc at 10) + (idiv with c, 65536)
+  put (c % 65536) into acc at 10
+  let c be (acc at 11) + (idiv with c, 65536)
+  put (c % 65536) into acc at 11
+  let c be (acc at 12) + (idiv with c, 65536)
+  put (c % 65536) into acc at 12
+  let c be (acc at 13) + (idiv with c, 65536)
+  put (c % 65536) into acc at 13
+  let c be (acc at 14) + (idiv with c, 65536)
+  put (c % 65536) into acc at 14
+  let c be (acc at 15) + (idiv with c, 65536)
+  put (c % 65536) into acc at 15
+  let c be idiv with c, 65536
+  put ((acc at 0) + (c * 38)) into acc at 0
+  let c be acc at 0
+  put (c % 65536) into acc at 0
+  let c be (acc at 1) + (idiv with c, 65536)
+  put (c % 65536) into acc at 1
+  let c be (acc at 2) + (idiv with c, 65536)
+  put (c % 65536) into acc at 2
+  let c be (acc at 3) + (idiv with c, 65536)
+  put (c % 65536) into acc at 3
+  let c be (acc at 4) + (idiv with c, 65536)
+  put (c % 65536) into acc at 4
+  let c be (acc at 5) + (idiv with c, 65536)
+  put (c % 65536) into acc at 5
+  let c be (acc at 6) + (idiv with c, 65536)
+  put (c % 65536) into acc at 6
+  let c be (acc at 7) + (idiv with c, 65536)
+  put (c % 65536) into acc at 7
+  let c be (acc at 8) + (idiv with c, 65536)
+  put (c % 65536) into acc at 8
+  let c be (acc at 9) + (idiv with c, 65536)
+  put (c % 65536) into acc at 9
+  let c be (acc at 10) + (idiv with c, 65536)
+  put (c % 65536) into acc at 10
+  let c be (acc at 11) + (idiv with c, 65536)
+  put (c % 65536) into acc at 11
+  let c be (acc at 12) + (idiv with c, 65536)
+  put (c % 65536) into acc at 12
+  let c be (acc at 13) + (idiv with c, 65536)
+  put (c % 65536) into acc at 13
+  let c be (acc at 14) + (idiv with c, 65536)
+  put (c % 65536) into acc at 14
+  let c be (acc at 15) + (idiv with c, 65536)
+  put (c % 65536) into acc at 15
+  return fe_finish with [(acc at 0), (acc at 1), (acc at 2), (acc at 3), (acc at 4), (acc at 5), (acc at 6), (acc at 7), (acc at 8), (acc at 9), (acc at 10), (acc at 11), (acc at 12), (acc at 13), (acc at 14), (acc at 15)]
+end
+
+define fe_eq with a, b
+  let d be 0
+  let i be 0
+  while i < 16
+    let diff be (a at i) - (b at i)
+    let d be d + (diff * diff)
+    let i be i + 1
+  end
+  if d == 0
+    return 1
+  end
+  return 0
+end
+
+define fe_is0 with a
+  return fe_eq with a, (fe_zero)
+end
+
+define fe_ge_p with a
+  let br be 0
+  let p be fe_p
+  let i be 0
+  while i < 16
+    let v be (a at i) + 65536 - (p at i) - br
+    let q be idiv with v, 65536
+    let br be 1 - q
+    let i be i + 1
+  end
+  return 1 - br
+end
+
+define ed_hex with ch
+  return find with "0123456789abcdef", ch
+end
+
+define ed_nibble_bit with v, b
+  let sh be v
+  let k be 0
+  while k < b
+    let sh be idiv with sh, 2
+    let k be k + 1
+  end
+  return sh % 2
+end
+
+define fe_pow with base, hexexp
+  let result be fe_one
+  let started be 0
+  let i be 0
+  let n be length with hexexp
+  while i < n
+    let v be ed_hex with (hexexp at i)
+    let b be 3
+    while b >= 0
+      let bit be ed_nibble_bit with v, b
+      if started == 1
+        let result be fe_mul with result, result
+      end
+      if bit == 1
+        if started == 0
+          let started be 1
+          let result be base
+        else
+          let result be fe_mul with result, base
+        end
+      end
+      let b be b - 1
+    end
+    let i be i + 1
+  end
+  return result
+end
+
+define fe_inv with a
+  return fe_pow with a, "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeb"
+end
+
+define fe_sqrt with u
+  let x be fe_pow with u, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe"
+  let x2 be fe_mul with x, x
+  if (fe_eq with x2, u) == 1
+    return ["ok", x]
+  end
+  if (fe_eq with x2, (fe_sub with (fe_zero), u)) == 1
+    return ["ok", (fe_mul with x, (fe_I))]
+  end
+  return ["bad", "sqrt"]
+end
+
+define ed_load16 with raw
+  let out be []
+  let i be 0
+  while i < 16
+    let lo be raw at (i * 2)
+    let hi be raw at ((i * 2) + 1)
+    push with out, (lo + (hi * 256))
+    let i be i + 1
+  end
+  return out
+end
+
+define ed_store16 with limbs
+  let out be []
+  let i be 0
+  while i < 16
+    push with out, ((limbs at i) % 256)
+    push with out, (idiv with (limbs at i), 256)
+    let i be i + 1
+  end
+  return out
+end
+
+define ed_copy with raw
+  let out be []
+  let i be 0
+  let n be length with raw
+  while i < n
+    push with out, (raw at i)
+    let i be i + 1
+  end
+  return out
+end
+
+define ed_cat with a, b
+  let out be ed_copy with a
+  let i be 0
+  let n be length with b
+  while i < n
+    push with out, (b at i)
+    let i be i + 1
+  end
+  return out
+end
+
+define ed_slice with raw, from, til
+  let out be []
+  let i be from
+  while i < til
+    push with out, (raw at i)
+    let i be i + 1
+  end
+  return out
+end
+
+define ed_byte_ok with v
+  try
+    if v < 0
+      return 0
+    end
+    if v > 255
+      return 0
+    end
+  miss problem
+    return 0
+  end
+  if (idiv with v, 1) != v
+    return 0
+  end
+  return 1
+end
+
+define ed_check_len with raw, n
+  try
+    length with raw
+  miss problem
+    return 0
+  end
+  if (length with raw) != n
+    return 0
+  end
+  let i be 0
+  while i < n
+    try
+      if (ed_byte_ok with (raw at i)) != 1
+        return 0
+      end
+    miss problem
+      return 0
+    end
+    let i be i + 1
+  end
+  return 1
+end
+
+define ed_check_msg with msg
+  try
+    length with msg
+  miss problem
+    return 0
+  end
+  let n be length with msg
+  if n > 4096
+    return 0
+  end
+  let i be 0
+  while i < n
+    try
+      if (ed_byte_ok with (msg at i)) != 1
+        return 0
+      end
+    miss problem
+      return 0
+    end
+    let i be i + 1
+  end
+  return 1
+end
+
+define sc_absorb with limbs, byte
+  let out be []
+  let prev be byte
+  let i be 0
+  while i < 16
+    let cur be limbs at i
+    let low be cur % 256
+    let high be idiv with cur, 256
+    push with out, ((low * 256) + prev)
+    let prev be high
+    let i be i + 1
+  end
+  return [out, prev]
+end
+
+define sc_csub with limbs, over
+  let sub be []
+  let borrow be 0
+  let Lp be sc_L
+  let i be 0
+  while i < 16
+    let v be (limbs at i) + 65536 - (Lp at i) - borrow
+    push with sub, (v % 65536)
+    let q be idiv with v, 65536
+    let borrow be 1 - q
+    let i be i + 1
+  end
+  let is0 be idiv with 1, (over + 1)
+  let bit be 1 - (is0 * borrow)
+  let nb be 1 - bit
+  let out be []
+  let i be 0
+  while i < 16
+    push with out, ((bit * (sub at i)) + (nb * (limbs at i)))
+    let i be i + 1
+  end
+  let new_over be over - (bit * borrow)
+  return [out, new_over]
+end
+
+define sc_mul_L with q
+  let Lp be sc_L
+  let out be []
+  let carry be 0
+  let i be 0
+  while i < 16
+    let v be ((Lp at i) * q) + carry
+    push with out, (v % 65536)
+    let carry be idiv with v, 65536
+    let i be i + 1
+  end
+  push with out, carry
+  return out
+end
+
+define sc_fix with limbs, over
+  let q be (over * 16) + (idiv with (limbs at 15), 4096)
+  let prod be sc_mul_L with q
+  let out be []
+  let br be 0
+  let i be 0
+  while i < 16
+    let v be (limbs at i) + 65536 - (prod at i) - br
+    push with out, (v % 65536)
+    let qq be idiv with v, 65536
+    let br be 1 - qq
+    let i be i + 1
+  end
+  let v be over + 65536 - (prod at 16) - br
+  let qq be idiv with v, 65536
+  let br be 1 - qq
+  let added be []
+  let c be 0
+  let Lp be sc_L
+  let i be 0
+  while i < 16
+    let v be (out at i) + (Lp at i) + c
+    push with added, (v % 65536)
+    let c be idiv with v, 65536
+    let i be i + 1
+  end
+  let nb be 1 - br
+  let done be []
+  let i be 0
+  while i < 16
+    push with done, ((br * (added at i)) + (nb * (out at i)))
+    let i be i + 1
+  end
+  return done
+end
+
+define sc_reduce with raw
+  let limbs be fe_zero
+  let i be (length with raw) - 1
+  while i >= 0
+    let got be sc_absorb with limbs, (raw at i)
+    let limbs be sc_fix with (got at 0), (got at 1)
+    let i be i - 1
+  end
+  return ed_store16 with limbs
+end
+
+define sc_canonical with raw
+  let limbs be ed_load16 with raw
+  let got be sc_csub with limbs, 0
+  if (fe_eq with limbs, (got at 0)) == 1
+    return 1
+  end
+  return 0
+end
+
+define sc_clamp with raw
+  let out be ed_copy with raw
+  let b0 be out at 0
+  put (b0 - (b0 % 8)) into out at 0
+  let b31 be out at 31
+  put ((b31 % 64) + 64) into out at 31
+  return out
+end
+
+define sc_mul_bytes with a, b
+  let acc be []
+  let i be 0
+  while i < 64
+    push with acc, 0
+    let i be i + 1
+  end
+  let i be 0
+  while i < 32
+    let j be 0
+    let ai be a at i
+    while j < 32
+      let k be i + j
+      put ((acc at k) + (ai * (b at j))) into acc at k
+      let j be j + 1
+    end
+    let i be i + 1
+  end
+  let carry be 0
+  let i be 0
+  while i < 64
+    let v be (acc at i) + carry
+    put (v % 256) into acc at i
+    let carry be idiv with v, 256
+    let i be i + 1
+  end
+  return sc_reduce with acc
+end
+
+define sc_add_bytes with a, b
+  let raw be []
+  let carry be 0
+  let i be 0
+  while i < 32
+    let v be (a at i) + (b at i) + carry
+    push with raw, (v % 256)
+    let carry be idiv with v, 256
+    let i be i + 1
+  end
+  push with raw, carry
+  return sc_reduce with raw
+end
+
+define sc_bit with raw, i
+  let b be raw at (idiv with i, 8)
+  let sh be i % 8
+  let k be 0
+  while k < sh
+    let b be idiv with b, 2
+    let k be k + 1
+  end
+  return b % 2
+end
+
+define ed_base
+  let x be ed_bx
+  let y be ed_by
+  let t be fe_mul with x, y
+  return [x, y, (fe_one), t]
+end
+
+define ed_identity
+  return [(fe_zero), (fe_one), (fe_one), (fe_zero)]
+end
+
+define fe_select with bit, a, b
+  let nb be 1 - bit
+  return [((bit * (a at 0)) + (nb * (b at 0))), ((bit * (a at 1)) + (nb * (b at 1))), ((bit * (a at 2)) + (nb * (b at 2))), ((bit * (a at 3)) + (nb * (b at 3))), ((bit * (a at 4)) + (nb * (b at 4))), ((bit * (a at 5)) + (nb * (b at 5))), ((bit * (a at 6)) + (nb * (b at 6))), ((bit * (a at 7)) + (nb * (b at 7))), ((bit * (a at 8)) + (nb * (b at 8))), ((bit * (a at 9)) + (nb * (b at 9))), ((bit * (a at 10)) + (nb * (b at 10))), ((bit * (a at 11)) + (nb * (b at 11))), ((bit * (a at 12)) + (nb * (b at 12))), ((bit * (a at 13)) + (nb * (b at 13))), ((bit * (a at 14)) + (nb * (b at 14))), ((bit * (a at 15)) + (nb * (b at 15)))]
+end
+
+define ed_select with bit, point, ident
+  return [(fe_select with bit, (point at 0), (ident at 0)), (fe_select with bit, (point at 1), (ident at 1)), (fe_select with bit, (point at 2), (ident at 2)), (fe_select with bit, (point at 3), (ident at 3))]
+end
+
+define ed_add with p, q
+  let X1 be p at 0
+  let Y1 be p at 1
+  let Z1 be p at 2
+  let T1 be p at 3
+  let X2 be q at 0
+  let Y2 be q at 1
+  let Z2 be q at 2
+  let T2 be q at 3
+  let A be fe_mul with (fe_sub with Y1, X1), (fe_sub with Y2, X2)
+  let B be fe_mul with (fe_add with Y1, X1), (fe_add with Y2, X2)
+  let C be fe_mul with (fe_mul with T1, (fe_add with (fe_d), (fe_d))), T2
+  let D2 be fe_mul with Z1, (fe_add with Z2, Z2)
+  let E be fe_sub with B, A
+  let F be fe_sub with D2, C
+  let G be fe_add with D2, C
+  let H be fe_add with B, A
+  return [(fe_mul with E, F), (fe_mul with G, H), (fe_mul with F, G), (fe_mul with E, H)]
+end
+
+define ed_scalarmult with scalar, point
+  let Q be ed_identity
+  let i be 255
+  while i >= 0
+    let Q be ed_add with Q, Q
+    let bit be sc_bit with scalar, i
+    let N be ed_select with bit, point, (ed_identity)
+    let Q be ed_add with Q, N
+    let _t be ticks
+    let i be i - 1
+  end
+  return Q
+end
+
+define ed_encode with point
+  if (fe_is0 with (point at 2)) == 1
+    return ["bad", "z"]
+  end
+  let inv be fe_inv with (point at 2)
+  let x be fe_mul with (point at 0), inv
+  let y be fe_mul with (point at 1), inv
+  let raw be ed_store16 with y
+  let parity be (x at 0) % 2
+  put ((raw at 31) + (parity * 128)) into raw at 31
+  return ["ok", raw]
+end
+
+define ed_decode with raw
+  if (ed_check_len with raw, 32) != 1
+    return ["bad", "len"]
+  end
+  let bytes be ed_copy with raw
+  let sign be idiv with (bytes at 31), 128
+  put ((bytes at 31) % 128) into bytes at 31
+  let y be ed_load16 with bytes
+  if (fe_ge_p with y) == 1
+    return ["bad", "y"]
+  end
+  let y2 be fe_mul with y, y
+  let u be fe_sub with y2, (fe_one)
+  let v be fe_add with (fe_mul with (fe_d), y2), (fe_one)
+  let ratio be fe_mul with u, (fe_inv with v)
+  let sx be fe_sqrt with ratio
+  if (sx at 0) != "ok"
+    return sx
+  end
+  let x be sx at 1
+  if ((fe_is0 with x) == 1) and (sign == 1)
+    return ["bad", "sign"]
+  end
+  if ((x at 0) % 2) != sign
+    let x be fe_sub with (fe_zero), x
+  end
+  return ["ok", [x, y, (fe_one), (fe_mul with x, y)]]
+end
+
+define ed_same with p, q
+  if (fe_is0 with (p at 2)) == 1
+    return 0
+  end
+  if (fe_is0 with (q at 2)) == 1
+    return 0
+  end
+  let a be fe_mul with (p at 0), (q at 2)
+  let b be fe_mul with (q at 0), (p at 2)
+  if (fe_eq with a, b) != 1
+    return 0
+  end
+  let c be fe_mul with (p at 1), (q at 2)
+  let d be fe_mul with (q at 1), (p at 2)
+  if (fe_eq with c, d) != 1
+    return 0
+  end
+  return 1
+end
+
+define ed_small with point
+  let q be ed_add with point, point
+  let q be ed_add with q, q
+  let q be ed_add with q, q
+  if (fe_is0 with (q at 0)) != 1
+    return 0
+  end
+  if (fe_eq with (q at 1), (q at 2)) == 1
+    return 1
+  end
+  return 0
+end
+
+define ed_bytes_eq with a, b
+  let n be length with a
+  let m be length with b
+  let d be (n - m) * (n - m)
+  let lim be n
+  if m > lim
+    let lim be m
+  end
+  let i be 0
+  while i < lim
+    let x be 0
+    let y be 0
+    if i < n
+      let x be a at i
+    end
+    if i < m
+      let y be b at i
+    end
+    let diff be x - y
+    let d be d + (diff * diff)
+    let i be i + 1
+  end
+  if d == 0
+    return 1
+  end
+  return 0
+end
+
+define ed_wipe with raw
+  let i be 0
+  let n be length with raw
+  while i < n
+    put 0 into raw at i
+    let i be i + 1
+  end
+end
+
+define ed_sign with secret, msg
+  if (ed_check_len with secret, 32) != 1
+    return ["bad", "secret"]
+  end
+  if (ed_check_msg with msg) != 1
+    return ["bad", "msg"]
+  end
+  let h be sha512_bytes with secret
+  if (h at 0) != "ok"
+    return h
+  end
+  let hb be h at 1
+  let a be sc_clamp with (ed_slice with hb, 0, 32)
+  let prefix be ed_slice with hb, 32, 64
+  let A be ed_scalarmult with a, (ed_base)
+  let Ap be ed_encode with A
+  if (Ap at 0) != "ok"
+    return Ap
+  end
+  let rh be sha512_bytes with (ed_cat with prefix, msg)
+  if (rh at 0) != "ok"
+    return rh
+  end
+  let r be sc_reduce with (rh at 1)
+  let R be ed_scalarmult with r, (ed_base)
+  let Rp be ed_encode with R
+  if (Rp at 0) != "ok"
+    return Rp
+  end
+  let body be ed_cat with (Rp at 1), (Ap at 1)
+  let body be ed_cat with body, msg
+  let kh be sha512_bytes with body
+  if (kh at 0) != "ok"
+    return kh
+  end
+  let k be sc_reduce with (kh at 1)
+  let prod be sc_mul_bytes with k, a
+  let sum be sc_add_bytes with prod, r
+  let sig be ed_cat with (Rp at 1), sum
+  let pub be Ap at 1
+  ed_wipe with hb
+  ed_wipe with a
+  ed_wipe with prefix
+  ed_wipe with (rh at 1)
+  ed_wipe with r
+  ed_wipe with (kh at 1)
+  ed_wipe with k
+  ed_wipe with prod
+  return ["ok", sig, pub]
+end
+
+define ed_verify with pub, sig, msg
+  if (ed_check_len with pub, 32) != 1
+    return 0
+  end
+  if (ed_check_len with sig, 64) != 1
+    return 0
+  end
+  if (ed_check_msg with msg) != 1
+    return 0
+  end
+  let A be ed_decode with pub
+  if (A at 0) != "ok"
+    return 0
+  end
+  if (ed_small with (A at 1)) == 1
+    return 0
+  end
+  let again be ed_encode with (A at 1)
+  if (again at 0) != "ok"
+    return 0
+  end
+  if (ed_bytes_eq with (again at 1), pub) != 1
+    return 0
+  end
+  let Rbytes be ed_slice with sig, 0, 32
+  let Sbytes be ed_slice with sig, 32, 64
+  if (sc_canonical with Sbytes) != 1
+    return 0
+  end
+  let R be ed_decode with Rbytes
+  if (R at 0) != "ok"
+    return 0
+  end
+  let Ragain be ed_encode with (R at 1)
+  if (ed_bytes_eq with (Ragain at 1), Rbytes) != 1
+    return 0
+  end
+  let body be ed_cat with Rbytes, pub
+  let body be ed_cat with body, msg
+  let kh be sha512_bytes with body
+  if (kh at 0) != "ok"
+    return 0
+  end
+  let k be sc_reduce with (kh at 1)
+  let left be ed_scalarmult with Sbytes, (ed_base)
+  let right be ed_add with (R at 1), (ed_scalarmult with k, (A at 1))
+  return ed_same with left, right
+end

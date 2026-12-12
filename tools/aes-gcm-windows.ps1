@@ -1,5 +1,5 @@
 # Host interpreter vs gen1 native PE for AES-256-GCM KATs.
-# CouchStation / Windows PE run. Does not raise 32MB arena, 100000 list cap, or 5M steps.
+# Windows proof PC / Windows PE run. Does not raise 32MB arena, 100000 list cap, or 5M steps.
 # Does not claim a PE run on Linux.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot

@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "name": "short_a",
+      "method": "GET",
+      "path": "/a",
+      "status": 307,
+      "headers": { "location": "/a" },
+      "body": "{\"status\":307,\"location\":\"/a\"}"
+    },
+    {
+      "name": "reordered",
+      "method": "GET",
+      "path": "/reorder",
+      "status": 307,
+      "headers": { "location": "/zzzzzzzzzzzz" },
+      "body": "{\"location\":\"/zzzzzzzzzzzz\",\"status\":307}"
+    },
+    {
+      "name": "leading_space",
+      "method": "GET",
+      "path": "/space",
+      "status": 307,
+      "headers": { "location": "/sop" },
+      "body": " {\"status\":307,\"location\":\"/sop\"}"
+    },
+    {
+      "name": "bare_307",
+      "method": "GET",
+      "path": "/bare",
+      "status": 307,
+      "noLocation": true,
+      "body": "{\"status\":307}"
+    }
+  ]
+}

@@ -45,10 +45,10 @@ public class BlockAuthTests
                 string shortTok = ReadAll(host.Port, PostBlock("{\"text\":\"short\"}", "Bearer short-token"));
                 Assert.StartsWith("HTTP/1.1 401 ", shortTok);
 
-                string xjson = "{\"text\":\"xfcg\"}";
-                string xfcg = ReadAll(host.Port, "POST /block HTTP/1.1\r\nHost: x\r\nX-FCG-Token: " + WriteToken
+                string xjson = "{\"text\":\"xhdr\"}";
+                string xhdr = ReadAll(host.Port, "POST /block HTTP/1.1\r\nHost: x\r\nX-Api-Token: " + WriteToken
                     + "\r\nContent-Length: " + Encoding.UTF8.GetByteCount(xjson) + "\r\n\r\n" + xjson);
-                Assert.StartsWith("HTTP/1.1 401 ", xfcg);
+                Assert.StartsWith("HTTP/1.1 401 ", xhdr);
 
                 Assert.Equal(before, GetChain(host.Port));
 
@@ -61,8 +61,8 @@ public class BlockAuthTests
                 Assert.Contains("hello", after);
 
                 string health = ReadAll(host.Port, "GET /health HTTP/1.1\r\nHost: x\r\n\r\n");
-                Assert.StartsWith("HTTP/1.1 200 ", health);
-                string info = ReadAll(host.Port, "GET /info HTTP/1.1\r\nHost: x\r\n\r\n");
+                Assert.StartsWith("HTTP/1.1 404 ", health);
+                string info = ReadAll(host.Port, "GET /chain HTTP/1.1\r\nHost: x\r\n\r\n");
                 Assert.StartsWith("HTTP/1.1 200 ", info);
             }
         }
@@ -103,7 +103,57 @@ public class BlockAuthTests
             WriteToken));
         Assert.True(Program.HeaderBearerMatches("POST /block HTTP/1.1\r\nAuthorization: Bearer " + WriteToken + "\r\n\r\n", WriteToken));
         Assert.True(Program.HeaderBearerMatches("POST /block HTTP/1.1\r\nAuthorization: bearer " + WriteToken + "\r\n\r\n", WriteToken));
-        Assert.False(Program.HeaderBearerMatches("POST /block HTTP/1.1\r\nX-FCG-Token: " + WriteToken + "\r\n\r\n", WriteToken));
+        Assert.False(Program.HeaderBearerMatches("POST /block HTTP/1.1\r\nX-Api-Token: " + WriteToken + "\r\n\r\n", WriteToken));
+    }
+
+    [Fact]
+    public void ShortConfiguredApiTokenStillDeniesWrites()
+    {
+        ListenHooks.Reset();
+        ListenHooks.OverrideEnv = true;
+        ListenHooks.Token = "short-token";
+        try
+        {
+            using (ListenHost host = ListenHost.Start(ChainSource()))
+            {
+                string before = GetChain(host.Port);
+                string res = ReadAll(host.Port, PostBlock("{\"text\":\"x\"}", "Bearer short-token"));
+                Assert.StartsWith("HTTP/1.1 401 ", res);
+                Assert.Equal(before, GetChain(host.Port));
+            }
+        }
+        finally
+        {
+            ListenHooks.Reset();
+        }
+    }
+
+    [Fact]
+    public void FiveThousandByteSecretsDifferingAfter4096DoNotMatchOnHost()
+    {
+        string a = new string('A', 4096) + new string('B', 904);
+        string b = new string('A', 4096) + new string('C', 904);
+        ListenHooks.Reset();
+        ListenHooks.OverrideEnv = true;
+        ListenHooks.BlockToken = a;
+        try
+        {
+            using (ListenHost host = ListenHost.Start(ChainSource()))
+            {
+                string before = GetChain(host.Port);
+                string miss = ReadAll(host.Port, PostBlock("{\"text\":\"trunc\"}", "Bearer " + b));
+                Assert.StartsWith("HTTP/1.1 401 ", miss);
+                Assert.Equal(before, GetChain(host.Port));
+                string ok = ReadAll(host.Port, PostBlock("{\"text\":\"full5000\"}", "Bearer " + a));
+                Assert.StartsWith("HTTP/1.1 200 ", ok);
+                Assert.Contains("\"accepted\":true", ok);
+                Assert.Contains("full5000", GetChain(host.Port));
+            }
+        }
+        finally
+        {
+            ListenHooks.Reset();
+        }
     }
 
     [Fact]
@@ -121,7 +171,7 @@ public class BlockAuthTests
                 string ok = ReadAll(host.Port, PostBlock("{\"text\":\"via-api\"}", "Bearer " + WriteToken));
                 Assert.StartsWith("HTTP/1.1 200 ", ok);
                 Assert.Contains("via-api", GetChain(host.Port));
-                string info = ReadAll(host.Port, "GET /info HTTP/1.1\r\nHost: x\r\n\r\n");
+                string info = ReadAll(host.Port, "GET /chain HTTP/1.1\r\nHost: x\r\n\r\n");
                 Assert.StartsWith("HTTP/1.1 200 ", info);
             }
         }
@@ -134,7 +184,7 @@ public class BlockAuthTests
     static string ChainSource()
     {
         string root = FindRoot();
-        return File.ReadAllText(Path.Combine(root, "api", "fcgcpa.vire"));
+        return File.ReadAllText(Path.Combine(root, "guest-chain.vire"));
     }
 
     static string GetChain(int port)
@@ -176,7 +226,7 @@ public class BlockAuthTests
         string dir = AppContext.BaseDirectory;
         for (int i = 0; i < 8; i++)
         {
-            if (File.Exists(Path.Combine(dir, "api", "fcgcpa.vire"))) return dir;
+            if (File.Exists(Path.Combine(dir, "guest-chain.vire"))) return dir;
             DirectoryInfo parent = Directory.GetParent(dir);
             if (parent == null) break;
             dir = parent.FullName;

@@ -2,7 +2,7 @@
 # Isolated tamper detection reproducer (security property).
 # FAIL_BEFORE: snapshot guest that does not re-hash stored segments.
 # PASS_AFTER: guest-chain.vire returns 503 chain invalid after a data/chain
-# segment text is altered. ELF only on this host; PE is CouchStation.
+# segment text is altered. ELF only on this host; PE is Windows proof PC.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -10,7 +10,7 @@ export PATH="${HOME}/.dotnet:${PATH:-}"
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
 export VIRE_HEADLESS=1
 unset VIRE_BUDGET || true
-export FCG_BLOCK_TOKEN="${FCG_BLOCK_TOKEN:-test-block-token1}"
+export VIRE_AUTH_TOKEN="${VIRE_AUTH_TOKEN:-test-block-token1}"
 
 AFTER_SHA="$(git rev-parse HEAD)"
 BEFORE_SHA="$(git rev-parse df58afd1d401c67bf8b086f447399162b3cc8b78 2>/dev/null || git rev-parse HEAD^)"
@@ -84,7 +84,7 @@ install_fix() {
 echo "tamper_fail_before_sha $BEFORE_SHA"
 echo "tamper_pass_after_sha $AFTER_SHA"
 echo "property: POST/GET after mutating data/chain/000001.json text must be HTTP 503 chain invalid"
-echo "platform: Linux ELF (this script). Windows PE unproven here; CouchStation tools/rebuild-fcgcpa-windows.ps1"
+echo "platform: Linux ELF (this script). Windows PE is tools/post-block-auth-windows.ps1."
 echo "residual: verify re-hashes stored compact JSON fields; a rewrite that keeps proofs consistent is accepted. Files stay under data/ with openat O_NOFOLLOW. Native has no erase; migrate overwrites data/chain.json with empty text. Arena 32MB / list 100000 / steps 5M unchanged. Native listen does not GC between huge-chain requests; harness restarts guests before pair."
 
 compile_guest "$ROOT/tests/rebuild/fail-before-chain-remainder.vire" "tamper-fail"
@@ -102,7 +102,7 @@ def http(port, method, path, body):
     lines = ["%s %s HTTP/1.1" % (method, path), "Host: 127.0.0.1", "Connection: close"]
     if method == "POST":
         lines += ["Content-Type: application/json", "Content-Length: %d" % len(payload)]
-        tok = __import__("os").environ.get("FCG_BLOCK_TOKEN") or ""
+        tok = __import__("os").environ.get("VIRE_AUTH_TOKEN") or ""
         if len(tok) >= 16:
             lines.append("Authorization: Bearer " + tok)
     req = ("\r\n".join(lines) + "\r\n\r\n").encode() + payload
@@ -160,7 +160,7 @@ def http(port, method, path, body):
     lines = ["%s %s HTTP/1.1" % (method, path), "Host: 127.0.0.1", "Connection: close"]
     if method == "POST":
         lines += ["Content-Type: application/json", "Content-Length: %d" % len(payload)]
-        tok = __import__("os").environ.get("FCG_BLOCK_TOKEN") or ""
+        tok = __import__("os").environ.get("VIRE_AUTH_TOKEN") or ""
         if len(tok) >= 16:
             lines.append("Authorization: Bearer " + tok)
     req = ("\r\n".join(lines) + "\r\n\r\n").encode() + payload

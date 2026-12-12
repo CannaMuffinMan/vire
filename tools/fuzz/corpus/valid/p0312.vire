@@ -1,0 +1,4 @@
+define main
+  say "t5"
+  say (1 + 6)
+end

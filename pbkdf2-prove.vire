@@ -52,14 +52,14 @@ define main
     say "PBKDF2 wrong password REJECT"
   end
 
-  let fcg be fcg_password_dk_tab with tab, pw2, salt2, 1
-  let nfail be proveLine with "FCG login dk32", (hex with (fcg at 1)), "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"
+  let dk be password_dk_tab with tab, pw2, salt2, 1
+  let nfail be proveLine with "password dk32", (hex with (dk at 1)), "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"
   let fails be fails + nfail
-  let vok be fcg_password_verify_tab with tab, pw2, salt2, 1, (fcg at 1)
+  let vok be password_verify_tab with tab, pw2, salt2, 1, (dk at 1)
   if vok
-    say "FCG login verify PASS"
+    say "password verify PASS"
   else
-    say "FCG login verify FAIL"
+    say "password verify FAIL"
     let fails be fails + 1
   end
 
