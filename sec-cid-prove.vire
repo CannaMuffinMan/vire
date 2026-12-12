@@ -1,0 +1,319 @@
+use "src/sec-cid.vire"
+
+define fail with name
+  say name
+  halt with 1
+end
+
+define unhex with text
+  let digits be "0123456789abcdef"
+  let n be length with text
+  if (n % 2) != 0
+    return ["bad", "hex"]
+  end
+  let out be []
+  let i be 0
+  while i < n
+    let hi be find with digits, (text at i)
+    let lo be find with digits, (text at (i + 1))
+    if hi < 0
+      return ["bad", "hex"]
+    end
+    if lo < 0
+      return ["bad", "hex"]
+    end
+    push with out, ((hi * 16) + lo)
+    let i be i + 2
+  end
+  return ["ok", out]
+end
+
+define same with left, right
+  let n be length with left
+  if n != (length with right)
+    return 0
+  end
+  let i be 0
+  while i < n
+    if (left at i) != (right at i)
+      return 0
+    end
+    let i be i + 1
+  end
+  return 1
+end
+
+define take_hex with name, text
+  let raw be unhex with text
+  if (raw at 0) != "ok"
+    fail with name
+  end
+  return raw at 1
+end
+
+define roundtrip with name, cid, text
+  let raw be take_hex with name, text
+  let made be cid_encode with raw, 113
+  if (made at 0) != "ok"
+    fail with (name + " encode")
+  end
+  if (made at 1) != cid
+    say name
+    say (made at 1)
+    halt with 1
+  end
+  if (cid_verify with cid, raw) != 1
+    fail with (name + " verify")
+  end
+  let flipped be []
+  extend with flipped, raw
+  if (length with flipped) == 0
+    push with flipped, 0
+  end
+  put (((flipped at 0) + 1) % 256) into flipped at 0
+  if (cid_verify with cid, flipped) != 0
+    fail with (name + " flip")
+  end
+  let opened be cid_open with cid, flipped
+  if (opened at 0) != "bad"
+    fail with (name + " open")
+  end
+  if (length with opened) != 2
+    fail with (name + " leak")
+  end
+  let val be dag_decode with raw
+  if (val at 0) != "ok"
+    say name
+    say (val at 1)
+    halt with 1
+  end
+  let back be dag_encode with (val at 1)
+  if (back at 0) != "ok"
+    say name
+    say (back at 1)
+    halt with 1
+  end
+  if (same with raw, (back at 1)) != 1
+    say name
+    say "round"
+    say (hex with (back at 1))
+    halt with 1
+  end
+  return val at 1
+end
+
+define refuse with name, text
+  let raw be take_hex with name, text
+  let made be cid_encode with raw, 113
+  if (made at 0) != "ok"
+    fail with (name + " encode")
+  end
+  if (cid_verify with (made at 1), raw) != 1
+    fail with (name + " verify")
+  end
+  let val be dag_decode with raw
+  if (val at 0) == "ok"
+    fail with name
+  end
+end
+
+define expect with name, value, text
+  let want be take_hex with name, text
+  let got be dag_encode with value
+  if (got at 0) != "ok"
+    say name
+    say (got at 1)
+    halt with 1
+  end
+  if (same with want, (got at 1)) != 1
+    say name
+    say (hex with (got at 1))
+    halt with 1
+  end
+end
+
+define main
+  let foobar be take_hex with "foobar", "666f6f626172"
+  let b32 be b32_encode with foobar
+  if (b32 at 0) != "ok"
+    fail with "base32"
+  end
+  if (b32 at 1) != "mzxw6ytboi"
+    fail with "base32 text"
+  end
+  let back be b32_decode with "mzxw6ytboi"
+  if (same with foobar, (back at 1)) != 1
+    fail with "base32 back"
+  end
+  if ((b32_decode with "MZXW6YTBOI") at 0) != "bad"
+    fail with "base32 upper"
+  end
+  if ((b32_decode with "mzxw6ytboi======") at 0) != "bad"
+    fail with "base32 pad"
+  end
+  if ((b32_decode with "mz") at 0) != "bad"
+    fail with "base32 bits"
+  end
+  if ((b32_decode with "a") at 0) != "bad"
+    fail with "base32 short"
+  end
+  if ((b32_decode with "mzxw6ytboia") at 0) != "bad"
+    fail with "base32 extra"
+  end
+  if ((b32_encode with []) at 1) != ""
+    fail with "base32 empty"
+  end
+
+  let hello be take_hex with "hello", "68656c6c6f"
+  let mh be mh_sha256 with hello
+  if (hex with (mh at 1)) != "12202cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+    fail with "multihash"
+  end
+  let made be cid_encode with hello, 85
+  if (made at 1) != "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq"
+    say (made at 1)
+    halt with 1
+  end
+  if (cid_verify with (made at 1), hello) != 1
+    fail with "hello verify"
+  end
+  if (cid_verify with ((made at 1) + "a"), hello) != 0
+    fail with "hello extra"
+  end
+  if (cid_verify with (made at 2), hello) != 1
+    fail with "hello binary"
+  end
+  let other be cid_encode with hello, 113
+  if (cid_verify with (other at 1), hello) != 1
+    fail with "hello both"
+  end
+  let as_raw be cid_value with (made at 1), hello
+  if (as_raw at 0) != "ok"
+    fail with "hello raw"
+  end
+  let as_dag be cid_value with (other at 1), hello
+  if (as_dag at 0) == "ok"
+    fail with "hello dag"
+  end
+
+  expect with "zero", 0, "00"
+  expect with "two", 2, "02"
+  expect with "twentythree", 23, "17"
+  expect with "twentyfour", 24, "1818"
+  expect with "negone", (0 - 1), "20"
+  expect with "negtwentyfour", (0 - 24), "37"
+  expect with "negtwentyfive", (0 - 25), "3818"
+  expect with "byte", 255, "18ff"
+  expect with "neg256", (0 - 256), "38ff"
+  expect with "wide", 65536, "1a00010000"
+  expect with "safe", 9007199254740991, "1b001fffffffffffff"
+  expect with "negsafe", (0 - 9007199254740991), "3b001ffffffffffffe"
+  if ((dag_encode with 9007199254740992) at 0) != "bad"
+    fail with "unsafe"
+  end
+  expect with "yes", true, "f5"
+  expect with "no", false, "f4"
+  expect with "null", none, "f6"
+  expect with "hi", "Hello world!", "6c48656c6c6f20776f726c6421"
+  expect with "rawbyte", ["@bytes", [161]], "41a1"
+
+  let swapped be {}
+  put 1 into swapped at "b"
+  put 2 into swapped at "a"
+  expect with "sort", swapped, "a2616102616201"
+  let keyed be {}
+  put 9 into keyed at "aaaabb"
+  put 8 into keyed at "aaaaac"
+  put 7 into keyed at "aaaaab"
+  put 6 into keyed at "aaaaaa"
+  put 5 into keyed at "bbbbb"
+  put 4 into keyed at "cccc"
+  put 3 into keyed at "ddd"
+  put 2 into keyed at "ee"
+  put 1 into keyed at "f"
+  expect with "keysort", keyed, "a9616601626565026364646403646363636304656262626262056661616161616106666161616161620766616161616163086661616161626209"
+
+  let water be roundtrip with "water", "bafyreib4565nbj4j6mklcrwjqgdv3uw4i6fr5dqb4dpqcqtsgrzeyg7hmm", "63e6b0b4"
+  if (water at 0) != "@utf8"
+    fail with "water tag"
+  end
+  let link be roundtrip with "link", "bafyreic3yrxqeqgoi24fo3h43nfkfs4cntcx243g3lzv3n2hnmcm5ksnzu", "d82a5825000155122081cc5b17018674b401b42f35ba07bb79e211239c23bffe658da1577e3e646877"
+  if (link at 0) != "@link"
+    fail with "link tag"
+  end
+  roundtrip with "v0", "bafyreidsrf4agofvag5iiksjc7jjehhdcjqggra7cxe3m2movopc7pomr4", "d82a582300122022ad631c69ee983095b5b8acd029ff94aff1dc6c48837878589a92b90dfea317"
+  roundtrip with "null", "bafyreifqwkmiw256ojf2zws6tzjeonw6bpd5vza4i22ccpcq4hjv2ts7cm", "f6"
+  roundtrip with "true", "bafyreibhvppn37ufanewvxvwendgzksh3jpwhk6sxrx2dh3m7s3t5t7noa", "f5"
+  roundtrip with "false", "bafyreibac77tiyjzkzzkucve6zejj7jpswslcihcnehisulfnv423qxo2i", "f4"
+  roundtrip with "emptytext", "bafyreiengp2sbi6ez34a2jctv34bwyjl7yoliteleaswgcwtqzrhmpyt2m", "60"
+  roundtrip with "mapa", "bafyreihltcnuuyqp2jm24aqydpnlj7b6w3ogwrplomrjtg5rifv44mmjey", "a1616101"
+  roundtrip with "empty map", "bafyreigbtj4x7ip5legnfznufuopl4sg4knzc2cof6duas4b3q2fy6swua", "a0"
+  roundtrip with "nested", "bafyreihmxfmn5wcpzpiqa6zfefgabxmd2jzr2bd4y2v7c2ss4plkgkabgq", "8265617272617982626f66820582666e657374656482666172726179736121"
+  roundtrip with "mixed", "bafyreidufmzzejc3p7gmh6ivp4fjvca5jfazk57nu6vdkvki4c4vpja724", "8c1b0016db6db6db6db71a000100001901f40200202238ff3aa5f702b33b0016db6db6db6db74261316fc48c6175657320c39f76c49b746521"
+  roundtrip with "mapnest", "bafyreib7zq4mhl7fwtmftjn7d7mmlwf6gi32vimlsjkn25w2e5xlhz2deu", "a1666f626a656374a16477697468a26134666e6573746564676f626a65637473a161216121"
+  roundtrip with "complex", "bafyreia3jgnpn6w3wpvdc7qlyv7rkqjmxrrdaqohtgmwwje5mbpcef6hkq", "ae636f6e651b0016db6db6db6db763736978206374656e3b0016db6db6db6db76374776f1a0001000064666976650064666f757202646e696e653aa5f702b365656967687438ff65736576656e226574687265651901f466656c6576656e426131667477656c76656fc48c6175657320c39f76c49b74652168666f75727465656ea4616664666f7572616f016174026274680368746869727465656e840203046466697665"
+  roundtrip with "float", "bafyreifwqkffcpzsyfigri7xm2kaf6bz7si5stsnf46jep5w5we7ngmgma", "fb3fe0000000000000"
+  roundtrip with "float11", "bafyreifeekgttrbqlvjqmvey2r7damal3kiqn5a6r7a2pijrx4jgdv5odi", "fb3ff199999999999a"
+  roundtrip with "tiny", "bafyreib6bigeneyagim45hjjzzn3ggyuthejspqqccplri2pmmek5bz2uq", "fb0000000000000002"
+  roundtrip with "widefloat", "bafyreibybbnywxrykhqdulrhywkofxds5tw5fye6geudy2us3pgw2ptgnm", "fb40f4241a31a5a515"
+  let none_cid be "bafyreifqwkmiw256ojf2zws6tzjeonw6bpd5vza4i22ccpcq4hjv2ts7cm"
+  let none_raw be take_hex with "nullraw", "f6"
+  let none_got be cid_value with none_cid, none_raw
+  if (none_got at 0) != "ok"
+    fail with "cid value"
+  end
+  if (none_got at 1) != none
+    fail with "cid none"
+  end
+  refuse with "toobig", "3b001fffffffffffff"
+  refuse with "duplicate", "a3636261720363666f6f0163666f6f02"
+  refuse with "unsorted", "a2616201616102"
+  refuse with "indefinite", "9f01ff"
+  refuse with "overlong", "1801"
+  refuse with "trail", "f600"
+  refuse with "badtag", "d81800"
+  refuse with "half", "f93800"
+  refuse with "negzero", "fb8000000000000000"
+  refuse with "nan", "fb7ff8000000000000"
+  refuse with "wholefloat", "fb3ff0000000000000"
+  refuse with "badutf", "61ff"
+  refuse with "overlongutf", "62c080"
+  refuse with "bytekey", "a1416101"
+  refuse with "nolinkprefix", "d82a4101"
+  refuse with "intkey", "a10102"
+  refuse with "shortlen", "580161"
+  refuse with "intext", "7fff"
+  refuse with "break", "ff"
+  refuse with "huge", "5affffffff"
+  if (cid_verify with [1, 128, 0], hello) != 0
+    fail with "overlong varint"
+  end
+  let deep be []
+  let i be 0
+  while i < 40
+    push with deep, 129
+    let i be i + 1
+  end
+  push with deep, 0
+  if ((dag_decode with deep) at 0) == "ok"
+    fail with "depth"
+  end
+  let wide be [153, 4, 1]
+  let i be 0
+  while i < 1025
+    push with wide, 0
+    let i be i + 1
+  end
+  if ((dag_decode with wide) at 0) == "ok"
+    fail with "count"
+  end
+  let wide_cid be cid_encode with wide, 113
+  if (cid_verify with (wide_cid at 1), wide) != 1
+    fail with "count cid"
+  end
+  let dirty be [246, 0 - 1]
+  if ((dag_decode with dirty) at 0) == "ok"
+    fail with "negbyte"
+  end
+  say "CID PROVE pass"
+end

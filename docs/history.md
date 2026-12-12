@@ -1,6 +1,6 @@
 # Historical notes (archived)
 
-This file keeps closed-out handoff, phase, performance, and audit notes so they are not lost when the root copies were removed. Live status lives in `CHANGELOG.md`, `NATIVE-COMPILER.md`, `FUZZ-CAMPAIGN.md`, `SECURITY.md`, and `FINDINGS-LEDGER.md`. Caps in these logs (arena 33554432, list 100000, steps 5000000) were never raised.
+This file keeps closed-out handoff, phase, performance, and audit notes so they are not lost when the root copies were removed. Live status lives in `CHANGELOG.md`, `NATIVE-COMPILER.md`, `SECURITY.md`, and `FINDINGS-LEDGER.md`. The nightly fuzz schedule is `.github/workflows/fuzz.yml`. `FUZZ-CAMPAIGN.md` records an earlier campaign. Caps in these logs (arena 33554432, list 100000, steps 5000000) were never raised.
 
 
 ---

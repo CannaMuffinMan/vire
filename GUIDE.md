@@ -2,7 +2,7 @@
 
 This is the manual for Vire. A person or a coding agent can follow it from a blank folder to a working program.
 
-Vire is one language. Source files use the extension `.vire`. You run this guide's programs on the .NET interpreter. Definitions, data, packages, and windows are all written in Vire.
+Vire is one language. Source files use the extension `.vire`. You run this guide's programs on the .NET interpreter. Definitions, data, packages, and windows are all written in Vire. Native Linux x64 ELF and Windows x64 PE are separate runtimes. [README.md](README.md) lists their build commands and the checks.
 
 ## Runtimes
 
@@ -127,7 +127,7 @@ for item in [1, 2, 3]
 end
 ```
 
-`skip` goes to the next pass of `while` or `for`. `stop` leaves the loop. Both are valid only inside a loop. A `while` that would run more than 100,000 passes is stopped. A program that performs more than 1,000,000 steps is stopped. The person who starts Vire may set `VIRE_BUDGET` from 1 to 5,000,000. Each `listen` request gets a fresh copy of that budget and a 5 second wall-clock deadline.
+`skip` goes to the next pass of `while` or `for`. `stop` leaves the loop. Both are valid only inside a loop. A `while` stops when its passes exceed the step cap. The default is 1,000,000 for both. A program that performs more than that many steps is stopped. The person who starts Vire may set `VIRE_BUDGET` from 1 to 5,000,000. Each `listen` request gets a fresh copy of that budget and a 5 second wall-clock deadline.
 
 ## 5. Definitions
 
@@ -141,7 +141,7 @@ define main
 end
 ```
 
-Call a definition with `with`. Separate arguments with commas. `return` hands a value back. Without `return`, a definition yields `0`. Calls cannot nest more than 64 deep. Each definition has its own names.
+Call a definition with `with`. Separate arguments with commas. `return` hands a value back. Without `return`, a definition yields `none`. Calls cannot nest more than 64 deep. Each definition has its own names.
 
 ## 6. Lists and maps
 
@@ -205,7 +205,7 @@ end
 
 ## 8. Files
 
-`read` and `write` stay inside the program folder. Absolute paths and `..` are refused. Vire will not write `.exe`, `.dll`, `.bat`, `.cmd`, `.ps1`, `.com`, `.scr`, `.vbs`, or `.msi`. A single file it reads or writes cannot exceed 1,000,000 characters. `write` creates missing folders under the program folder.
+`read` and `write` must land in `data/` or `site/` under the program folder. A path outside those two folders fails with `files stay in data or site`. An absolute path or `..` fails with `files stay inside the program folder`. Vire will not write `.exe`, `.dll`, `.bat`, `.cmd`, `.ps1`, `.com`, `.scr`, `.vbs`, or `.msi`. A single file it reads or writes cannot exceed 1,000,000 characters. On Linux, `write` does not create a missing parent folder (`VirePaths.WriteAllTextInside`). Create `data/` or `site/` before you write.
 
 ```vire
 write with "data/note.txt", "hello"
@@ -226,11 +226,11 @@ say now
 
 `json` turns a Vire value into text. `parse` turns that text back into a value. `now` is the local time as `yyyy-MM-dd HH:mm:ss`, and it is a word of the language, so you can write `say now`. A definition that ends without `return` yields `none`. A definition with no parameters can be used by its bare name.
 
-`fetch with "https://example.com"` performs one HTTP GET. The address must start with `http://` or `https://`. The wait is at most 5 seconds, and the body is at most 1,000,000 bytes.
+`fetch with "https://example.com"` performs one HTTP GET on the interpreter. The scheme must be `https`. A URL that is not `https` fails with `fetch allows https only`. The wait is at most 8 seconds, and the body is at most 1,000,000 bytes. `fetch` calls `Dns.GetHostAddresses` and refuses a private address.
 
 In this section, native means the Native Windows x64 PE runtime or the Native Linux ELF runtime. That word does not mean the .NET interpreter.
 
-Native compiled programs use `tls_connect` / `tls_wrap` / `tls_send` / `tls_recv` / `tls_close` for outbound HTTPS and Postgres `sslmode=require`/`verify-full` on the loopback TCP path, and `tls_listen` with a cert/key under `data/` or `site/` to terminate TLS on the HTTP listener (see `docs/native-tls.md`). Certificate checks stay on. There is no flag that turns them off. Empty CA uses the system store. Native Windows PE TLS uses SChannel (prove execute on Windows proof PC).
+Native `connect` and `tls_connect` stay on `127.0.0.1`. Guests use `tls_connect`, `tls_wrap`, `tls_send`, `tls_recv`, and `tls_close` for loopback TLS, including Postgres `sslmode=require` and `verify-full`. `tls_listen` terminates TLS on the HTTP listener with a cert and key under `data/` or `site/`. See [docs/native-tls.md](docs/native-tls.md). Certificate checks stay on. Linux ELF treats an empty CA as the system store. That document says a Windows PE empty CA fails closed. Prove PE TLS on Windows.
 
 ## 10. Packages
 
@@ -307,7 +307,7 @@ Vire writes the browser files into `site/`. Browsers read HTML, CSS, and JavaScr
 5. Run the interpreter with `dotnet run -c Release -- serve.vire`. That file calls `listen`, which binds `127.0.0.1` on an OS-assigned port and serves GET and HEAD of `site/`. Or put any static server in front of `site/` behind a reverse proxy.
 6. Press Ctrl+C to stop the listener.
 
-Put real clips in `site/videos`, run `vault.vire` again, and the playlist matches the folder. `listen` allows `.html`, `.css`, `.js`, `.svg`, `.json`, `.txt`, `.mp4`, `.webm`, and `.ogv`. Video files may be up to 512 MB and are read from disk in pieces. A valid `Range` on video returns 206; an invalid range returns 416. Other files stay at 1 MB. There is no directory listing. A symlink, a `..` path, or a `.vire` source request returns 404. Responses include `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'self'`. The listener is `127.0.0.1` only. There is no access key in the URL, no cookie gate, and no `/inbox` write. `fetch` and `post` refuse localhost and private network addresses. `read`, `write`, `append`, `copy`, `erase`, `files`, and `folders` work only in `data` and `site`. A link or junction in the folder is refused. `..` is refused. The port must be from 1024 through 65535, or `0` so the OS assigns one.
+Put real clips in `site/videos`, run `vault.vire` again, and the playlist matches the folder. `listen` allows `.html`, `.css`, `.js`, `.svg`, `.json`, `.txt`, `.mp4`, `.webm`, and `.ogv`. Video files may be up to 512 MB and are read from disk in pieces. A valid `Range` on video returns 206; an invalid range returns 416. Other files stay at 1 MB. There is no directory listing. A symlink, a `..` path, or a `.vire` source request returns 404. Responses include `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'self'`. The listener binds `127.0.0.1` unless you set the public bind in section 14. There is no access key in the URL, no cookie gate, and no `/inbox` write. `fetch` and `post` refuse localhost and private network addresses. `read`, `write`, `append`, `copy`, `erase`, `files`, and `folders` work only in `data` and `site`. A link or junction in the folder is refused. `..` is refused. The port must be from 1024 through 65535, or `0` so the OS assigns one.
 
 The window in section 11 stays inside Vire. The site path is for a browser.
 
@@ -330,11 +330,11 @@ The window in section 11 stays inside Vire. The site path is for a browser.
 
 ## 14. Security
 
-A program cannot grant itself more steps. The default cap is 1,000,000. While-loop passes share that same cap. The person who starts Vire may set `VIRE_BUDGET` from 1 to 5,000,000; that value raises both the step limit and the while-pass limit. A line such as `~ budget` in a source file does not raise the cap. `vire run` uses that same cap. `listen` does not share leftover steps across requests: each request gets a fresh budget and a 5 second deadline checked inside `Step`.
+A program cannot grant itself more steps. The default cap is 1,000,000. On the interpreter, while-loop passes share that same cap. The person who starts Vire may set `VIRE_BUDGET` from 1 to 5,000,000. That value raises both the step limit and the while-pass limit. A native tight loop stops at 2,000,000 trips in `rt_loop_tick`. A wait resets that counter. `VIRE_BUDGET` does not change it. A line such as `~ budget` in a source file does not raise the cap. `vire run` uses that same cap. `listen` does not share leftover steps across requests: each request gets a fresh budget and a 5 second deadline checked inside `Step`.
 
 `listen` binds `127.0.0.1` only. It binds all interfaces solely when `VIRE_BIND` is `public` and `VIRE_API_TOKEN` is at least 16 characters. Tokens are never printed. `POST /block` always needs `Authorization: Bearer` matching `VIRE_AUTH_TOKEN` or, if that is unset, `VIRE_API_TOKEN`; both must be at least 16 characters, and a missing or short write secret is 401 with no append. `GET`/`HEAD` `/health`, `/info`, and `/chain` do not need a token. Other paths need `X-Api-Token` when `VIRE_API_TOKEN` is set. The compare does not stop at the first differing character. A token sitting in the body does not count. Headers must finish within 5 seconds (16 KB block, 8 KB request line). Bodies need `Content-Length`, at most 1 MB, and 10 seconds to arrive. Chunked encoding is refused. At most 64 requests run at once; extra connections get 503. Responses include `Content-Length`, `Connection: close`, and `X-Content-Type-Options: nosniff`. GET and HEAD of `site/` use the static rules in section 12. A path that contains `..` is refused.
 
-`fetch` and `post` allow `http` and `https` only, with no userinfo. Redirects are followed at most three times, and every hop is checked again. Localhost, private ranges, link-local, shared carrier space `100.64.0.0/10`, `198.18.0.0/15`, documentation prefixes, NAT64, 6to4, and IPv4 addresses hidden inside IPv6 are refused. The connect uses the address that was just checked. The body is capped at 1 MB while it streams.
+`fetch` and `post` allow a scheme of `http` or `https`, with no userinfo. A URL that is not `https` then fails with `fetch allows https only`. Redirects are followed at most three times, and every hop is checked again. `HttpClient` does not follow redirects on its own. Localhost, private ranges, link-local, shared carrier space `100.64.0.0/10`, `198.18.0.0/15`, documentation prefixes, NAT64, 6to4, and IPv4 addresses hidden inside IPv6 are refused. The connect uses the address that was just checked. The body is capped at 1 MB while it streams.
 
 Paths use one `SafeName` gate (`SafePath`, `run`, `use`, `need`, writes, compiled file builtins). Refused: rooted paths, `..` segments, a segment ending in `.` or space, `:`, control characters, `<>"|?*`, Windows device names on every OS, and reparse points. Writes cannot create `.vire`, `.vc`, or executable/script extensions (`.js` in `site/` is still allowed). `run` and `use` stay out of `data/` and `site/`.
 
@@ -355,4 +355,4 @@ A compiled program is a `VC2` file: magic `VIRE-VC2`, version 2, a random 12-byt
 
 Vire is a general-purpose language for programs, files, packages, windows, and a local site. It does not ship a public package index, a phone store, or device-driver tooling. File and package access stays in the program folder so a sample cannot wander across the disk.
 
-Build commands use the .NET 10 SDK: `dotnet build -c Release`, `dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release`, `dotnet run -c Release -- tests.vire`. The Windows desktop build is the interpreter, `dotnet build windows/vire.windows.csproj -c Release`.
+Interpreter commands use the .NET 10 SDK: `dotnet build -c Release`, `dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release`, `dotnet run -c Release -- tests.vire`. The Windows desktop build is the interpreter, `dotnet build windows/vire.windows.csproj -c Release`. Native ELF and PE commands are in [README.md](README.md).

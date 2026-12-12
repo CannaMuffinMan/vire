@@ -1,0 +1,499 @@
+~ SHA-512 and HMAC-SHA-512. FIPS 180-4 and RFC 2104.
+~ Words are [hi, lo], each limb an integer in 0 .. 2^32-1.
+~ Limb sums stay under 2^53 so they stay exact.
+~ sha512_bytes accepts at most 16384 bytes so HMAC can prefix a block.
+~ A longer message returns ["bad", "sha512 input is too long"].
+
+define sec_xor32 with a, b
+  let r be 0
+  let p be 1
+  let x be a
+  let y be b
+  let i be 0
+  while i < 32
+    let xb be x % 2
+    let yb be y % 2
+    let both be xb * yb
+    let d be (xb + yb) - (both + both)
+    let r be r + (p * d)
+    let x be idiv with x, 2
+    let y be idiv with y, 2
+    let p be p + p
+    let i be i + 1
+  end
+  return r
+end
+
+define sec_and32 with a, b
+  let r be 0
+  let p be 1
+  let x be a
+  let y be b
+  let i be 0
+  while i < 32
+    let bit be (x % 2) * (y % 2)
+    let r be r + (p * bit)
+    let x be idiv with x, 2
+    let y be idiv with y, 2
+    let p be p + p
+    let i be i + 1
+  end
+  return r
+end
+
+define sec_xorw with a, b
+  return [(sec_xor32 with (a at 0), (b at 0)), (sec_xor32 with (a at 1), (b at 1))]
+end
+
+define sec_andw with a, b
+  return [(sec_and32 with (a at 0), (b at 0)), (sec_and32 with (a at 1), (b at 1))]
+end
+
+define sec_notw with a
+  return [(sec_xor32 with (a at 0), 4294967295), (sec_xor32 with (a at 1), 4294967295)]
+end
+
+define sec_addw with a, b
+  let lo be (a at 1) + (b at 1)
+  let carry be 0
+  if lo >= 4294967296
+    let lo be lo - 4294967296
+    let carry be 1
+  end
+  let hi be (a at 0) + (b at 0) + carry
+  if hi >= 4294967296
+    let hi be hi - 4294967296
+  end
+  return [hi, lo]
+end
+
+define sec_shrw with x, n
+  if n <= 0
+    return [(x at 0), (x at 1)]
+  end
+  if n >= 64
+    return [0, 0]
+  end
+  let hi be x at 0
+  let lo be x at 1
+  let i be 0
+  while i < n
+    let lo be (idiv with lo, 2) + ((hi % 2) * 2147483648)
+    let hi be idiv with hi, 2
+    let i be i + 1
+  end
+  return [hi, lo]
+end
+
+define sec_shlw with x, n
+  if n <= 0
+    return [(x at 0), (x at 1)]
+  end
+  if n >= 64
+    return [0, 0]
+  end
+  let hi be x at 0
+  let lo be x at 1
+  let i be 0
+  while i < n
+    let hi be ((hi + hi) + (idiv with lo, 2147483648)) % 4294967296
+    let lo be (lo + lo) % 4294967296
+    let i be i + 1
+  end
+  return [hi, lo]
+end
+
+define sec_rotrw with x, n
+  let right be sec_shrw with x, n
+  let left be sec_shlw with x, (64 - n)
+  return sec_addw with right, left
+end
+
+define sec_S0 with x
+  let a be sec_rotrw with x, 28
+  let b be sec_rotrw with x, 34
+  let c be sec_rotrw with x, 39
+  return sec_xorw with (sec_xorw with a, b), c
+end
+
+define sec_S1 with x
+  let a be sec_rotrw with x, 14
+  let b be sec_rotrw with x, 18
+  let c be sec_rotrw with x, 41
+  return sec_xorw with (sec_xorw with a, b), c
+end
+
+define sec_s0 with x
+  let a be sec_rotrw with x, 1
+  let b be sec_rotrw with x, 8
+  let c be sec_shrw with x, 7
+  return sec_xorw with (sec_xorw with a, b), c
+end
+
+define sec_s1 with x
+  let a be sec_rotrw with x, 19
+  let b be sec_rotrw with x, 61
+  let c be sec_shrw with x, 6
+  return sec_xorw with (sec_xorw with a, b), c
+end
+
+define sec_ch with e, f, g
+  let left be sec_andw with e, f
+  let right be sec_andw with (sec_notw with e), g
+  return sec_xorw with left, right
+end
+
+define sec_maj with a, b, c
+  let ab be sec_andw with a, b
+  let ac be sec_andw with a, c
+  let bc be sec_andw with b, c
+  return sec_xorw with (sec_xorw with ab, ac), bc
+end
+
+define sec_k
+  let out be []
+
+  push with out, [1116352408, 3609767458]
+  push with out, [1899447441, 602891725]
+  push with out, [3049323471, 3964484399]
+  push with out, [3921009573, 2173295548]
+  push with out, [961987163, 4081628472]
+  push with out, [1508970993, 3053834265]
+  push with out, [2453635748, 2937671579]
+  push with out, [2870763221, 3664609560]
+  push with out, [3624381080, 2734883394]
+  push with out, [310598401, 1164996542]
+  push with out, [607225278, 1323610764]
+  push with out, [1426881987, 3590304994]
+  push with out, [1925078388, 4068182383]
+  push with out, [2162078206, 991336113]
+  push with out, [2614888103, 633803317]
+  push with out, [3248222580, 3479774868]
+  push with out, [3835390401, 2666613458]
+  push with out, [4022224774, 944711139]
+  push with out, [264347078, 2341262773]
+  push with out, [604807628, 2007800933]
+  push with out, [770255983, 1495990901]
+  push with out, [1249150122, 1856431235]
+  push with out, [1555081692, 3175218132]
+  push with out, [1996064986, 2198950837]
+  push with out, [2554220882, 3999719339]
+  push with out, [2821834349, 766784016]
+  push with out, [2952996808, 2566594879]
+  push with out, [3210313671, 3203337956]
+  push with out, [3336571891, 1034457026]
+  push with out, [3584528711, 2466948901]
+  push with out, [113926993, 3758326383]
+  push with out, [338241895, 168717936]
+  push with out, [666307205, 1188179964]
+  push with out, [773529912, 1546045734]
+  push with out, [1294757372, 1522805485]
+  push with out, [1396182291, 2643833823]
+  push with out, [1695183700, 2343527390]
+  push with out, [1986661051, 1014477480]
+  push with out, [2177026350, 1206759142]
+  push with out, [2456956037, 344077627]
+  push with out, [2730485921, 1290863460]
+  push with out, [2820302411, 3158454273]
+  push with out, [3259730800, 3505952657]
+  push with out, [3345764771, 106217008]
+  push with out, [3516065817, 3606008344]
+  push with out, [3600352804, 1432725776]
+  push with out, [4094571909, 1467031594]
+  push with out, [275423344, 851169720]
+  push with out, [430227734, 3100823752]
+  push with out, [506948616, 1363258195]
+  push with out, [659060556, 3750685593]
+  push with out, [883997877, 3785050280]
+  push with out, [958139571, 3318307427]
+  push with out, [1322822218, 3812723403]
+  push with out, [1537002063, 2003034995]
+  push with out, [1747873779, 3602036899]
+  push with out, [1955562222, 1575990012]
+  push with out, [2024104815, 1125592928]
+  push with out, [2227730452, 2716904306]
+  push with out, [2361852424, 442776044]
+  push with out, [2428436474, 593698344]
+  push with out, [2756734187, 3733110249]
+  push with out, [3204031479, 2999351573]
+  push with out, [3329325298, 3815920427]
+  push with out, [3391569614, 3928383900]
+  push with out, [3515267271, 566280711]
+  push with out, [3940187606, 3454069534]
+  push with out, [4118630271, 4000239992]
+  push with out, [116418474, 1914138554]
+  push with out, [174292421, 2731055270]
+  push with out, [289380356, 3203993006]
+  push with out, [460393269, 320620315]
+  push with out, [685471733, 587496836]
+  push with out, [852142971, 1086792851]
+  push with out, [1017036298, 365543100]
+  push with out, [1126000580, 2618297676]
+  push with out, [1288033470, 3409855158]
+  push with out, [1501505948, 4234509866]
+  push with out, [1607167915, 987167468]
+  push with out, [1816402316, 1246189591]
+  return out
+end
+
+define sec_iv
+  let out be []
+
+  push with out, [1779033703, 4089235720]
+  push with out, [3144134277, 2227873595]
+  push with out, [1013904242, 4271175723]
+  push with out, [2773480762, 1595750129]
+  push with out, [1359893119, 2917565137]
+  push with out, [2600822924, 725511199]
+  push with out, [528734635, 4215389547]
+  push with out, [1541459225, 327033209]
+  return out
+end
+
+define sec_loadw with block, i
+  let b0 be block at i
+  let b1 be block at (i + 1)
+  let b2 be block at (i + 2)
+  let b3 be block at (i + 3)
+  let b4 be block at (i + 4)
+  let b5 be block at (i + 5)
+  let b6 be block at (i + 6)
+  let b7 be block at (i + 7)
+  let hi be (b0 * 16777216) + (b1 * 65536) + (b2 * 256) + b3
+  let lo be (b4 * 16777216) + (b5 * 65536) + (b6 * 256) + b7
+  return [hi, lo]
+end
+
+define sec_push8 with out, v
+  push with out, (idiv with v, 16777216)
+  push with out, ((idiv with v, 65536) % 256)
+  push with out, ((idiv with v, 256) % 256)
+  push with out, (v % 256)
+  return out
+end
+
+define sec_compress with h, block, kk
+  let _tick be ticks
+  let w be []
+  let i be 0
+  while i < 16
+    push with w, (sec_loadw with block, (i * 8))
+    let i be i + 1
+  end
+  while i < 80
+    let s be sec_addw with (sec_s1 with (w at (i - 2))), (w at (i - 7))
+    let s be sec_addw with s, (sec_s0 with (w at (i - 15)))
+    let s be sec_addw with s, (w at (i - 16))
+    push with w, s
+    let i be i + 1
+  end
+  let a be h at 0
+  let b be h at 1
+  let c be h at 2
+  let d be h at 3
+  let e be h at 4
+  let f be h at 5
+  let g be h at 6
+  let hh be h at 7
+  let t be 0
+  while t < 80
+    let t1 be sec_addw with hh, (sec_S1 with e)
+    let t1 be sec_addw with t1, (sec_ch with e, f, g)
+    let t1 be sec_addw with t1, (kk at t)
+    let t1 be sec_addw with t1, (w at t)
+    let t2 be sec_addw with (sec_S0 with a), (sec_maj with a, b, c)
+    let hh be g
+    let g be f
+    let f be e
+    let e be sec_addw with d, t1
+    let d be c
+    let c be b
+    let b be a
+    let a be sec_addw with t1, t2
+    let t be t + 1
+  end
+  put (sec_addw with (h at 0), a) into h at 0
+  put (sec_addw with (h at 1), b) into h at 1
+  put (sec_addw with (h at 2), c) into h at 2
+  put (sec_addw with (h at 3), d) into h at 3
+  put (sec_addw with (h at 4), e) into h at 4
+  put (sec_addw with (h at 5), f) into h at 5
+  put (sec_addw with (h at 6), g) into h at 6
+  put (sec_addw with (h at 7), hh) into h at 7
+  return h
+end
+
+define sec_byte_ok with b
+  if b < 0
+    return false
+  end
+  if b >= 256
+    return false
+  end
+  if (idiv with b, 1) != b
+    return false
+  end
+  return true
+end
+
+define sec_check_bytes with buf, cap
+  let n be length with buf
+  if n > cap
+    return false
+  end
+  let i be 0
+  while i < n
+    if not (sec_byte_ok with (buf at i))
+      return false
+    end
+    let i be i + 1
+  end
+  return true
+end
+
+define sec_copy_range with src, from, n
+  let out be []
+  let i be 0
+  while i < n
+    push with out, (src at (from + i))
+    let i be i + 1
+  end
+  return out
+end
+
+define sec_len16 with n
+  let bits be n * 8
+  let out be [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let v be bits
+  let i be 15
+  while i >= 8
+    put (v % 256) into out at i
+    let v be idiv with v, 256
+    let i be i - 1
+  end
+  return out
+end
+
+define sha512_bytes with msg
+  let n0 be length with msg
+  if n0 > 16384
+    return ["bad", "sha512 input is too long"]
+  end
+  if not (sec_check_bytes with msg, 16384)
+    return ["bad", "sha512 input is not bytes"]
+  end
+  let n be length with msg
+  let kk be sec_k
+  let h be sec_iv
+  let off be 0
+  while off + 128 <= n
+    let block be sec_copy_range with msg, off, 128
+    sec_compress with h, block, kk
+    let off be off + 128
+  end
+  let tail be sec_copy_range with msg, off, (n - off)
+  push with tail, 128
+  while ((length with tail) % 128) != 112
+    push with tail, 0
+  end
+  let lenb be sec_len16 with n
+  let j be 0
+  while j < 16
+    push with tail, (lenb at j)
+    let j be j + 1
+  end
+  let off be 0
+  let tn be length with tail
+  while off < tn
+    let block be sec_copy_range with tail, off, 128
+    sec_compress with h, block, kk
+    let off be off + 128
+  end
+  let out be []
+  let i be 0
+  while i < 8
+    let word be h at i
+    sec_push8 with out, (word at 0)
+    sec_push8 with out, (word at 1)
+    let i be i + 1
+  end
+  return ["ok", out]
+end
+
+define sha512_hex with msg
+  let got be sha512_bytes with msg
+  if (got at 0) != "ok"
+    return got
+  end
+  return ["ok", (hex with (got at 1))]
+end
+
+define sec_xor_pad with key, pad
+  let out be []
+  let i be 0
+  while i < 128
+    push with out, (sec_xor32 with (key at i), pad)
+    let i be i + 1
+  end
+  return out
+end
+
+define sec_cat with a, b
+  let out be []
+  let i be 0
+  let n be length with a
+  while i < n
+    push with out, (a at i)
+    let i be i + 1
+  end
+  let i be 0
+  let m be length with b
+  while i < m
+    push with out, (b at i)
+    let i be i + 1
+  end
+  return out
+end
+
+define hmac_sha512 with key, msg
+  if not (sec_check_bytes with key, 8192)
+    return ["bad", "sha512 input is too long"]
+  end
+  if not (sec_check_bytes with msg, 8192)
+    return ["bad", "sha512 input is too long"]
+  end
+  let k be []
+  let i be 0
+  let n be length with key
+  if n > 128
+    let hashed be sha512_bytes with key
+    if (hashed at 0) != "ok"
+      return hashed
+    end
+    let k be hashed at 1
+  end
+  if n <= 128
+    while i < n
+      push with k, (key at i)
+      let i be i + 1
+    end
+  end
+  while (length with k) < 128
+    push with k, 0
+  end
+  let ipad be sec_xor_pad with k, 54
+  let opad be sec_xor_pad with k, 92
+  let inner be sha512_bytes with (sec_cat with ipad, msg)
+  if (inner at 0) != "ok"
+    return inner
+  end
+  return sha512_bytes with (sec_cat with opad, (inner at 1))
+end
+
+define hmac_sha512_hex with key, msg
+  let got be hmac_sha512 with key, msg
+  if (got at 0) != "ok"
+    return got
+  end
+  return ["ok", (hex with (got at 1))]
+end

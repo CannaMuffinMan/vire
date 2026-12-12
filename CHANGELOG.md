@@ -11,7 +11,7 @@
 ## Tests/docs dead-code cleanup (this branch)
 
 - Root emit/compile probe programs (`probe-*.vire`), unused `dump-net-extras.vire`, superseded `make-hello.vire`, and unreferenced `guest-empty.vire` removed. Live guests, samples, and xUnit fixtures were not deleted.
-- Obsolete handoff/phase/perf/audit notes (`PHASE0-DONE.md`, `PHASE0-FUZZ.md`, `LOCAL-CLI-HANDOFF.md`, `INTEGRATE-38.md`, `COMPILE-EXTEND.md`, `COMPILE-PERF.md`, `EMIT-PERF.md`, `SELFHOST.md`, `SECURITY-AUDIT.md`, and the Nov 5 `NATIVE-COMPILER.md` work log) folded into `docs/history.md`. `NATIVE-COMPILER.md` keeps current self-host status only.
+- Obsolete handoff/phase/perf/audit notes (`PHASE0-DONE.md`, `PHASE0-FUZZ.md`, `LOCAL-CLI-HANDOFF.md`, `INTEGRATE-38.md`, `COMPILE-EXTEND.md`, `EMIT-PERF.md`, `SELFHOST.md`, `SECURITY-AUDIT.md`, and the Nov 5 `NATIVE-COMPILER.md` work log) folded into `docs/history.md`. `COMPILE-PERF.md` is still at the repo root. `NATIVE-COMPILER.md` keeps current self-host status only.
 - Unfinished rebuild sidecars stay as `TODO(VIRE-FINISH-NOW)` lines in their `BLOCKED.md` files and `docs/FINISH-LIST.md`. Caps unchanged.
 
 ## WebSocket refuse fail-closed (this branch)
@@ -38,8 +38,8 @@
 ## Native TLS (this branch)
 
 - Guest `tls_connect` / `tls_send` / `tls_recv` / `tls_close`. Host `SslStream`. Linux ELF OpenSSL 3 only on TLS guests (`docs/native-tls.md`). CA paths use the data/site gate. `OpenSSL_version_num` must be ≥ 3.0. Test certs at test time.
-- `tls_listen`: TLS 1.2+ termination on the HTTP listener (rank 11). Host `SslStream`; Linux ELF `SSL_accept` wrapping `rt_listen`. Loopback tests, fail-closed handshake/plaintext/downgrade. Windows PE still fail-closed. Contract `tests/rebuild/contracts/health.json`.
-- Listen-side RFC 6455 Upgrade hijack: valid websocket GET is spliced onto a loopback upstream (`{"status":101,"port":N}`). Host `VireListen` + native `land_ws_send`. `wss://` on `tls_listen`. `tools/rebuild-listen-ws-diff.sh` / `rebuild-listen-wss-diff.sh`. PE Windows proof PC: `tools/listen-ws-windows.ps1` (not run on Linux).
+- `tls_listen`: TLS 1.2+ termination on the HTTP listener (rank 11). Host `SslStream`; Linux ELF `SSL_accept` wrapping `rt_listen`. Loopback tests, fail-closed handshake/plaintext/downgrade. Contract `tests/rebuild/contracts/health.json`.
+- Listen-side RFC 6455 Upgrade hijack: valid websocket GET is spliced onto a loopback upstream (`{"status":101,"port":N}`). Host `VireListen` + native `land_ws_send`. `tools/rebuild-listen-wss-diff.sh` is in the tree and is not a workflow step. WebSocket over TLS and one-line JSON logs are pull request #222, open and not merged. PE Windows proof: `tools/listen-ws-windows.ps1` (not run on Linux).
 
 ## Phase 0
 

@@ -636,6 +636,11 @@ sealed class CompiledMachine
             if (args.Count != 2) throw new VireError("hmac takes 2 values, got " + args.Count, line, col);
             return Program.HmacSha256(args[0], args[1], line, col);
         }
+        if (name == "os_random")
+        {
+            if (args.Count != 1) throw new VireError("os_random takes 1 values, got " + args.Count, line, col);
+            return Program.OsRandomBytes(args[0], line, col);
+        }
         if (name == "chr")
         {
             if (args.Count != 1) throw new VireError("chr takes 1 values, got " + args.Count, line, col);
@@ -810,6 +815,16 @@ sealed class CompiledMachine
             if (url == null || !(url.StartsWith("https://") || url.StartsWith("http://")))
                 throw new VireError("fetch needs an http or https address", line, col);
             try { return VireNet.SendWeb(HttpMethod.Get, url, null, line, col); }
+            catch (VireError) { throw; }
+            catch (Exception) { throw new VireError("could not fetch that address", line, col); }
+        }
+        if (name == "fetch_bytes")
+        {
+            if (args.Count != 1) throw new VireError("fetch_bytes takes 1 values, got " + args.Count, line, col);
+            string rawUrl = args[0] as string;
+            if (rawUrl == null || !(rawUrl.StartsWith("https://") || rawUrl.StartsWith("http://")))
+                throw new VireError("fetch_bytes needs an http or https address", line, col);
+            try { return VireNet.SendWebBytes(HttpMethod.Get, rawUrl, line, col); }
             catch (VireError) { throw; }
             catch (Exception) { throw new VireError("could not fetch that address", line, col); }
         }

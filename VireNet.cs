@@ -226,6 +226,84 @@ static class VireNet
         }
     }
 
+    internal static List<object> SendWebBytes(HttpMethod method, string url, int line, int column)
+    {
+        string current = url;
+        HttpMethod verb = method;
+        for (int hop = 0; hop <= MaxRedirects; hop++)
+        {
+            IPAddress pinned = DemandPublic(current, line, column);
+            int code;
+            string location;
+            byte[] body = SendPinnedBytes(verb, current, pinned, line, column, out code, out location);
+            if (code >= 300 && code <= 399)
+            {
+                if (hop == MaxRedirects)
+                    throw new VireError("too many redirects", line, column);
+                if (string.IsNullOrEmpty(location))
+                    throw new VireError("that address is not allowed", line, column);
+                Uri nextAbs;
+                if (!Uri.TryCreate(location, UriKind.Absolute, out nextAbs))
+                    nextAbs = new Uri(new Uri(current), location);
+                current = nextAbs.AbsoluteUri;
+                verb = HttpMethod.Get;
+                continue;
+            }
+            if (code < 200 || code >= 300) throw new VireError("the address returned " + code, line, column);
+            return Program.IntBytes(body);
+        }
+        throw new VireError("too many redirects", line, column);
+    }
+
+    static byte[] SendPinnedBytes(HttpMethod method, string url, IPAddress pinned, int line, int column, out int code, out string location)
+    {
+        SocketsHttpHandler handler = new SocketsHttpHandler();
+        handler.AllowAutoRedirect = false;
+        handler.UseProxy = false;
+        IPAddress pin = pinned;
+        handler.ConnectCallback = (context, token) => ConnectPinned(pin, context.DnsEndPoint.Port, token);
+        using (HttpClient client = new HttpClient(handler))
+        using (CancellationTokenSource cancel = new CancellationTokenSource(TimeSpan.FromSeconds(8)))
+        {
+            client.Timeout = Timeout.InfiniteTimeSpan;
+            using (HttpRequestMessage message = new HttpRequestMessage(method, url))
+            {
+                HttpResponseMessage response;
+                try { response = client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancel.Token).GetAwaiter().GetResult(); }
+                catch (VireError) { throw; }
+                catch (Exception) { throw new VireError("could not reach that address", line, column); }
+                using (response)
+                {
+                    code = (int)response.StatusCode;
+                    location = response.Headers.Location == null ? null : response.Headers.Location.ToString();
+                    return ReadLimitedBytes(response, line, column, cancel.Token);
+                }
+            }
+        }
+    }
+
+    static byte[] ReadLimitedBytes(HttpResponseMessage response, int line, int column, CancellationToken cancel)
+    {
+        using (Stream stream = response.Content.ReadAsStream())
+        {
+            MemoryStream buffer = new MemoryStream();
+            byte[] chunk = new byte[8192];
+            int total = 0;
+            while (true)
+            {
+                int n;
+                try { n = stream.ReadAsync(chunk, 0, chunk.Length, cancel).GetAwaiter().GetResult(); }
+                catch (VireError) { throw; }
+                catch (Exception) { throw new VireError("could not reach that address", line, column); }
+                if (n <= 0) break;
+                total += n;
+                if (total > MaxResponse) throw new VireError("the response is too large", line, column);
+                buffer.Write(chunk, 0, n);
+            }
+            return buffer.ToArray();
+        }
+    }
+
     static async ValueTask<Stream> ConnectPinned(IPAddress pinned, int port, CancellationToken cancel)
     {
         Socket socket = new Socket(pinned.AddressFamily, SocketType.Stream, ProtocolType.Tcp);

@@ -66,6 +66,48 @@ public class DnsTests
     }
 
     [Fact]
+    public void ParseResponseRejectsForeignOwnerAndTruncatedFlag()
+    {
+        byte[] q = VireDns.BuildQuery("good.test", 0x4444, VireDns.TypeA);
+        byte[] evil = EncodeName("evil.test");
+        byte[] pkt = new byte[q.Length + 10 + evil.Length + 4];
+        Buffer.BlockCopy(q, 0, pkt, 0, q.Length);
+        pkt[2] = 0x81;
+        pkt[3] = 0x80;
+        pkt[7] = 1;
+        int off = q.Length;
+        Buffer.BlockCopy(evil, 0, pkt, off, evil.Length);
+        off += evil.Length;
+        pkt[off + 1] = 1;
+        pkt[off + 3] = 1;
+        pkt[off + 9] = 4;
+        pkt[off + 10] = 6;
+        pkt[off + 11] = 6;
+        pkt[off + 12] = 6;
+        pkt[off + 13] = 6;
+        List<string> into = new List<string>();
+        Assert.False(VireDns.ParseResponse(pkt, pkt.Length, 0x4444, VireDns.TypeA, into, "good.test"));
+        Assert.Empty(into);
+
+        byte[] dotted = new byte[12 + 1 + 9 + 1 + 4];
+        dotted[0] = 0x55;
+        dotted[1] = 0x55;
+        dotted[2] = 0x81;
+        dotted[3] = 0x80;
+        dotted[5] = 1;
+        dotted[12] = 9;
+        byte[] glued = System.Text.Encoding.ASCII.GetBytes("good.test");
+        Buffer.BlockCopy(glued, 0, dotted, 13, glued.Length);
+        dotted[13 + glued.Length + 2] = 1;
+        dotted[13 + glued.Length + 4] = 1;
+        Assert.False(VireDns.ParseResponse(dotted, dotted.Length, 0x5555, VireDns.TypeA, into, "good.test"));
+
+        byte[] truncated = AnswerFromQuery(q, 0x4444, VireDns.TypeA, new byte[] { 1, 2, 3, 4 });
+        truncated[2] = (byte)(truncated[2] | 0x02);
+        Assert.False(VireDns.ParseResponse(truncated, truncated.Length, 0x4444, VireDns.TypeA, into));
+    }
+
+    [Fact]
     public void HostsAndResolvParseStayOnLoopbackFixtureNames()
     {
         List<string> found = new List<string>();
