@@ -1,6 +1,3 @@
-# Windows PE: listen verifies many Ed25519 POSTs without exhausting the 32MB arena,
-# and a 4-param listen emits 429 plus an allowlisted CORS preflight (204).
-# This Linux agent cannot execute PE. Do not claim PE proof from this run.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root

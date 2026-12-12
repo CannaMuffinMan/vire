@@ -349,9 +349,6 @@ define emitMore with image, fixes, labels
   emitRel with image, fixes, "scanm_hdr"
   emitList with image, [131, 249, 2, 15, 132]
   emitRel with image, fixes, "scanm_pairs"
-  ~ Kind 0 is raw (listen mktext forgets the leaf bit). Kind 3 is a filler.
-  ~ Neither holds child pointers. Aborting here skips compact and the next
-  ~ alloc dies with gc_busy still set.
   emitJmpTo with image, fixes, "scanm_ret"
   pin with labels, "scanm_hdr", image
   emitList with image, [72, 139, 70, 24, 233]
@@ -417,8 +414,6 @@ define emitMore with image, fixes, labels
   emitRel with image, fixes, "memcpy_oom"
   emitList with image, [195]
 
-  ~ rax = payload or 0. r11 = obj_lo, r12 = bump. Mark and pin so compact
-  ~ will not move a listen ctx or recv buf whose only other pointer is rbp.
   pin with labels, "rt_gc_pin_raw", image
   emitList with image, [72, 133, 192]
   emitJcc with image, fixes, 132, "pin_raw_ret"
@@ -439,8 +434,6 @@ define emitMore with image, fixes, labels
   pin with labels, "pin_raw_ret", image
   emitList with image, [195]
 
-  ~ Walk the listen ctx. Offsets hold the recv buf and request texts. Integers
-  ~ fail the heap-range check inside mark/update.
   pin with labels, "rt_gc_hold_mark", image
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "net_hold_ctx"
@@ -2152,8 +2145,7 @@ define emitMore with image, fixes, labels
 
   pin with labels, "rt_loop_tick", image
   ~ 2e6 consecutive trips stay a hard spin cap. A wait/turn (wait_cell) resets
-  ~ the next counter, and a new req_gen (one per accepted connection) resets
-  ~ every counter on its next trip. A tight spin inside one request still dies.
+  ~ that loop's counter so an accept/request loop can run; a tight spin still dies.
   emitPro with image
   emitList with image, [72, 139, 5]
   emitRel with image, fixes, "wait_cell"

@@ -747,15 +747,8 @@ define emitLandingHttp with image, fixes, labels, base
   return (emitListenReplyExtra with image, fixes, labels, base, 0)
 end
 
-~ Record one ctx and one recv buf for the life of the process, and mark
-~ mktext results as leaves. GC pins the holds so rbp keeps its pointer, and
-~ rewrites ctx slots that point at request texts. A pin forces the compact
-~ cursor to the pin's end, so a fresh ctx allocated at the bump would freeze
-~ the arena. Reuse the first pair (it sits at the bottom) and drop the
-~ previous request's pointers before the next alloc.
 define emitListenGcHolds with image, fixes, labels, base
   pin with labels, "hold_clear", image
-  ~ The accepted socket arrives in rcx. The cell loads must not clobber it.
   emitList with image, [72, 137, 200, 72, 141, 21]
   emitRel with image, fixes, "req_gen"
   emitList with image, [255, 2, 85, 72, 137, 229, 72, 129, 236, 128, 0, 0, 0, 72, 137, 193]
@@ -764,7 +757,6 @@ define emitListenGcHolds with image, fixes, labels, base
   put 233 into image at (base + 1298)
   push with fixes, {"at": (base + 1299), "to": "hold_clear"}
 
-  ~ Overlay the mov ecx,0x80 / call rt_alloc / store socket, not the store alone.
   pin with labels, "hold_ctx", image
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "net_hold_ctx"
@@ -794,7 +786,6 @@ define emitListenGcHolds with image, fixes, labels, base
   emitRel with image, fixes, "net_hold_buf"
   emitList with image, [72, 139, 1, 72, 133, 192]
   emitJcc with image, fixes, 133, "hold_buf_have"
-  ~ 0xFA000 covers the 16384 header cap plus a body of 1000000.
   emitList with image, [185, 0, 160, 15, 0]
   emitCallTo with image, fixes, "rt_alloc"
   emitList with image, [131, 72, 248, 1, 72, 141, 13]
@@ -814,7 +805,6 @@ define emitListenGcHolds with image, fixes, labels, base
   put 233 into image at (base + 123)
   push with fixes, {"at": (base + 124), "to": "hold_text"}
 
-  ~ PUT miss is je cl_400. OPTIONS is the same shape: equal goes to cl_mok.
   pin with labels, "opt_chk", image
   emitList with image, [72, 133, 192]
   emitJcc with image, fixes, 133, "opt_put"
@@ -832,9 +822,6 @@ define emitListenGcHolds with image, fixes, labels, base
   return image
 end
 
-~ 204 and 429 phrases, and on the r4 blob the status scan that the 3-param
-~ overlay already does. A wildcard origin is not a phrase; the contract
-~ refuses it. hook_status 1 is the r4 entry at blob 0x2f18.
 define emitListenReplyExtra with image, fixes, labels, base, hook_status
   if hook_status == 1
     pin with labels, "st_extra", image
