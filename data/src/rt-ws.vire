@@ -636,7 +636,7 @@ define emitWsListen with image, fixes, labels
   emitList with image, [72, 141, 85, 140, 185, 8, 0, 0, 0]
   emitCallTo with image, fixes, "ws_readn"
   emitList with image, [139, 69, 140, 133, 192, 15, 133]
-  emitRel with image, fixes, "ws_rd0"
+  emitRel with image, fixes, "ws_himask"
   emitList with image, [15, 182, 69, 144, 193, 224, 24, 15, 182, 77, 145, 193, 225, 16, 9, 200, 15, 182, 77, 146, 193, 225, 8, 9, 200, 15, 182, 77, 147, 9, 200, 72, 137, 69, 168, 72, 61]
   emitU32 with image, 65536
   emitJcc with image, fixes, 130, "ws_rd9"
@@ -707,6 +707,12 @@ define emitWsListen with image, fixes, labels
   emitList with image, [72, 137, 13]
   emitRel with image, fixes, "ws_ccode"
   emitJmpTo with image, fixes, "ws_frbad"
+  pin with labels, "ws_himask", image
+  ~ The high bit rejects the body. The 4-byte mask is still queued.
+  ~ Leaving it unread makes Windows reset before the close arrives.
+  emitList with image, [72, 141, 85, 160, 185, 4, 0, 0, 0]
+  emitCallTo with image, fixes, "ws_readn"
+  emitJmpTo with image, fixes, "ws_rd0"
   pin with labels, "ws_rd0", image
   emitList with image, [185]
   emitU32 with image, 1002
