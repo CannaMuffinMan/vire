@@ -1,0 +1,88 @@
+use "src/sec-ed25519.vire"
+
+define unhex with s
+  let out be []
+  let i be 0
+  let n be length with s
+  while i < n
+    let hi be find with "0123456789abcdef", (s at i)
+    let lo be find with "0123456789abcdef", (s at (i + 1))
+    push with out, ((hi * 16) + lo)
+    let i be i + 2
+  end
+  return out
+end
+
+define main
+  let base be ed_encode with (ed_base)
+  if (hex with (base at 1)) != "5866666666666666666666666666666666666666666666666666666666666666"
+    say "base FAIL"
+    say (hex with (base at 1))
+    halt with 1
+  end
+  say "base PASS"
+
+  if (sc_canonical with (ed_store16 with (sc_L))) != 0
+    say "L canonical FAIL"
+    halt with 1
+  end
+  say "canonical PASS"
+
+  let secret be unhex with "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+  let sig be ed_sign with secret, []
+  if (sig at 0) != "ok"
+    say "sign FAIL"
+    halt with 1
+  end
+  if (hex with (sig at 2)) != "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+    say "pub FAIL"
+    say (hex with (sig at 2))
+    halt with 1
+  end
+  if (hex with (sig at 1)) != "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+    say "sig FAIL"
+    say (hex with (sig at 1))
+    halt with 1
+  end
+  say "RFC 8032 sign PASS"
+  if (ed_verify with (sig at 2), (sig at 1), []) != 1
+    say "verify FAIL"
+    halt with 1
+  end
+  say "RFC 8032 verify PASS"
+  let bad be ed_copy with (sig at 1)
+  put (((bad at 0) + 1) % 256) into bad at 0
+  if (ed_verify with (sig at 2), bad, []) != 0
+    say "tamper FAIL"
+    halt with 1
+  end
+  say "tamper PASS"
+  let ident be []
+  let i be 0
+  while i < 32
+    push with ident, 0
+    let i be i + 1
+  end
+  put 1 into ident at 0
+  if (ed_verify with ident, (sig at 1), []) != 0
+    say "identity FAIL"
+    halt with 1
+  end
+  let secret2 be unhex with "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"
+  let sig2 be ed_sign with secret2, [114]
+  if (hex with (sig2 at 2)) != "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
+    say "pub2 FAIL"
+    halt with 1
+  end
+  if (hex with (sig2 at 1)) != "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
+    say "sig2 FAIL"
+    say (hex with (sig2 at 1))
+    halt with 1
+  end
+  if (ed_verify with (sig2 at 2), (sig2 at 1), [114]) != 1
+    say "verify2 FAIL"
+    halt with 1
+  end
+  say "RFC 8032 vector 2 PASS"
+  say "ED25519 PROVE pass"
+end

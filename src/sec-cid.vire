@@ -1,0 +1,1330 @@
+~ Multihash sha2-256, CIDv1, multibase base32, and strict DAG-CBOR.
+~ A block is at most 65536 bytes, nesting stops at 32, and one array or map holds 1024 values.
+~ Integers past 2^53-1 are rejected. Only binary64 floats are accepted, and a whole-valued float is rejected.
+~ A float decodes as @f64. Gen1 has integer arithmetic only, so the bits stay bytes.
+~ @bytes, @link, @utf8, and @map are the DAG-CBOR kinds Vire has no separate type for.
+~ cid_open and cid_value return nothing usable unless the sha2-256 multihash matches.
+
+define dag_pow2 with n
+  let p be 1
+  let i be 0
+  while i < n
+    let p be p + p
+    let i be i + 1
+  end
+  return p
+end
+
+define dag_raw_ok with raw
+  try
+    let n be length with raw
+    if n > 65536
+      return 0
+    end
+    let i be 0
+    while i < n
+      try
+        let v be raw at i
+        if v < 0
+          return 0
+        end
+        if v > 255
+          return 0
+        end
+        if (idiv with v, 1) != v
+          return 0
+        end
+      miss problem
+        return 0
+      end
+      let i be i + 1
+    end
+    return 1
+  miss problem
+    return 0
+  end
+end
+
+define dag_shape with value
+  if value == true
+    return "bool"
+  end
+  if value == false
+    return "bool"
+  end
+  if value == none
+    return "none"
+  end
+  try
+    let ks be keys with value
+    return "map"
+  miss problem
+  end
+  try
+    length with value
+  miss problem
+    try
+      let n be value + 0
+      return "number"
+    miss problem
+      return "bad"
+    end
+  end
+  try
+    let t be value + ""
+    if t == value
+      return "text"
+    end
+  miss problem
+  end
+  return "list"
+end
+
+define dag_need with cur, n
+  if n < 0
+    return 0
+  end
+  let i be cur at 1
+  if i < 0
+    return 0
+  end
+  if i + n > (length with (cur at 0))
+    return 0
+  end
+  return 1
+end
+
+define dag_take with cur, n
+  let raw be cur at 0
+  let i be cur at 1
+  let out be []
+  let j be 0
+  while j < n
+    push with out, (raw at (i + j))
+    let j be j + 1
+  end
+  put (i + n) into cur at 1
+  return out
+end
+
+define dag_ascii
+  let s be ""
+  let n be 0
+  while n < 128
+    let s be s + (chr with n)
+    let n be n + 1
+  end
+  return s
+end
+
+define cid_utf8_ok with buf
+  let n be length with buf
+  let i be 0
+  while i < n
+    let b be buf at i
+    if b < 128
+      let i be i + 1
+      skip
+    end
+    if b < 194
+      return 0
+    end
+    if b < 224
+      if (i + 1) >= n
+        return 0
+      end
+      let c1 be buf at (i + 1)
+      if c1 < 128
+        return 0
+      end
+      if c1 > 191
+        return 0
+      end
+      let i be i + 2
+      skip
+    end
+    if b < 240
+      if (i + 2) >= n
+        return 0
+      end
+      let c1 be buf at (i + 1)
+      let c2 be buf at (i + 2)
+      if c1 < 128
+        return 0
+      end
+      if c1 > 191
+        return 0
+      end
+      if c2 < 128
+        return 0
+      end
+      if c2 > 191
+        return 0
+      end
+      if b == 224
+        if c1 < 160
+          return 0
+        end
+      end
+      if b == 237
+        if c1 > 159
+          return 0
+        end
+      end
+      let i be i + 3
+      skip
+    end
+    if b > 244
+      return 0
+    end
+    if (i + 3) >= n
+      return 0
+    end
+    let c1 be buf at (i + 1)
+    let c2 be buf at (i + 2)
+    let c3 be buf at (i + 3)
+    if c1 < 128
+      return 0
+    end
+    if c1 > 191
+      return 0
+    end
+    if c2 < 128
+      return 0
+    end
+    if c2 > 191
+      return 0
+    end
+    if c3 < 128
+      return 0
+    end
+    if c3 > 191
+      return 0
+    end
+    if b == 240
+      if c1 < 144
+        return 0
+      end
+    end
+    if b == 244
+      if c1 > 143
+        return 0
+      end
+    end
+    let i be i + 4
+  end
+  return 1
+end
+
+define dag_less with left, right
+  let n be length with left
+  let m be length with right
+  let lim be n
+  if m < lim
+    let lim be m
+  end
+  let i be 0
+  while i < lim
+    if (left at i) < (right at i)
+      return 1
+    end
+    if (left at i) > (right at i)
+      return 0
+    end
+    let i be i + 1
+  end
+  if n < m
+    return 1
+  end
+  return 0
+end
+
+define dag_sort with keys
+  let n be length with keys
+  let order be []
+  let i be 0
+  while i < n
+    push with order, i
+    let i be i + 1
+  end
+  let i be 1
+  while i < n
+    let j be i
+    while j > 0
+      let earlier be order at (j - 1)
+      let later be order at j
+      if (dag_less with (keys at later), (keys at earlier)) != 1
+        stop
+      end
+      put later into order at (j - 1)
+      put earlier into order at j
+      let j be j - 1
+    end
+    let i be i + 1
+  end
+  return order
+end
+
+define dag_arg with cur, ai, wide
+  if ai == 31
+    return ["bad", "canon"]
+  end
+  if ai > 27
+    return ["bad", "canon"]
+  end
+  if ai < 24
+    return ["ok", ai]
+  end
+  if ai == 24
+    if (dag_need with cur, 1) != 1
+      return ["bad", "short"]
+    end
+    let raw be dag_take with cur, 1
+    let n be raw at 0
+    if n < 24
+      return ["bad", "canon"]
+    end
+    return ["ok", n]
+  end
+  if ai == 25
+    if (dag_need with cur, 2) != 1
+      return ["bad", "short"]
+    end
+    let raw be dag_take with cur, 2
+    let n be ((raw at 0) * 256) + (raw at 1)
+    if n < 256
+      return ["bad", "canon"]
+    end
+    return ["ok", n]
+  end
+  if ai == 26
+    if (dag_need with cur, 4) != 1
+      return ["bad", "short"]
+    end
+    let raw be dag_take with cur, 4
+    let n be 0
+    let i be 0
+    while i < 4
+      let n be (n * 256) + (raw at i)
+      let i be i + 1
+    end
+    if n < 65536
+      return ["bad", "canon"]
+    end
+    return ["ok", n]
+  end
+  if (dag_need with cur, 8) != 1
+    return ["bad", "short"]
+  end
+  let raw be dag_take with cur, 8
+  let n be 0
+  let i be 0
+  while i < 8
+    if n > 35184372088831
+      return ["bad", "number"]
+    end
+    let n be (n * 256) + (raw at i)
+    let i be i + 1
+  end
+  if n < 4294967296
+    return ["bad", "canon"]
+  end
+  if wide != 1
+    return ["bad", "size"]
+  end
+  if n > 9007199254740991
+    return ["bad", "number"]
+  end
+  return ["ok", n]
+end
+
+define dag_head with out, major, n
+  let base be major * 32
+  if n < 24
+    push with out, (base + n)
+    return ["ok"]
+  end
+  if n < 256
+    push with out, (base + 24)
+    push with out, n
+    return ["ok"]
+  end
+  if n < 65536
+    push with out, (base + 25)
+    push with out, (idiv with n, 256)
+    push with out, (n % 256)
+    return ["ok"]
+  end
+  if n < 4294967296
+    push with out, (base + 26)
+    let shift be 24
+    while shift >= 0
+      let p be dag_pow2 with shift
+      push with out, (idiv with n, p)
+      let n be n % p
+      let shift be shift - 8
+    end
+    return ["ok"]
+  end
+  if n > 9007199254740991
+    return ["bad", "number"]
+  end
+  push with out, (base + 27)
+  let shift be 56
+  while shift >= 0
+    let p be dag_pow2 with shift
+    push with out, (idiv with n, p)
+    let n be n % p
+    let shift be shift - 8
+  end
+  return ["ok"]
+end
+
+define dag_f64_store with out, sign, bexp, frac
+  let hi7 be idiv with bexp, 16
+  let lo4 be bexp % 16
+  push with out, ((sign * 128) + hi7)
+  let p48 be dag_pow2 with 48
+  let top4 be idiv with frac, p48
+  push with out, ((lo4 * 16) + top4)
+  let rest be frac % p48
+  let shift be 40
+  while shift >= 0
+    let p be dag_pow2 with shift
+    push with out, (idiv with rest, p)
+    let rest be rest % p
+    let shift be shift - 8
+  end
+  return ["ok"]
+end
+
+define dag_f64_put with out, x
+  let sign be 0
+  if x < 0
+    let sign be 1
+    let x be 0 - x
+  end
+  if x == 0
+    return ["bad", "float"]
+  end
+  let exp be 0
+  while x >= 2
+    let x be x / 2
+    let exp be exp + 1
+    if exp > 1023
+      return ["bad", "float"]
+    end
+  end
+  while x < 1
+    if exp <= -1022
+      stop
+    end
+    let x be x * 2
+    let exp be exp - 1
+  end
+  let scale be dag_pow2 with 52
+  if x < 1
+    let frac be idiv with (x * scale), 1
+    if frac >= scale
+      return ["bad", "float"]
+    end
+    return dag_f64_store with out, sign, 0, frac
+  end
+  let frac be idiv with ((x - 1) * scale), 1
+  if frac >= scale
+    return ["bad", "float"]
+  end
+  return dag_f64_store with out, sign, (exp + 1023), frac
+end
+
+define dag_f64_bits with raw
+  let b0 be raw at 0
+  let b1 be raw at 1
+  let hi7 be b0 % 128
+  let lo4 be idiv with b1, 16
+  let top4 be b1 % 16
+  let bexp be (hi7 * 16) + lo4
+  let low be 0
+  let i be 2
+  while i < 8
+    let low be (low * 256) + (raw at i)
+    let i be i + 1
+  end
+  let frac be ((top4 * (dag_pow2 with 48)) + low)
+  return [bexp, frac]
+end
+
+define dag_f64_canon with raw
+  let bits be dag_f64_bits with raw
+  let bexp be bits at 0
+  let frac be bits at 1
+  if bexp == 2047
+    return ["bad", "float"]
+  end
+  if bexp == 0
+    if frac == 0
+      return ["bad", "float"]
+    end
+    return ["ok"]
+  end
+  let shift be 1075 - bexp
+  if shift <= 0
+    return ["bad", "float"]
+  end
+  if shift >= 53
+    return ["ok"]
+  end
+  let mant be (dag_pow2 with 52) + frac
+  if (mant % (dag_pow2 with shift)) == 0
+    return ["bad", "float"]
+  end
+  return ["ok"]
+end
+
+define dag_f64_read with raw
+  let got be dag_f64_canon with raw
+  if (got at 0) != "ok"
+    return got
+  end
+  return ["ok", ["@f64", raw]]
+end
+
+define dag_key_bytes with key
+  let kind be dag_shape with key
+  if kind == "list"
+    if (length with key) != 2
+      return ["bad", "key"]
+    end
+    if (key at 0) != "@utf8"
+      return ["bad", "key"]
+    end
+  end
+  if kind != "list"
+    if kind != "text"
+      return ["bad", "key"]
+    end
+  end
+  let out be []
+  let got be dag_write with out, key, 0
+  if (got at 0) != "ok"
+    return got
+  end
+  return ["ok", out]
+end
+
+define dag_write_text_bytes with out, buf
+  let n be length with buf
+  if n > 65536
+    return ["bad", "size"]
+  end
+  let head be dag_head with out, 3, n
+  if (head at 0) != "ok"
+    return head
+  end
+  extend with out, buf
+  return ["ok"]
+end
+
+define dag_write with out, value, depth
+  if depth > 32
+    return ["bad", "depth"]
+  end
+  let kind be dag_shape with value
+  if kind == "none"
+    push with out, 246
+    return ["ok"]
+  end
+  if kind == "bool"
+    if value == true
+      push with out, 245
+      return ["ok"]
+    end
+    push with out, 244
+    return ["ok"]
+  end
+  if kind == "number"
+    let mag be value
+    if value < 0
+      let mag be 0 - value
+    end
+    if mag > 9007199254740991
+      return ["bad", "number"]
+    end
+    if (idiv with mag, 1) == mag
+      if value < 0
+        let arg be (0 - 1) - value
+        return dag_head with out, 1, arg
+      end
+      return dag_head with out, 0, value
+    end
+    push with out, 251
+    return dag_f64_put with out, value
+  end
+  if kind == "text"
+    let table be dag_ascii
+    let buf be []
+    let n be length with value
+    let i be 0
+    while i < n
+      let code be find with table, (value at i)
+      if code < 0
+        return ["bad", "text"]
+      end
+      push with buf, code
+      let i be i + 1
+    end
+    return dag_write_text_bytes with out, buf
+  end
+  if kind == "map"
+    let names be keys with value
+    let n be length with names
+    if n > 1024
+      return ["bad", "size"]
+    end
+    let encoded be []
+    let i be 0
+    while i < n
+      let key be names at i
+      if (dag_shape with key) != "text"
+        return ["bad", "key"]
+      end
+      let kb be dag_key_bytes with key
+      if (kb at 0) != "ok"
+        return kb
+      end
+      push with encoded, (kb at 1)
+      let i be i + 1
+    end
+    let order be dag_sort with encoded
+    let i be 1
+    while i < n
+      if (dag_less with (encoded at (order at (i - 1))), (encoded at (order at i))) != 1
+        return ["bad", "order"]
+      end
+      let i be i + 1
+    end
+    let head be dag_head with out, 5, n
+    if (head at 0) != "ok"
+      return head
+    end
+    let i be 0
+    while i < n
+      let slot be order at i
+      extend with out, (encoded at slot)
+      let got be dag_write with out, (value at (names at slot)), (depth + 1)
+      if (got at 0) != "ok"
+        return got
+      end
+      let i be i + 1
+    end
+    return ["ok"]
+  end
+  if kind != "list"
+    return ["bad", "type"]
+  end
+  let n be length with value
+  if n == 2
+    let tag be value at 0
+    if tag == "@f64"
+      let buf be value at 1
+      if (dag_raw_ok with buf) != 1
+        return ["bad", "byte"]
+      end
+      if (length with buf) != 8
+        return ["bad", "float"]
+      end
+      let got be dag_f64_canon with buf
+      if (got at 0) != "ok"
+        return got
+      end
+      push with out, 251
+      extend with out, buf
+      return ["ok"]
+    end
+    if tag == "@bytes"
+      let buf be value at 1
+      if (dag_raw_ok with buf) != 1
+        return ["bad", "byte"]
+      end
+      let head be dag_head with out, 2, (length with buf)
+      if (head at 0) != "ok"
+        return head
+      end
+      extend with out, buf
+      return ["ok"]
+    end
+    if tag == "@utf8"
+      let buf be value at 1
+      if (dag_raw_ok with buf) != 1
+        return ["bad", "byte"]
+      end
+      if (cid_utf8_ok with buf) != 1
+        return ["bad", "text"]
+      end
+      return dag_write_text_bytes with out, buf
+    end
+    if tag == "@link"
+      let buf be value at 1
+      if (cid_bin with buf) == 0
+        return ["bad", "cid"]
+      end
+      let wrapped be [0]
+      extend with wrapped, buf
+      push with out, 216
+      push with out, 42
+      let head be dag_head with out, 2, (length with wrapped)
+      if (head at 0) != "ok"
+        return head
+      end
+      extend with out, wrapped
+      return ["ok"]
+    end
+    if tag == "@map"
+      let pairs be value at 1
+      if (dag_shape with pairs) != "list"
+        return ["bad", "map"]
+      end
+      let count be length with pairs
+      if count > 1024
+        return ["bad", "size"]
+      end
+      let encoded be []
+      let vals be []
+      let i be 0
+      while i < count
+        let pair be pairs at i
+        if (dag_shape with pair) != "list"
+          return ["bad", "map"]
+        end
+        if (length with pair) != 2
+          return ["bad", "map"]
+        end
+        let kb be dag_key_bytes with (pair at 0)
+        if (kb at 0) != "ok"
+          return kb
+        end
+        push with encoded, (kb at 1)
+        push with vals, (pair at 1)
+        let i be i + 1
+      end
+      let order be dag_sort with encoded
+      let i be 1
+      while i < count
+        if (dag_less with (encoded at (order at (i - 1))), (encoded at (order at i))) != 1
+          return ["bad", "order"]
+        end
+        let i be i + 1
+      end
+      let head be dag_head with out, 5, count
+      if (head at 0) != "ok"
+        return head
+      end
+      let i be 0
+      while i < count
+        let slot be order at i
+        extend with out, (encoded at slot)
+        let got be dag_write with out, (vals at slot), (depth + 1)
+        if (got at 0) != "ok"
+          return got
+        end
+        let i be i + 1
+      end
+      return ["ok"]
+    end
+  end
+  if n > 1024
+    return ["bad", "size"]
+  end
+  let head be dag_head with out, 4, n
+  if (head at 0) != "ok"
+    return head
+  end
+  let i be 0
+  while i < n
+    let got be dag_write with out, (value at i), (depth + 1)
+    if (got at 0) != "ok"
+      return got
+    end
+    let i be i + 1
+  end
+  return ["ok"]
+end
+
+define dag_encode with value
+  let out be []
+  let got be dag_write with out, value, 0
+  if (got at 0) != "ok"
+    return got
+  end
+  if (length with out) > 65536
+    return ["bad", "size"]
+  end
+  return ["ok", out]
+end
+
+define dag_read_bytes with cur, ai
+  let got be dag_arg with cur, ai, 0
+  if (got at 0) != "ok"
+    return got
+  end
+  let n be got at 1
+  if n > 65536
+    return ["bad", "size"]
+  end
+  if (dag_need with cur, n) != 1
+    return ["bad", "short"]
+  end
+  return ["ok", ["@bytes", (dag_take with cur, n)]]
+end
+
+define dag_read_text with cur, ai
+  let got be dag_arg with cur, ai, 0
+  if (got at 0) != "ok"
+    return got
+  end
+  let n be got at 1
+  if n > 65536
+    return ["bad", "size"]
+  end
+  if (dag_need with cur, n) != 1
+    return ["bad", "short"]
+  end
+  let buf be dag_take with cur, n
+  if (cid_utf8_ok with buf) != 1
+    return ["bad", "text"]
+  end
+  let i be 0
+  while i < n
+    if (buf at i) > 127
+      return ["ok", ["@utf8", buf]]
+    end
+    let i be i + 1
+  end
+  let table be dag_ascii
+  let text be ""
+  let i be 0
+  while i < n
+    let text be text + (table at (buf at i))
+    let i be i + 1
+  end
+  return ["ok", text]
+end
+
+define dag_read with cur, depth
+  if depth > 32
+    return ["bad", "depth"]
+  end
+  if (dag_need with cur, 1) != 1
+    return ["bad", "short"]
+  end
+  let head be dag_take with cur, 1
+  let head be head at 0
+  let major be idiv with head, 32
+  let ai be head % 32
+  if major == 0
+    let got be dag_arg with cur, ai, 1
+    if (got at 0) != "ok"
+      return got
+    end
+    return ["ok", (got at 1)]
+  end
+  if major == 1
+    let got be dag_arg with cur, ai, 1
+    if (got at 0) != "ok"
+      return got
+    end
+    if (got at 1) > 9007199254740990
+      return ["bad", "number"]
+    end
+    return ["ok", ((0 - 1) - (got at 1))]
+  end
+  if major == 2
+    return dag_read_bytes with cur, ai
+  end
+  if major == 3
+    return dag_read_text with cur, ai
+  end
+  if major == 4
+    let got be dag_arg with cur, ai, 0
+    if (got at 0) != "ok"
+      return got
+    end
+    let n be got at 1
+    if n > 1024
+      return ["bad", "size"]
+    end
+    let out be []
+    let i be 0
+    while i < n
+      let item be dag_read with cur, (depth + 1)
+      if (item at 0) != "ok"
+        return item
+      end
+      push with out, (item at 1)
+      let i be i + 1
+    end
+    return ["ok", out]
+  end
+  if major == 5
+    let got be dag_arg with cur, ai, 0
+    if (got at 0) != "ok"
+      return got
+    end
+    let n be got at 1
+    if n > 1024
+      return ["bad", "size"]
+    end
+    let pairs be []
+    let plain be 1
+    let prev be []
+    let i be 0
+    while i < n
+      let start be cur at 1
+      let key be dag_read with cur, (depth + 1)
+      if (key at 0) != "ok"
+        return key
+      end
+      let keyb be slice with (cur at 0), start, (cur at 1)
+      if i > 0
+        if (dag_less with prev, keyb) != 1
+          return ["bad", "order"]
+        end
+      end
+      let prev be keyb
+      let keyv be key at 1
+      let shaped be dag_shape with keyv
+      if shaped != "text"
+        if shaped != "list"
+          return ["bad", "key"]
+        end
+        if (length with keyv) != 2
+          return ["bad", "key"]
+        end
+        if (keyv at 0) != "@utf8"
+          return ["bad", "key"]
+        end
+        let plain be 0
+      end
+      let item be dag_read with cur, (depth + 1)
+      if (item at 0) != "ok"
+        return item
+      end
+      push with pairs, [keyv, (item at 1)]
+      let i be i + 1
+    end
+    if plain != 1
+      return ["ok", ["@map", pairs]]
+    end
+    let out be {}
+    let i be 0
+    while i < n
+      let pair be pairs at i
+      put (pair at 1) into out at (pair at 0)
+      let i be i + 1
+    end
+    return ["ok", out]
+  end
+  if major == 6
+    if head != 216
+      return ["bad", "tag"]
+    end
+    if (dag_need with cur, 1) != 1
+      return ["bad", "short"]
+    end
+    let tag be dag_take with cur, 1
+    if (tag at 0) != 42
+      return ["bad", "tag"]
+    end
+    if (dag_need with cur, 1) != 1
+      return ["bad", "short"]
+    end
+    let body be dag_read with cur, (depth + 1)
+    if (body at 0) != "ok"
+      return body
+    end
+    let packed be body at 1
+    if (dag_shape with packed) != "list"
+      return ["bad", "cid"]
+    end
+    if (length with packed) != 2
+      return ["bad", "cid"]
+    end
+    if (packed at 0) != "@bytes"
+      return ["bad", "cid"]
+    end
+    let buf be packed at 1
+    if (length with buf) < 2
+      return ["bad", "cid"]
+    end
+    if (buf at 0) != 0
+      return ["bad", "cid"]
+    end
+    let link be slice with buf, 1, (length with buf)
+    if (cid_bin with link) == 0
+      return ["bad", "cid"]
+    end
+    return ["ok", ["@link", link]]
+  end
+  if major == 7
+    if ai == 20
+      return ["ok", false]
+    end
+    if ai == 21
+      return ["ok", true]
+    end
+    if ai == 22
+      return ["ok", none]
+    end
+    if ai != 27
+      return ["bad", "float"]
+    end
+    if (dag_need with cur, 8) != 1
+      return ["bad", "short"]
+    end
+    return dag_f64_read with (dag_take with cur, 8)
+  end
+  return ["bad", "type"]
+end
+
+define dag_decode with raw
+  if (dag_raw_ok with raw) != 1
+    return ["bad", "byte"]
+  end
+  let cur be [raw, 0]
+  let got be dag_read with cur, 0
+  if (got at 0) != "ok"
+    return got
+  end
+  if (cur at 1) != (length with raw)
+    return ["bad", "trail"]
+  end
+  return got
+end
+
+define b32_encode with raw
+  if (dag_raw_ok with raw) != 1
+    return ["bad", "byte"]
+  end
+  if (length with raw) > 4096
+    return ["bad", "size"]
+  end
+  let alphabet be "abcdefghijklmnopqrstuvwxyz234567"
+  let bits be 0
+  let nbits be 0
+  let out be ""
+  let i be 0
+  let n be length with raw
+  while i < n
+    let bits be (bits * 256) + (raw at i)
+    let nbits be nbits + 8
+    while nbits >= 5
+      let nbits be nbits - 5
+      let p be dag_pow2 with nbits
+      let idx be idiv with bits, p
+      let bits be bits % p
+      let out be out + (alphabet at idx)
+    end
+    let i be i + 1
+  end
+  if nbits > 0
+    let idx be bits * (dag_pow2 with (5 - nbits))
+    let out be out + (alphabet at idx)
+  end
+  return ["ok", out]
+end
+
+define b32_decode with text
+  if (dag_shape with text) != "text"
+    return ["bad", "base32"]
+  end
+  let n be length with text
+  if n > 4096
+    return ["bad", "size"]
+  end
+  let alphabet be "abcdefghijklmnopqrstuvwxyz234567"
+  let bits be 0
+  let nbits be 0
+  let out be []
+  let i be 0
+  while i < n
+    let idx be find with alphabet, (text at i)
+    if idx < 0
+      return ["bad", "base32"]
+    end
+    let bits be (bits * 32) + idx
+    let nbits be nbits + 5
+    if nbits >= 8
+      let nbits be nbits - 8
+      let p be dag_pow2 with nbits
+      push with out, (idiv with bits, p)
+      let bits be bits % p
+    end
+    let i be i + 1
+  end
+  if nbits > 0
+    if bits != 0
+      return ["bad", "base32"]
+    end
+  end
+  let nout be length with out
+  let want be idiv with ((nout * 8) + 4), 5
+  if n != want
+    return ["bad", "base32"]
+  end
+  return ["ok", out]
+end
+
+define dag_varint with cur
+  let n be 0
+  let scale be 1
+  let i be 0
+  while i < 8
+    if (dag_need with cur, 1) != 1
+      return ["bad", "varint"]
+    end
+    let raw be dag_take with cur, 1
+    let b be raw at 0
+    let piece be b % 128
+    if scale > 16777216
+      return ["bad", "varint"]
+    end
+    let n be n + (piece * scale)
+    if b < 128
+      if i > 0
+        if piece == 0
+          return ["bad", "varint"]
+        end
+      end
+      if n > 1000000
+        return ["bad", "varint"]
+      end
+      return ["ok", n]
+    end
+    let scale be scale * 128
+    let i be i + 1
+  end
+  return ["bad", "varint"]
+end
+
+define dag_varint_put with out, n
+  if n < 0
+    return ["bad", "varint"]
+  end
+  if n > 1000000
+    return ["bad", "varint"]
+  end
+  while n >= 128
+    push with out, ((n % 128) + 128)
+    let n be idiv with n, 128
+  end
+  push with out, n
+  return ["ok"]
+end
+
+define cid_bin with raw
+  if (dag_raw_ok with raw) != 1
+    return 0
+  end
+  let n be length with raw
+  if n < 2
+    return 0
+  end
+  if n > 256
+    return 0
+  end
+  if n == 34
+    if (raw at 0) == 18
+      if (raw at 1) == 32
+        return 1
+      end
+    end
+  end
+  let cur be [raw, 0]
+  let ver be dag_varint with cur
+  if (ver at 0) != "ok"
+    return 0
+  end
+  if (ver at 1) != 1
+    return 0
+  end
+  let codec be dag_varint with cur
+  if (codec at 0) != "ok"
+    return 0
+  end
+  let code be dag_varint with cur
+  if (code at 0) != "ok"
+    return 0
+  end
+  let hlen be dag_varint with cur
+  if (hlen at 0) != "ok"
+    return 0
+  end
+  if (hlen at 1) > 128
+    return 0
+  end
+  if (dag_need with cur, (hlen at 1)) != 1
+    return 0
+  end
+  let hash be dag_take with cur, (hlen at 1)
+  if (cur at 1) != n
+    return 0
+  end
+  return 1
+end
+
+define cid_parts with raw
+  if (cid_bin with raw) != 1
+    return ["bad", "cid"]
+  end
+  let n be length with raw
+  if n == 34
+    if (raw at 0) == 18
+      if (raw at 1) == 32
+        return ["ok", 0, 112, 18, (slice with raw, 2, 34)]
+      end
+    end
+  end
+  let cur be [raw, 0]
+  let ver be dag_varint with cur
+  let codec be dag_varint with cur
+  let code be dag_varint with cur
+  let hlen be dag_varint with cur
+  let hash be dag_take with cur, (hlen at 1)
+  return ["ok", 1, (codec at 1), (code at 1), hash]
+end
+
+define cid_read with cid
+  let kind be dag_shape with cid
+  if kind == "text"
+    if not (begins with cid, "b")
+      return ["bad", "cid"]
+    end
+    if (length with cid) < 2
+      return ["bad", "cid"]
+    end
+    let body be b32_decode with (slice with cid, 1, (length with cid))
+    if (body at 0) != "ok"
+      return ["bad", "cid"]
+    end
+    return cid_parts with (body at 1)
+  end
+  if kind == "list"
+    return cid_parts with cid
+  end
+  return ["bad", "cid"]
+end
+
+define mh_sha256 with raw
+  if (dag_raw_ok with raw) != 1
+    return ["bad", "byte"]
+  end
+  let dig be digest with raw
+  let out be [18, 32]
+  extend with out, dig
+  return ["ok", out]
+end
+
+define cid_encode with raw, codec
+  if (dag_raw_ok with raw) != 1
+    return ["bad", "byte"]
+  end
+  if codec < 0
+    return ["bad", "codec"]
+  end
+  if (idiv with codec, 1) != codec
+    return ["bad", "codec"]
+  end
+  if codec > 1000000
+    return ["bad", "codec"]
+  end
+  let dig be digest with raw
+  let body be []
+  let got be dag_varint_put with body, 1
+  if (got at 0) != "ok"
+    return got
+  end
+  let got be dag_varint_put with body, codec
+  if (got at 0) != "ok"
+    return got
+  end
+  push with body, 18
+  push with body, 32
+  extend with body, dig
+  let text be b32_encode with body
+  if (text at 0) != "ok"
+    return text
+  end
+  return ["ok", ("b" + (text at 1)), body]
+end
+
+define cid_hash_eq with left, right
+  let n be length with left
+  if n != (length with right)
+    return 0
+  end
+  let d be 0
+  let i be 0
+  while i < n
+    let diff be (left at i) - (right at i)
+    let d be d + (diff * diff)
+    let i be i + 1
+  end
+  if d == 0
+    return 1
+  end
+  return 0
+end
+
+define cid_verify with cid, raw
+  if (dag_raw_ok with raw) != 1
+    return 0
+  end
+  let part be cid_read with cid
+  if (part at 0) != "ok"
+    return 0
+  end
+  if (part at 3) != 18
+    return 0
+  end
+  let hash be part at 4
+  if (length with hash) != 32
+    return 0
+  end
+  let dig be digest with raw
+  return cid_hash_eq with hash, dig
+end
+
+define cid_open with cid, raw
+  if (cid_verify with cid, raw) != 1
+    return ["bad", "cid"]
+  end
+  return ["ok", raw]
+end
+
+define cid_value with cid, raw
+  if (dag_raw_ok with raw) != 1
+    return ["bad", "byte"]
+  end
+  let part be cid_read with cid
+  if (part at 0) != "ok"
+    return ["bad", "cid"]
+  end
+  if (part at 3) != 18
+    return ["bad", "cid"]
+  end
+  let hash be part at 4
+  if (length with hash) != 32
+    return ["bad", "cid"]
+  end
+  let dig be digest with raw
+  if (cid_hash_eq with hash, dig) != 1
+    return ["bad", "cid"]
+  end
+  if (part at 2) == 85
+    return ["ok", raw]
+  end
+  if (part at 2) == 113
+    return dag_decode with raw
+  end
+  return ["bad", "codec"]
+end

@@ -91,7 +91,7 @@ static class VireDns
             if (ans == null) continue;
             List<string> extra = new List<string>();
             string cn = null;
-            int kind = Consume(ans, id, qtype, extra, ref cn);
+            int kind = Consume(ans, id, qtype, name, extra, ref cn);
             if (kind == KindRetry) continue;
             if (kind == KindAddr || kind == KindCname)
             {
@@ -104,7 +104,90 @@ static class VireDns
         return KindFail;
     }
 
-    static int Consume(byte[] pkt, int wantId, int qtype, List<string> into, ref string cname)
+    static bool NameEq(string left, string right)
+    {
+        return left != null && right != null && string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+    }
+
+    sealed class DnsRr
+    {
+        public string Owner;
+        public int Typ;
+        public int Cls;
+        public int Data;
+        public int Rdlen;
+    }
+
+    static bool ReadQuestion(byte[] pkt, int len, string wantName, int wantType, out string qname, out int off)
+    {
+        qname = null;
+        off = -1;
+        int end;
+        string got = ReadName(pkt, len, 12, out end);
+        if (got == null || end < 0 || end > len - 4) return false;
+        int typ = (pkt[end] << 8) | pkt[end + 1];
+        int cls = (pkt[end + 2] << 8) | pkt[end + 3];
+        if (cls != ClassIn || typ != wantType) return false;
+        if (wantName != null && !NameEq(got, wantName)) return false;
+        qname = got;
+        off = end + 4;
+        return true;
+    }
+
+    static bool ReadAnswers(byte[] pkt, int len, int off, int count, List<DnsRr> into)
+    {
+        int n = 0;
+        while (n < count)
+        {
+            int end;
+            string owner = ReadName(pkt, len, off, out end);
+            if (owner == null || end < 0 || end > len - 10) return false;
+            int rdlen = (pkt[end + 8] << 8) | pkt[end + 9];
+            int data = end + 10;
+            if (rdlen < 0 || data > len - rdlen) return false;
+            DnsRr rr = new DnsRr();
+            rr.Owner = owner;
+            rr.Typ = (pkt[end] << 8) | pkt[end + 1];
+            rr.Cls = (pkt[end + 2] << 8) | pkt[end + 3];
+            rr.Data = data;
+            rr.Rdlen = rdlen;
+            into.Add(rr);
+            off = data + rdlen;
+            n++;
+        }
+        return true;
+    }
+
+    static int AcceptAnswers(byte[] pkt, int len, List<DnsRr> rrs, int qtype, string qname, List<string> into, ref string cname)
+    {
+        for (int i = 0; i < rrs.Count; i++)
+        {
+            DnsRr rr = rrs[i];
+            if (rr.Cls != ClassIn || rr.Typ != 5) continue;
+            if (!NameEq(rr.Owner, qname)) return -1;
+            if (cname != null) return -1;
+            int endOff;
+            string cn = ReadName(pkt, len, rr.Data, out endOff);
+            if (cn == null || endOff < rr.Data || endOff > rr.Data + rr.Rdlen) return -1;
+            cname = cn;
+        }
+        List<string> add = new List<string>();
+        for (int i = 0; i < rrs.Count; i++)
+        {
+            DnsRr rr = rrs[i];
+            if (rr.Cls != ClassIn || rr.Typ != qtype) continue;
+            bool ownerOk = NameEq(rr.Owner, qname) || (cname != null && NameEq(rr.Owner, cname));
+            if (!ownerOk) return -1;
+            string addr = FormatRdata(pkt, rr.Data, rr.Rdlen, rr.Typ);
+            if (addr != null && add.Count < MaxAnswers) add.Add(addr);
+        }
+        for (int i = 0; i < add.Count && into.Count < MaxAnswers; i++) into.Add(add[i]);
+        if (add.Count > 0) return KindAddr;
+        if (cname != null) return KindCname;
+        return KindFail;
+    }
+
+    static int Consume(byte[] pkt, int wantId, int qtype, string name, List<string> into, ref string cname)
     {
         int len = pkt.Length;
         if (len < 12 || len > MaxPacket) return KindRetry;
@@ -112,49 +195,21 @@ static class VireDns
         if (id != wantId) return KindRetry;
         int flags = (pkt[2] << 8) | pkt[3];
         if ((flags & 0x8000) == 0) return KindRetry;
-        if ((flags & 0x7800) != 0) return KindRetry;
+        if ((flags & 0x7A00) != 0) return KindRetry;
+        string qname;
+        int off;
+        if (!ReadQuestion(pkt, len, name, qtype, out qname, out off)) return KindFail;
         int rcode = flags & 0x000F;
         if (rcode == 3) return qtype == TypeA ? KindNx : KindFail;
         if (rcode != 0) return KindFail;
         int qd = (pkt[4] << 8) | pkt[5];
         int an = (pkt[6] << 8) | pkt[7];
         if (qd != 1 || an < 0 || an > MaxAnswers) return KindRetry;
-        int off = SkipName(pkt, len, 12);
-        if (off < 0 || off > len - 4) return KindRetry;
-        off += 4;
-        int n = 0;
-        int pushed = 0;
-        while (n < an)
-        {
-            off = SkipName(pkt, len, off);
-            if (off < 0 || off > len - 10) return KindRetry;
-            int typ = (pkt[off] << 8) | pkt[off + 1];
-            int cls = (pkt[off + 2] << 8) | pkt[off + 3];
-            int rdlen = (pkt[off + 8] << 8) | pkt[off + 9];
-            off += 10;
-            if (rdlen < 0 || off > len - rdlen) return KindRetry;
-            if (cls == ClassIn && typ == qtype)
-            {
-                string addr = FormatRdata(pkt, off, rdlen, typ);
-                if (addr != null && into.Count < MaxAnswers)
-                {
-                    into.Add(addr);
-                    pushed++;
-                }
-            }
-            else if (cls == ClassIn && typ == 5 && cname == null)
-            {
-                int endOff;
-                string cn = ReadName(pkt, len, off, out endOff);
-                if (cn == null || endOff < off || endOff > off + rdlen) return KindRetry;
-                cname = cn;
-            }
-            off += rdlen;
-            n++;
-        }
-        if (pushed > 0) return KindAddr;
-        if (cname != null) return KindCname;
-        return KindFail;
+        List<DnsRr> rrs = new List<DnsRr>();
+        if (!ReadAnswers(pkt, len, off, an, rrs)) return KindRetry;
+        int kind = AcceptAnswers(pkt, len, rrs, qtype, qname, into, ref cname);
+        if (kind < 0) return KindFail;
+        return kind;
     }
 
     internal static string ReadName(byte[] pkt, int len, int off, out int endOff)
@@ -196,7 +251,12 @@ static class VireDns
             if (sb.Length > 0) sb.Append('.');
             if (sb.Length + b > MaxName) return null;
             for (int i = 0; i < b; i++)
-                sb.Append((char)pkt[pos + i]);
+            {
+                int ch = pkt[pos + i];
+                bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_';
+                if (!ok) return null;
+                sb.Append((char)ch);
+            }
             pos += b;
         }
         if (sb.Length == 0 || sb.Length > MaxName) return null;
@@ -324,43 +384,31 @@ static class VireDns
 
     internal static bool ParseResponse(byte[] pkt, int len, int wantId, int wantType, List<string> into)
     {
+        return ParseResponse(pkt, len, wantId, wantType, into, null);
+    }
+
+    internal static bool ParseResponse(byte[] pkt, int len, int wantId, int wantType, List<string> into, string wantName)
+    {
         if (pkt == null || into == null) return false;
         if (len < 12 || len > pkt.Length || len > MaxPacket) return false;
         int id = (pkt[0] << 8) | pkt[1];
         if (id != wantId) return false;
         int flags = (pkt[2] << 8) | pkt[3];
         if ((flags & 0x8000) == 0) return false;
-        if ((flags & 0x7800) != 0) return false;
+        if ((flags & 0x7A00) != 0) return false;
         if ((flags & 0x000F) != 0) return false;
         int qd = (pkt[4] << 8) | pkt[5];
         int an = (pkt[6] << 8) | pkt[7];
         if (qd != 1) return false;
         if (an < 0 || an > MaxAnswers) return false;
-        int off = 12;
-        off = SkipName(pkt, len, off);
-        if (off < 0) return false;
-        if (off > len - 4) return false;
-        off += 4;
-        int n = 0;
-        while (n < an)
-        {
-            off = SkipName(pkt, len, off);
-            if (off < 0) return false;
-            if (off > len - 10) return false;
-            int typ = (pkt[off] << 8) | pkt[off + 1];
-            int cls = (pkt[off + 2] << 8) | pkt[off + 3];
-            int rdlen = (pkt[off + 8] << 8) | pkt[off + 9];
-            off += 10;
-            if (rdlen < 0 || off > len - rdlen) return false;
-            if (cls == ClassIn && typ == wantType)
-            {
-                string addr = FormatRdata(pkt, off, rdlen, typ);
-                if (addr != null && into.Count < MaxAnswers) into.Add(addr);
-            }
-            off += rdlen;
-            n++;
-        }
-        return true;
+        string qname;
+        int off;
+        if (!ReadQuestion(pkt, len, wantName, wantType, out qname, out off)) return false;
+        List<DnsRr> rrs = new List<DnsRr>();
+        if (!ReadAnswers(pkt, len, off, an, rrs)) return false;
+        string cname = null;
+        int kind = AcceptAnswers(pkt, len, rrs, wantType, qname, into, ref cname);
+        return kind >= 0;
     }
 
     static string FormatRdata(byte[] pkt, int off, int rdlen, int typ)

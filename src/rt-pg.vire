@@ -573,7 +573,9 @@ define pg_scram_attr with raw, key
 end
 
 define pg_scram_nonce with user, db
-  let hx be hash with (user + "/" + db + "/vire-scram")
+  ~ Length prefixes keep a slash inside one name from matching a split pair.
+  ~ Clock and cycle counter, not an operating-system random source.
+  let hx be hash with ((text with (length with user)) + ":" + user + ":" + (text with (length with db)) + ":" + db + ":" + (text with clock_unix) + ":" + (text with ticks))
   return slice with hx, 0, 24
 end
 
