@@ -1029,6 +1029,15 @@ define emitTlsCrypt with image, fixes, labels
   emitJmpTo with image, fixes, "tdc_need"
   pin with labels, "tdc_big", image
   ~ Header check stays on tls_iobuf. The call sees one record in tls_plain.
+  ~ The first decrypt runs while tls_plain is still zero. After EncryptMessage
+  ~ the tail is the previous record, and DecryptMessage reads past cbBuffer.
+  ~ rdi is callee-saved. The loop finishes before the tls_copy call.
+  emitList with image, [87, 49, 192, 185]
+  emitU32 with image, 2304
+  emitList with image, [72, 141, 61]
+  emitRel with image, fixes, "tls_plain"
+  pin with labels, "tdc_zloop", image
+  emitList with image, [72, 137, 7, 72, 131, 199, 8, 131, 233, 1, 117, 244, 95]
   emitList with image, [68, 139, 69, 200]
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "tls_plain"

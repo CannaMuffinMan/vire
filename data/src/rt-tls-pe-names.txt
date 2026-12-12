@@ -288,6 +288,7 @@ txt_sb
 tv_w
 tenc_send
 tenc_sent
+tdc_zloop
 rt_tls_wrap
 rt_tls_connect
 tls_ver_fail
