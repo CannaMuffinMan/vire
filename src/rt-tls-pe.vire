@@ -1008,13 +1008,28 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tdc_past"
   emitList with image, [72, 199, 4, 10, 0, 0, 0, 0]
   pin with labels, "tdc_past", image
+  ~ Decrypt only this record. A following record stays in tls_iobuf.
+  emitList with image, [137, 77, 200, 137, 13]
+  emitRel with image, fixes, "tls_bufs"
   emitMovImm32At with image, fixes, "tls_bufs4", 1
-  ~ DecryptMessage reads three bytes before pvBuffer. On tls_iobuf that
-  ~ is the tls_tdbg tail, so the explicit nonce is parsed as a zero length
-  ~ and the tag load faults at -1. The header check stays on tls_iobuf.
-  ~ The call sees tls_plain; the bytes in front of it are tls_iobuf's zero tail.
-  emitList with image, [68, 139, 5]
+  ~ An empty GCM record is 29 bytes. DecryptMessage turns that into a
+  ~ null plaintext pointer and faults at -1. Drop it and keep the tail.
+  emitList with image, [131, 249, 29, 15, 135]
+  emitRel with image, fixes, "tdc_big"
+  emitList with image, [57, 200, 15, 134]
+  emitRel with image, fixes, "tdc_notls"
+  emitList with image, [137, 77, 200, 43, 69, 200, 137, 5]
   emitRel with image, fixes, "tls_dec_have"
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [72, 3, 85, 200, 68, 139, 192]
+  emitCallTo with image, fixes, "tls_copy"
+  emitJmpTo with image, fixes, "tdc_need"
+  pin with labels, "tdc_big", image
+  ~ Header check stays on tls_iobuf. The call sees one record in tls_plain.
+  emitList with image, [68, 139, 69, 200]
   emitList with image, [72, 141, 13]
   emitRel with image, fixes, "tls_plain"
   emitList with image, [72, 141, 21]
@@ -1129,6 +1144,19 @@ define emitTlsCrypt with image, fixes, labels
   emitU8 with image, 5
   emitList with image, [15, 132]
   emitRel with image, fixes, "tdc_x3"
+  ~ Bytes after this record are the next one. Keep them.
+  emitList with image, [139, 69, 208, 43, 69, 200, 15, 134]
+  emitRel with image, fixes, "tdc_notail"
+  emitList with image, [137, 5]
+  emitRel with image, fixes, "tls_dec_have"
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "tls_iobuf"
+  emitList with image, [72, 3, 85, 200, 68, 139, 192]
+  emitCallTo with image, fixes, "tls_copy"
+  emitJmpTo with image, fixes, "tdc_take"
+  pin with labels, "tdc_notail", image
   ~ Consumed ciphertext must not still look like a TLS record.
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "tls_iobuf"
