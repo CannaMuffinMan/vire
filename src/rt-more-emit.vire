@@ -349,7 +349,7 @@ define emitMore with image, fixes, labels
   emitRel with image, fixes, "scanm_hdr"
   emitList with image, [131, 249, 2, 15, 132]
   emitRel with image, fixes, "scanm_pairs"
-  emitFail with image, fixes, "msg_gc"
+  emitJmpTo with image, fixes, "scanm_ret"
   pin with labels, "scanm_hdr", image
   emitList with image, [72, 139, 70, 24, 233]
   emitRel with image, fixes, "rt_gc_mark_new"
@@ -372,7 +372,7 @@ define emitMore with image, fixes, labels
   emitRel with image, fixes, "scanu_hdr"
   emitList with image, [131, 249, 2, 15, 132]
   emitRel with image, fixes, "scanu_pairs"
-  emitFail with image, fixes, "msg_gc"
+  emitJmpTo with image, fixes, "scanu_ret"
   pin with labels, "scanu_hdr", image
   emitList with image, [72, 141, 78, 24, 233]
   emitRel with image, fixes, "rt_gc_update"
@@ -414,6 +414,58 @@ define emitMore with image, fixes, labels
   emitRel with image, fixes, "memcpy_oom"
   emitList with image, [195]
 
+  pin with labels, "rt_gc_pin_raw", image
+  emitList with image, [72, 133, 192]
+  emitJcc with image, fixes, 132, "pin_raw_ret"
+  emitList with image, [76, 57, 216]
+  emitJcc with image, fixes, 134, "pin_raw_ret"
+  emitList with image, [76, 57, 224]
+  emitJcc with image, fixes, 131, "pin_raw_ret"
+  emitList with image, [72, 131, 232, 8]
+  emitList with image, [76, 57, 216]
+  emitJcc with image, fixes, 130, "pin_raw_ret"
+  emitList with image, [139, 8, 247, 193, 6, 0, 0, 0]
+  emitJcc with image, fixes, 133, "pin_raw_ret"
+  emitList with image, [129, 225, 248, 255, 255, 1, 131, 249, 16]
+  emitJcc with image, fixes, 140, "pin_raw_ret"
+  emitList with image, [72, 137, 194, 72, 1, 202, 76, 57, 226]
+  emitJcc with image, fixes, 135, "pin_raw_ret"
+  emitList with image, [131, 72, 4, 3]
+  pin with labels, "pin_raw_ret", image
+  emitList with image, [195]
+
+  pin with labels, "rt_gc_hold_mark", image
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "net_hold_ctx"
+  emitList with image, [72, 139, 1, 72, 133, 192]
+  emitJcc with image, fixes, 132, "hold_mark_ret"
+  emitList with image, [72, 137, 69, 208, 72, 199, 69, 200, 0, 0, 0, 0]
+  pin with labels, "hold_mark_loop", image
+  emitList with image, [72, 129, 125, 200, 120, 0, 0, 0]
+  emitJcc with image, fixes, 131, "hold_mark_ret"
+  emitList with image, [72, 139, 69, 208, 72, 139, 77, 200, 72, 139, 4, 8, 76, 139, 93, 224]
+  emitCallTo with image, fixes, "rt_gc_mark"
+  emitList with image, [72, 131, 69, 200, 8]
+  emitJmpTo with image, fixes, "hold_mark_loop"
+  pin with labels, "hold_mark_ret", image
+  emitList with image, [195]
+
+  pin with labels, "rt_gc_hold_upd", image
+  emitList with image, [72, 141, 13]
+  emitRel with image, fixes, "net_hold_ctx"
+  emitList with image, [72, 139, 1, 72, 133, 192]
+  emitJcc with image, fixes, 132, "hold_upd_ret"
+  emitList with image, [72, 137, 69, 208, 72, 199, 69, 200, 0, 0, 0, 0]
+  pin with labels, "hold_upd_loop", image
+  emitList with image, [72, 129, 125, 200, 120, 0, 0, 0]
+  emitJcc with image, fixes, 131, "hold_upd_ret"
+  emitList with image, [72, 139, 69, 208, 72, 139, 77, 200, 72, 141, 12, 8, 76, 139, 93, 224]
+  emitCallTo with image, fixes, "rt_gc_update"
+  emitList with image, [72, 131, 69, 200, 8]
+  emitJmpTo with image, fixes, "hold_upd_loop"
+  pin with labels, "hold_upd_ret", image
+  emitList with image, [195]
+
   pin with labels, "rt_gc", image
   emitPro with image
   emitList with image, [72, 137, 93, 248, 72, 137, 117, 240, 72, 137, 125, 232, 72, 141, 5]
@@ -442,6 +494,15 @@ define emitMore with image, fixes, labels
   emitList with image, [72, 137, 198, 233]
   emitRel with image, fixes, "gc_hdr"
   pin with labels, "gc_hdr_done", image
+  emitList with image, [76, 139, 93, 224, 72, 141, 13]
+  emitRel with image, fixes, "net_hold_ctx"
+  emitList with image, [72, 139, 1]
+  emitCallTo with image, fixes, "rt_gc_pin_raw"
+  emitList with image, [76, 139, 93, 224, 72, 141, 13]
+  emitRel with image, fixes, "net_hold_buf"
+  emitList with image, [72, 139, 1]
+  emitCallTo with image, fixes, "rt_gc_pin_raw"
+  emitCallTo with image, fixes, "rt_gc_hold_mark"
   emitList with image, [72, 139, 53]
   emitRel with image, fixes, "heap_cell"
   pin with labels, "gc_stk", image
@@ -510,6 +571,7 @@ define emitMore with image, fixes, labels
   emitRel with image, fixes, "gc_fwd"
   pin with labels, "gc_fwd_d", image
   emitList with image, [72, 137, 125, 216]
+  emitCallTo with image, fixes, "rt_gc_hold_upd"
   emitList with image, [72, 139, 53]
   emitRel with image, fixes, "heap_cell"
   pin with labels, "gc_ustk", image
@@ -2096,9 +2158,17 @@ define emitMore with image, fixes, labels
   emitList with image, [72, 199, 0]
   emitU32 with image, 0
   pin with labels, "tick_count", image
-  emitList with image, [72, 255, 1, 72, 129, 57]
+  emitList with image, [72, 141, 21]
+  emitRel with image, fixes, "req_gen"
+  emitList with image, [139, 2, 59, 65, 4]
+  emitJcc with image, fixes, 132, "tick_inc"
+  emitList with image, [199, 1, 1, 0, 0, 0, 137, 65, 4]
+  emitJmpTo with image, fixes, "tick_ok"
+  pin with labels, "tick_inc", image
+  emitList with image, [255, 1, 129, 57]
   emitU32 with image, 2000000
   emitJcc with image, fixes, 135, "tick_fail"
+  pin with labels, "tick_ok", image
   emitEpi with image
   pin with labels, "tick_fail", image
   emitFail with image, fixes, "msg_while"

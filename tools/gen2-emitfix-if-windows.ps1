@@ -112,6 +112,7 @@ function Install-SameCompiler([string]$Tree, [bool]$FixedGc) {
         # pe.vire's call. Bring HEAD's definition into that load set. Do not
         # compile HEAD compile-native against the historical pe.vire.
         Install-ClockUnixDef $Tree
+        Install-ListenCells $Tree
     }
     $cnPath = Join-Path $Tree "compile-native.vire"
     $pePath = Join-Path $Tree "src/pe.vire"
@@ -126,6 +127,33 @@ function Install-SameCompiler([string]$Tree, [bool]$FixedGc) {
         }
     }
     Patch-HandoffWs $Tree
+}
+
+function Install-ListenCells([string]$Tree) {
+    # HEAD rt-more's packed fixups name net_hold_ctx, net_hold_buf, and req_gen.
+    # 103f189 rt.vire does not pin them, so the fixture compile exits 1.
+    $cells = @(
+        '  pin with labels, "net_hold_ctx", image',
+        '  let image be emitU64 with image, 0',
+        '  pin with labels, "net_hold_buf", image',
+        '  let image be emitU64 with image, 0',
+        '  pin with labels, "req_gen", image',
+        '  let image be emitU64 with image, 0'
+    )
+    foreach ($rel in @("src/rt.vire", "data/src/rt.vire")) {
+        $path = Join-Path $Tree $rel
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $t = [IO.File]::ReadAllText($path)
+        if ($t.Contains('"req_gen"') -and $t.Contains('"net_hold_ctx"') -and $t.Contains('"net_hold_buf"')) { continue }
+        $nl = "`n"
+        if ($t.Contains("`r`n")) { $nl = "`r`n" }
+        $anchor = '  pin with labels, "wait_cell", image' + $nl + '  let image be emitU64 with image, 0' + $nl + '  pin with labels, "crash_rip_msg", image'
+        if (-not $t.Contains($anchor)) { throw "rt.vire has no wait_cell site for the listen cells: $rel" }
+        $block = ($cells -join $nl) + $nl + '  pin with labels, "crash_rip_msg", image'
+        $t = $t.Replace($anchor, ('  pin with labels, "wait_cell", image' + $nl + '  let image be emitU64 with image, 0' + $nl + $block))
+        $utf8 = New-Object System.Text.UTF8Encoding $false
+        [IO.File]::WriteAllText($path, $t, $utf8)
+    }
 }
 
 function Install-ClockUnixDef([string]$Tree) {
