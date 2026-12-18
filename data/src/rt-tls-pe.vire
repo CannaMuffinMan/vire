@@ -850,7 +850,11 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [49, 210, 76, 141, 5]
   emitRel with image, fixes, "tls_desc"
   emitList with image, [69, 49, 201]
+  ~ bcrypt spills xmm with movaps [rsp+10h]. A frame that is 8 mod 16
+  ~ makes that #GP, reported as an access violation at address -1.
+  emitList with image, [72, 141, 101, 128, 72, 131, 228, 240]
   let image be emitIat with image, fixes, "iat_enc"
+  emitList with image, [72, 141, 101, 128]
   emitList with image, [137, 5]
   emitRel with image, fixes, "tls_status"
   emitCallTo with image, fixes, "tls_secbuf_trace"
@@ -1123,7 +1127,10 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_bufs8"
   emitList with image, [72, 131, 248, 255, 15, 132]
   emitRel with image, fixes, "tdc_fail"
+  ~ Same movaps spill as encrypt. Force 16-byte rsp for the call only.
+  emitList with image, [72, 141, 101, 128, 72, 131, 228, 240]
   let image be emitIat with image, fixes, "iat_dec"
+  emitList with image, [72, 141, 101, 128]
   emitList with image, [137, 5]
   emitRel with image, fixes, "tls_status"
   emitCallTo with image, fixes, "tls_crypt_trace"

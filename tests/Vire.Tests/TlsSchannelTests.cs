@@ -872,12 +872,17 @@ public class TlsSchannelTests
                 break;
             }
         }
-        Assert.True(encIat >= 5, "iat_enc missing in packed tls_enc");
+        Assert.True(encIat >= 13, "iat_enc missing in packed tls_enc");
         Assert.Equal(0x15, body[encIat - 1]);
         Assert.Equal(0xFF, body[encIat - 2]);
-        Assert.Equal(0xC9, body[encIat - 3]);
-        Assert.Equal(0x31, body[encIat - 4]);
-        Assert.Equal(0x45, body[encIat - 5]);
+        byte[] align = new byte[] { 0x48, 0x8D, 0x65, 0x80, 0x48, 0x83, 0xE4, 0xF0 };
+        for (int k = 0; k < align.Length; k++)
+        {
+            Assert.Equal(align[k], body[encIat - 10 + k]);
+        }
+        Assert.Equal(0xC9, body[encIat - 11]);
+        Assert.Equal(0x31, body[encIat - 12]);
+        Assert.Equal(0x45, body[encIat - 13]);
         List<string> seq = new List<string>();
         for (int i = 0; i + 16 <= fixesHex.Length; i += 16)
         {
