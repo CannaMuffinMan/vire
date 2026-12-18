@@ -1078,7 +1078,9 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_iobuf"
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_iobuf"
-  emitList with image, [72, 3, 85, 200, 68, 139, 192]
+  ~ [rbp-56] is a dword record size. add rdx, qword would keep stack garbage
+  ~ in the high half and tls_copy would read a non-canonical pointer.
+  emitList with image, [68, 139, 77, 200, 76, 1, 202, 68, 139, 192]
   emitCallTo with image, fixes, "tls_copy"
   emitJmpTo with image, fixes, "tdc_need"
   pin with labels, "tdc_big", image
@@ -1219,7 +1221,8 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tls_iobuf"
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_iobuf"
-  emitList with image, [72, 3, 85, 200, 68, 139, 192]
+  ~ Same dword slot as the empty-record slide. Zero-extend before adding.
+  emitList with image, [68, 139, 77, 200, 76, 1, 202, 68, 139, 192]
   emitCallTo with image, fixes, "tls_copy"
   emitJmpTo with image, fixes, "tdc_take"
   pin with labels, "tdc_notail", image
@@ -1254,7 +1257,8 @@ define emitTlsCrypt with image, fixes, labels
   emitRel with image, fixes, "tdc_xpv"
   emitList with image, [72, 141, 21]
   emitRel with image, fixes, "tls_iobuf"
-  emitList with image, [72, 3, 85, 208, 72, 41, 194]
+  ~ [rbp-48] is the dword byte count saved at tdc_have.
+  emitList with image, [68, 139, 77, 208, 76, 1, 202, 72, 41, 194]
   pin with labels, "tdc_xpv", image
   emitList with image, [137, 5]
   emitRel with image, fixes, "tls_dec_have"

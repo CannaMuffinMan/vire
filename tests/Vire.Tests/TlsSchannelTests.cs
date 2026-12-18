@@ -757,7 +757,7 @@ public class TlsSchannelTests
             int x1 = dec.IndexOf("pin with labels, \"tdc_x1\"", StringComparison.Ordinal);
             Assert.True(d0 >= 0 && x1 > d0, "scan SECBUFFER_DATA before EXTRA");
             Assert.Contains("tdc_xpv", dec);
-            Assert.Contains("72, 3, 85, 208, 72, 41, 194", dec);
+            Assert.Contains("68, 139, 77, 208, 76, 1, 202, 72, 41, 194", dec);
             Assert.Contains("137, 69, 208, 137, 5", dec);
             Assert.Contains("tct_en", peSrc);
             Assert.DoesNotContain("emitRelTail with image, fixes, \"tls_sizes\", 8", enc);
