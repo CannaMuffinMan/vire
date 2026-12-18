@@ -149,7 +149,8 @@ function Write-ClientPem {
 
 function Run-Client([string]$Mode, [int]$Port, [int]$Tls) {
     if ($Tls -eq 1) {
-        & $client $Mode "$Port" "1" (Join-Path $Root "data/ws-ci-cert.pem")
+        # rt_check_path allows data/ and site/ only. An absolute path fails closed.
+        & $client $Mode "$Port" "1" "data/ws-ci-cert.pem"
     } else {
         & $client $Mode "$Port" "0"
     }
