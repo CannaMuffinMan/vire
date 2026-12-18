@@ -399,6 +399,46 @@ public class ListenTests : IDisposable
             ""
         });
     }
+
+    [Fact]
+    public void ReplyContractEmits429AndPreflight204WithAllowlistedCors()
+    {
+        string root = RepoRoot();
+        string contract = File.ReadAllText(Path.Combine(root, "tests", "rebuild", "contracts", "listen-reply-extra.txt"));
+        Assert.Contains("route OPTIONS /cors Access-Control-Allow-Origin https://app.example", contract);
+        Assert.DoesNotContain("*", contract.Replace("max-age=5", ""));
+        using (ListenHost four = ListenHost.Start(string.Join("\n", new string[]
+        {
+            "define route with method, path, body, head",
+            "  if method == \"OPTIONS\"",
+            "    if path == \"/cors\"",
+            "      return \"{\\\"status\\\":204}\"",
+            "    end",
+            "  end",
+            "  if path == \"/limited\"",
+            "    return \"{\\\"ok\\\":false,\\\"status\\\":429}\"",
+            "  end",
+            "  return \"{\\\"ok\\\":true}\"",
+            "end",
+            "define main",
+            "  listen with 0",
+            "end",
+            ""
+        })))
+        {
+            string pre = RawExchange(four.Port, "OPTIONS /cors HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\nConnection: close\r\n\r\n");
+            Assert.Contains("HTTP/1.1 204 No Content\r\n", pre);
+            Assert.Contains("Content-Length: 0\r\n", pre);
+            Assert.Contains("Access-Control-Allow-Origin: https://app.example\r\n", pre);
+            Assert.Contains("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n", pre);
+            Assert.Contains("Access-Control-Allow-Headers: Content-Type\r\n", pre);
+            Assert.DoesNotContain("*", pre);
+            Assert.DoesNotContain("https://evil.example", pre);
+            string limited = RawExchange(four.Port, "POST /limited HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+            Assert.Contains("HTTP/1.1 429 Too Many Requests\r\n", limited);
+            Assert.Contains("\"status\":429", limited);
+        }
+    }
 }
 
 sealed class ListenHost : IDisposable

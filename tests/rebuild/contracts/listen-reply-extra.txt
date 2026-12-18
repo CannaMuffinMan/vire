@@ -7,4 +7,10 @@ name Referrer-Policy
 name Permissions-Policy
 name Cache-Control
 name Content-Type
+name Access-Control-Allow-Origin
+name Access-Control-Allow-Methods
+name Access-Control-Allow-Headers
 route GET /api/capabilities Cache-Control private, max-age=5
+route OPTIONS /cors Access-Control-Allow-Origin https://app.example
+route OPTIONS /cors Access-Control-Allow-Methods GET, POST, OPTIONS
+route OPTIONS /cors Access-Control-Allow-Headers Content-Type
