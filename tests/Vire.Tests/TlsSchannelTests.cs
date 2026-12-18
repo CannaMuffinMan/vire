@@ -707,7 +707,8 @@ public class TlsSchannelTests
             Assert.DoesNotContain("emitU32 with image, 98652", peSrc);
             Assert.Contains("198, 0, 108, 198, 64, 1, 111, 198, 64, 2, 61", peSrc);
             Assert.Contains("198, 64, 12, 104, 198, 64, 13, 105, 198, 64, 14, 61", peSrc);
-            Assert.Contains("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
+            Assert.Contains("emitMovImm32At with image, fixes, \"tls_outdesc4\", 1", peSrc);
+            Assert.DoesNotContain("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
             Assert.Contains("[49, 210]", peSrc);
             Assert.Contains("199, 64, 80", peSrc);
             Assert.Contains("VIRE_TLS_TRACE", peSrc);
@@ -2066,7 +2067,8 @@ public class TlsSchannelTests
         Assert.Contains("emitU32 with image, 114716", peSrc);
         Assert.DoesNotContain("emitU32 with image, 114972", peSrc);
         Assert.DoesNotContain("emitU32 with image, 49436", peSrc);
-        Assert.Contains("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
+        Assert.Contains("emitMovImm32At with image, fixes, \"tls_outdesc4\", 1", peSrc);
+        Assert.DoesNotContain("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
         Assert.Contains("rt_net_sendall", peSrc);
         string work = Path.Combine(root, "data", "tls-httpclient", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);

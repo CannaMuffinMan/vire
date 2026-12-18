@@ -393,24 +393,20 @@ end
 
 define emitTlsSetupOut with image, fixes, labels
   pin with labels, "tls_setup_out", image
-  ~ Caller-owned token and alert. ALLOCATE_MEMORY made Schannel store a
-  ~ -1 sentinel and the next DecryptMessage xored from that address.
+  ~ One caller-owned TOKEN. An ALERT slot is where AcceptSecurityContext
+  ~ stores the -1 sentinel. The next server DecryptMessage then calls
+  ~ bcrypt at that address (movaps fault, addr -1) after the 101 encrypt.
   emitMovImm32At with image, fixes, "tls_bufs", 18000
   emitMovImm32At with image, fixes, "tls_bufs4", 2
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "tls_plain"
   emitList with image, [72, 137, 5]
   emitRel with image, fixes, "tls_bufs8"
-  emitMovImm32At with image, fixes, "tls_bufs16", 432
-  emitMovImm32At with image, fixes, "tls_bufs20", 17
-  emitList with image, [72, 141, 5]
-  emitRel with image, fixes, "tls_plain"
-  emitList with image, [72, 5]
-  emitU32 with image, 18000
-  emitList with image, [72, 137, 5]
-  emitRel with image, fixes, "tls_bufs24"
+  emitMovImm32At with image, fixes, "tls_bufs16", 0
+  emitMovImm32At with image, fixes, "tls_bufs20", 0
+  emitMovQwordImm32At with image, fixes, "tls_bufs24", 0
   emitMovImm32At with image, fixes, "tls_outdesc", 0
-  emitMovImm32At with image, fixes, "tls_outdesc4", 2
+  emitMovImm32At with image, fixes, "tls_outdesc4", 1
   emitList with image, [72, 141, 5]
   emitRel with image, fixes, "tls_bufs"
   emitList with image, [72, 137, 5]
