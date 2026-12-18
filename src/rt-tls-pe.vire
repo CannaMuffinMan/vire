@@ -22,9 +22,9 @@ define emitTlsCopyFns with image, fixes, labels
   pin with labels, "tls_fcb_if_alien", image
   ~ rcx=pointer. FreeContextBuffer only when it is outside tls_plain.
   ~ push rbp; sub rsp,32 keeps the call 16-aligned with a home area.
-  emitList with image, [85, 72, 137, 229, 72, 131, 236, 32, 72, 131, 249, 255, 116, 35, 72, 133, 201, 116, 30, 72, 141, 5]
+  emitList with image, [85, 72, 137, 229, 72, 131, 236, 32, 72, 131, 249, 255, 116, 35, 72, 133, 201, 116, 30, 76, 141, 29]
   emitRel with image, fixes, "tls_plain"
-  emitList with image, [72, 57, 193, 114, 12, 72, 141, 144]
+  emitList with image, [76, 57, 217, 114, 12, 73, 141, 147]
   emitU32 with image, 18432
   emitList with image, [72, 57, 209, 114, 6, 255, 21]
   emitRel with image, fixes, "iat_fcb"
@@ -786,6 +786,9 @@ define emitTlsCrypt with image, fixes, labels
   pin with labels, "tenc_chunk", image
   emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "tenc_fail"
+  ~ Freeze chunk before the free calls. tls_fcb_if_alien leaves rax holding
+  ~ tls_plain when the pointer is inside it, and that low half is not a length.
+  emitList with image, [137, 69, 176, 137, 69, 184]
   ~ DecryptMessage may have replaced a pv with an allocation or -1.
   ~ Free the alien one before this call stores tls_plain over the slot.
   emitList with image, [72, 139, 13]
@@ -800,10 +803,9 @@ define emitTlsCrypt with image, fixes, labels
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_bufs56"
   emitCallTo with image, fixes, "tls_fcb_if_alien"
-  ~ Freeze chunk at [rbp-72] (B8). Traces/EncryptMessage smash [rbp-80];
+  ~ [rbp-72] (B8) is the frozen chunk. Traces/EncryptMessage smash [rbp-80].
   ~ remaining must subtract this copy, never post-encrypt DATA cb (0x2f) or
   ~ a leftover pv byte (0xc3). 0x4c-0x2f=0x1d is hdr+trl and the spin stride.
-  emitList with image, [137, 69, 176, 137, 69, 184]
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_sizes"
   emitList with image, [137, 69, 224, 72, 141, 13]
