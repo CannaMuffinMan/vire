@@ -422,7 +422,7 @@ define emitRuntime with image, fixes, labels
   let image be emitRel with image, fixes, "crash_gpr_names"
   let image be emitList with image, [68, 137, 248, 193, 224, 2, 72, 1, 193, 186, 4, 0, 0, 0, 72, 141, 5]
   let image be emitRel with image, fixes, "crash_gpr_off"
-  let image be emitList with image, [66, 15, 183, 4, 120, 76, 137, 226, 72, 1, 194, 76, 139, 2, 232]
+  let image be emitList with image, [66, 66, 15, 183, 4, 120, 76, 137, 226, 72, 1, 194, 76, 139, 2, 232]
   let image be emitRel with image, fixes, "crash_dump_val"
   let image be emitList with image, [65, 255, 199, 65, 131, 255, 16, 15, 130]
   let image be emitRel with image, fixes, "crash_gpr_loop"

@@ -19,6 +19,16 @@ define emitMovQwordImm32At with image, fixes, name, n
 end
 
 define emitTlsCopyFns with image, fixes, labels
+  pin with labels, "tls_fcb_if_alien", image
+  ~ rcx=pointer. FreeContextBuffer only when it is outside tls_plain.
+  ~ push rbp; sub rsp,32 keeps the call 16-aligned with a home area.
+  emitList with image, [85, 72, 137, 229, 72, 131, 236, 32, 72, 131, 249, 255, 116, 35, 72, 133, 201, 116, 30, 72, 141, 5]
+  emitRel with image, fixes, "tls_plain"
+  emitList with image, [72, 57, 193, 114, 12, 72, 141, 144]
+  emitU32 with image, 18432
+  emitList with image, [72, 57, 209, 114, 6, 255, 21]
+  emitRel with image, fixes, "iat_fcb"
+  emitList with image, [72, 131, 196, 32, 93, 195]
   pin with labels, "tls_copy", image
   ~ r8d count (45 85 C0 / 41 FF C8). 4D/49 used the full r8 and copied 0xc3 when
   ~ EncryptMessage left garbage in the high half after a clobbered call.
@@ -383,13 +393,22 @@ end
 
 define emitTlsSetupOut with image, fixes, labels
   pin with labels, "tls_setup_out", image
-  ~ Output [TOKEN ALLOCATE_MEMORY, ALERT] in tls_bufs (contiguous). Not iobuf.
-  emitMovImm32At with image, fixes, "tls_bufs", 0
+  ~ Caller-owned token and alert. ALLOCATE_MEMORY made Schannel store a
+  ~ -1 sentinel and the next DecryptMessage xored from that address.
+  emitMovImm32At with image, fixes, "tls_bufs", 18000
   emitMovImm32At with image, fixes, "tls_bufs4", 2
-  emitMovQwordImm32At with image, fixes, "tls_bufs8", 0
-  emitMovImm32At with image, fixes, "tls_bufs16", 0
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_plain"
+  emitList with image, [72, 137, 5]
+  emitRel with image, fixes, "tls_bufs8"
+  emitMovImm32At with image, fixes, "tls_bufs16", 432
   emitMovImm32At with image, fixes, "tls_bufs20", 17
-  emitMovQwordImm32At with image, fixes, "tls_bufs24", 0
+  emitList with image, [72, 141, 5]
+  emitRel with image, fixes, "tls_plain"
+  emitList with image, [72, 5]
+  emitU32 with image, 18000
+  emitList with image, [72, 137, 5]
+  emitRel with image, fixes, "tls_bufs24"
   emitMovImm32At with image, fixes, "tls_outdesc", 0
   emitMovImm32At with image, fixes, "tls_outdesc4", 2
   emitList with image, [72, 141, 5]
@@ -436,13 +455,13 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [76, 139, 5]
   emitRel with image, fixes, "tls_nameptr"
   emitList with image, [65, 185]
-  emitU32 with image, 114972
+  emitU32 with image, 114716
   emitList with image, [72, 139, 5]
   emitRel with image, fixes, "tls_server"
   emitList with image, [72, 133, 192, 116]
   emitU8 with image, 7
   emitList with image, [65, 185]
-  emitU32 with image, 114972
+  emitU32 with image, 114716
   emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0, 199, 68, 36, 40]
   emitU32 with image, 16
   emitList with image, [72, 199, 68, 36, 48, 0, 0, 0, 0, 72, 199, 68, 36, 56, 0, 0, 0, 0]
@@ -492,13 +511,13 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [76, 139, 5]
   emitRel with image, fixes, "tls_nameptr"
   emitList with image, [65, 185]
-  emitU32 with image, 114972
+  emitU32 with image, 114716
   emitList with image, [72, 139, 5]
   emitRel with image, fixes, "tls_server"
   emitList with image, [72, 133, 192, 116]
   emitU8 with image, 7
   emitList with image, [65, 185]
-  emitU32 with image, 114972
+  emitU32 with image, 114716
   emitList with image, [72, 199, 68, 36, 32, 0, 0, 0, 0, 199, 68, 36, 40]
   emitU32 with image, 16
   emitList with image, [72, 141, 5]
@@ -536,7 +555,7 @@ define emitTlsHs with image, fixes, labels
   emitList with image, [76, 141, 5]
   emitRel with image, fixes, "tls_indesc"
   emitList with image, [65, 185]
-  emitU32 with image, 114972
+  emitU32 with image, 114716
   emitList with image, [199, 68, 36, 32]
   emitU32 with image, 16
   emitList with image, [72, 141, 5]
@@ -554,8 +573,19 @@ define emitTlsHs with image, fixes, labels
   emitRel with image, fixes, "tls_status"
   emitCallTo with image, fixes, "tls_asc_trace"
   emitMovQwordImm32At with image, fixes, "tls_first", 0
+  ~ A failed ASC leaves cbBuffer at the caller capacity. Sending that
+  ~ would write 18000 zero bytes. A changed cb is a real token, even
+  ~ when the status is SEC_E_INCOMPLETE_MESSAGE.
   emitList with image, [139, 5]
   emitRel with image, fixes, "tls_bufs"
+  emitList with image, [61]
+  emitU32 with image, 18000
+  emitList with image, [117]
+  emitU8 with image, 14
+  emitList with image, [139, 13]
+  emitRel with image, fixes, "tls_status"
+  emitList with image, [133, 201, 15, 136]
+  emitRel with image, fixes, "ths_nosend"
   emitList with image, [137, 5]
   emitRel with image, fixes, "tls_plain_off"
   emitList with image, [133, 192, 15, 132]
@@ -568,21 +598,29 @@ define emitTlsHs with image, fixes, labels
   emitRel with image, fixes, "tls_bufs"
   emitCallTo with image, fixes, "rt_net_sendall"
   emitList with image, [133, 192, 15, 136]
-  emitRel with image, fixes, "ths_fail"
+  emitRel with image, fixes, "ths_sendfail"
+  pin with labels, "ths_release", image
+  ~ Free only a real allocation. A pointer into tls_plain is ours.
+  ~ -1 is the Schannel "no buffer" sentinel and must not be freed.
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_bufs8"
-  ~ ASC may leave an unused alert pointer as -1. FreeContextBuffer faults there.
-  emitList with image, [72, 131, 249, 255, 117, 3, 72, 49, 201]
-  emitList with image, [72, 133, 201, 116]
-  emitU8 with image, 6
-  let image be emitIat with image, fixes, "iat_fcb"
+  emitCallTo with image, fixes, "tls_fcb_if_alien"
   emitList with image, [72, 139, 13]
   emitRel with image, fixes, "tls_bufs24"
-  emitList with image, [72, 131, 249, 255, 117, 3, 72, 49, 201]
-  emitList with image, [72, 133, 201, 116]
-  emitU8 with image, 6
-  let image be emitIat with image, fixes, "iat_fcb"
+  emitCallTo with image, fixes, "tls_fcb_if_alien"
+  emitJmpTo with image, fixes, "ths_released"
+  pin with labels, "ths_sendfail", image
+  emitList with image, [72, 139, 13]
+  emitRel with image, fixes, "tls_bufs8"
+  emitCallTo with image, fixes, "tls_fcb_if_alien"
+  emitList with image, [72, 139, 13]
+  emitRel with image, fixes, "tls_bufs24"
+  emitCallTo with image, fixes, "tls_fcb_if_alien"
+  emitJmpTo with image, fixes, "ths_fail"
   pin with labels, "ths_nosend", image
+  emitJmpTo with image, fixes, "ths_release"
+  pin with labels, "ths_released", image
+  emitMovImm32At with image, fixes, "tls_plain_off", 0
   emitMovImm32At with image, fixes, "tls_dec_have", 0
   emitList with image, [131, 61]
   emitRelTail with image, fixes, "tls_inbuf20", 1
@@ -748,6 +786,20 @@ define emitTlsCrypt with image, fixes, labels
   pin with labels, "tenc_chunk", image
   emitList with image, [133, 192, 15, 132]
   emitRel with image, fixes, "tenc_fail"
+  ~ DecryptMessage may have replaced a pv with an allocation or -1.
+  ~ Free the alien one before this call stores tls_plain over the slot.
+  emitList with image, [72, 139, 13]
+  emitRel with image, fixes, "tls_bufs8"
+  emitCallTo with image, fixes, "tls_fcb_if_alien"
+  emitList with image, [72, 139, 13]
+  emitRel with image, fixes, "tls_bufs24"
+  emitCallTo with image, fixes, "tls_fcb_if_alien"
+  emitList with image, [72, 139, 13]
+  emitRel with image, fixes, "tls_bufs40"
+  emitCallTo with image, fixes, "tls_fcb_if_alien"
+  emitList with image, [72, 139, 13]
+  emitRel with image, fixes, "tls_bufs56"
+  emitCallTo with image, fixes, "tls_fcb_if_alien"
   ~ Freeze chunk at [rbp-72] (B8). Traces/EncryptMessage smash [rbp-80];
   ~ remaining must subtract this copy, never post-encrypt DATA cb (0x2f) or
   ~ a leftover pv byte (0xc3). 0x4c-0x2f=0x1d is hdr+trl and the spin stride.

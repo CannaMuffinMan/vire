@@ -314,8 +314,8 @@ public class CopilotFindingsTests
         int crash = rt.IndexOf("pin with labels, \"crash_gpr_loop\"", StringComparison.Ordinal);
         int next = rt.IndexOf("pin with labels, \"crash_stk_loop\"", crash);
         string slice = rt.Substring(crash, next - crash);
-        Assert.Contains("[66, 15, 183, 4, 120, 76, 137, 226, 72, 1, 194, 76, 139, 2, 232]", slice);
-        Assert.DoesNotContain("[15, 183, 4, 120, 76, 137, 226, 72, 1, 194, 76, 139, 2, 232]", slice);
+        Assert.Contains("[66, 66, 15, 183, 4, 120, 76, 137, 226, 72, 1, 194, 76, 139, 2, 232]", slice);
+        Assert.DoesNotContain("[66, 15, 183, 4, 120, 76, 137, 226, 72, 1, 194, 76, 139, 2, 232]", slice);
         var show = new System.Diagnostics.ProcessStartInfo
         {
             FileName = "git",

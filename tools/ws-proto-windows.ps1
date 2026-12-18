@@ -94,7 +94,20 @@ function Start-Listener([string]$Exe) {
 $ws = Start-Listener $wsExe
 try {
     & python tools/ws_proto.py server-suite $ws.Port 0 ""
-    if ($LASTEXITCODE -ne 0) { throw "ws suite failed" }
+    if ($LASTEXITCODE -ne 0) {
+        foreach ($name in @("data/ws-echo.exe.out", "data/ws-echo.exe.err", "data/crash.log", "crash.log")) {
+            $p = Join-Path $Root $name
+            if (-not (Test-Path $p)) { continue }
+            Write-Host "---- $name ----"
+            $text = Get-Content -Raw $p -ErrorAction SilentlyContinue
+            if ($null -eq $text) { continue }
+            for ($i = 0; $i -lt $text.Length; $i += 400) {
+                $n = [Math]::Min(400, $text.Length - $i)
+                Write-Host $text.Substring($i, $n)
+            }
+        }
+        throw "ws suite failed"
+    }
     $wss = Start-Listener $wssExe
     try {
         & python tools/ws_proto.py server-suite $wss.Port 1 (Join-Path $Root "data/ws-ci-cert.pem")
