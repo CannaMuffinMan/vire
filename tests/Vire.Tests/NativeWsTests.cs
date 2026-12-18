@@ -23,6 +23,7 @@ public class NativeWsTests
         Assert.Contains("rt_note_wait", ws);
         Assert.Contains("ws_clcode", ws);
         Assert.Contains("pin with labels, \"ws_rd0\", image", ws);
+        Assert.Contains("pin with labels, \"ws_nomask\", image", ws);
         Assert.Contains("emitJmpTo with image, fixes, \"ws_frbad\"", ws);
         Assert.Contains("pin with labels, \"ws_frcc\", image", ws);
         Assert.Contains("emitCallTo with image, fixes, \"ws_clcode\"", ws);

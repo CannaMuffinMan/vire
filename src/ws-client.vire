@@ -1,0 +1,259 @@
+~ Loopback WebSocket client (RFC 6455). Plaintext uses connect/send/recv.
+~ wss uses tls_wrap, then tls_send/tls_recv on that connection.
+~ Client frames are masked. Server frames must be unmasked.
+~ Payload cap is 65536. A 64-bit length is rejected before the body is read
+~ when the high half is nonzero or the value exceeds the cap.
+
+define ws_cap
+  return 65536
+end
+
+define ws_xor8 with a, b
+  let r be 0
+  let p be 1
+  let i be 0
+  while i < 8
+    let ab be a % 2
+    let bb be b % 2
+    if ab != bb
+      let r be r + p
+    end
+    let a be idiv with a, 2
+    let b be idiv with b, 2
+    let p be p + p
+    let i be i + 1
+  end
+  return r
+end
+
+define ws_alpha
+  let s be ""
+  let i be 0
+  while i < 256
+    let s be s + (chr with i)
+    let i be i + 1
+  end
+  return s
+end
+
+define ws_code with alpha, ch
+  return find with alpha, ch
+end
+
+define ws_be with alpha, raw, cap
+  let n be 0
+  let i be 0
+  let m be length with raw
+  let gate be idiv with cap, 256
+  while i < m
+    if n > gate
+      return -1
+    end
+    let n be (n * 256) + (ws_code with alpha, (raw at i))
+    if n > cap
+      return -1
+    end
+    let i be i + 1
+  end
+  return n
+end
+
+define ws_mask with alpha
+  let t be ticks
+  if t < 0
+    let t be 0 - t
+  end
+  let a be t % 256
+  let b be (idiv with t, 251) % 256
+  let c be (idiv with t, 241) % 256
+  let d be (idiv with t, 239) % 256
+  if (a + b + c + d) == 0
+    let a be 1
+  end
+  return (chr with a) + (chr with b) + (chr with c) + (chr with d)
+end
+
+define ws_apply_mask with alpha, payload, mask
+  let out be ""
+  let i be 0
+  let n be length with payload
+  while i < n
+    let mb be ws_code with alpha, (mask at (i % 4))
+    let pb be ws_code with alpha, (payload at i)
+    let out be out + (chr with (ws_xor8 with pb, mb))
+    let i be i + 1
+  end
+  return out
+end
+
+define ws_frame with alpha, opcode, payload, fin
+  let n be length with payload
+  if n > (ws_cap)
+    return none
+  end
+  let b0 be opcode
+  if fin == 1
+    let b0 be b0 + 128
+  end
+  let hdr be chr with b0
+  if n < 126
+    let hdr be hdr + (chr with (128 + n))
+  end
+  if n >= 126
+    let hi be idiv with n, 256
+    let lo be n % 256
+    let hdr be hdr + (chr with (128 + 126)) + (chr with hi) + (chr with lo)
+  end
+  let mask be ws_mask with alpha
+  let hdr be hdr + mask
+  return hdr + (ws_apply_mask with alpha, payload, mask)
+end
+
+define ws_io_send with h, tls, raw
+  if tls == 1
+    tls_send with h, raw
+    return 0
+  end
+  send with h, raw
+  return 0
+end
+
+define ws_io_recv with h, tls, n
+  if tls == 1
+    return tls_recv with h, n
+  end
+  return recv with h, n
+end
+
+define ws_open with port, tls, name, ca
+  let h be connect with "127.0.0.1", port
+  if tls == 1
+    tls_wrap with h, name, ca, 1
+  end
+  return h
+end
+
+define ws_handshake with h, tls
+  let req be "GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+  ws_io_send with h, tls, req
+  let buf be ""
+  let spins be 0
+  while (find with buf, "\r\n\r\n") < 0
+    if spins > 64
+      return {"bad": "handshake", "buf": buf}
+    end
+    if (length with buf) > 8192
+      return {"bad": "handshake", "buf": buf}
+    end
+    let chunk be ws_io_recv with h, tls, 1024
+    if (length with chunk) == 0
+      return {"bad": "handshake", "buf": buf}
+    end
+    let buf be buf + chunk
+    let spins be spins + 1
+  end
+  let cut be (find with buf, "\r\n\r\n") + 4
+  let head be slice with buf, 0, cut
+  if (find with head, "101") < 0
+    return {"bad": "status", "buf": buf}
+  end
+  return {"bad": "", "buf": (slice with buf, cut, (length with buf))}
+end
+
+define ws_need with h, tls, buf, n
+  let spins be 0
+  while (length with buf) < n
+    if spins > 64
+      return none
+    end
+    let chunk be ws_io_recv with h, tls, 4096
+    if (length with chunk) == 0
+      return none
+    end
+    let buf be buf + chunk
+    let spins be spins + 1
+  end
+  return buf
+end
+
+define ws_read_frame with alpha, h, tls, buf
+  let got be ws_need with h, tls, buf, 2
+  if got == none
+    return {"bad": "eof", "buf": buf}
+  end
+  let buf be got
+  let b0 be ws_code with alpha, (buf at 0)
+  let b1 be ws_code with alpha, (buf at 1)
+  let rsv be idiv with (b0 % 128), 16
+  if rsv != 0
+    return {"bad": "rsv", "buf": buf}
+  end
+  if b1 >= 128
+    return {"bad": "masked", "buf": buf}
+  end
+  let kind be b1 % 128
+  let ln be kind
+  let off be 2
+  if kind == 126
+    let got be ws_need with h, tls, buf, 4
+    if got == none
+      return {"bad": "eof", "buf": buf}
+    end
+    let buf be got
+    let ln be ws_be with alpha, (slice with buf, 2, 4), (ws_cap)
+    if ln < 126
+      return {"bad": "len", "buf": buf}
+    end
+    let off be 4
+  end
+  if kind == 127
+    let got be ws_need with h, tls, buf, 10
+    if got == none
+      return {"bad": "eof", "buf": buf}
+    end
+    let buf be got
+    let hi be slice with buf, 2, 6
+    let z be 0
+    while z < 4
+      if (ws_code with alpha, (hi at z)) != 0
+        return {"bad": "oversize", "buf": buf}
+      end
+      let z be z + 1
+    end
+    let ln be ws_be with alpha, (slice with buf, 6, 10), (ws_cap)
+    if ln >= 0
+      if ln < 65536
+        return {"bad": "len", "buf": buf}
+      end
+    end
+    let off be 10
+  end
+  if ln < 0
+    return {"bad": "oversize", "buf": buf}
+  end
+  if ln > (ws_cap)
+    return {"bad": "oversize", "buf": buf}
+  end
+  let got be ws_need with h, tls, buf, (off + ln)
+  if got == none
+    return {"bad": "eof", "buf": buf}
+  end
+  let buf be got
+  let pay be slice with buf, off, (off + ln)
+  let rest be slice with buf, (off + ln), (length with buf)
+  let op be b0 % 16
+  let fin be 0
+  if b0 >= 128
+    let fin be 1
+  end
+  return {"bad": "", "op": op, "fin": fin, "pay": pay, "buf": rest}
+end
+
+define ws_send with alpha, h, tls, opcode, payload, fin
+  let raw be ws_frame with alpha, opcode, payload, fin
+  if raw == none
+    return 1
+  end
+  ws_io_send with h, tls, raw
+  return 0
+end

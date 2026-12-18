@@ -6,7 +6,7 @@ define main
     say "need VIRE_API_TOKEN= as argv"
     halt with 1
   end
-  let line be log_format with "info", ("probe token=" + token)
+  let line be log_format with "info", ("probe token=" + token), {}
   if (find with line, "\"level\"") < 0
     say "missing level"
     halt with 1

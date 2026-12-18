@@ -697,13 +697,18 @@ public class TlsSchannelTests
             Assert.Contains("tls_inbuf20", hs);
             Assert.Contains("emitMovImm32At with image, fixes, \"tls_indesc4\", 2", peSrc);
             Assert.DoesNotContain("emitMovImm32At with image, fixes, \"tls_indesc4\", 4", peSrc);
-            Assert.Contains("iat_fcb", hs);
-            Assert.Contains("emitU32 with image, 114972", peSrc);
+            Assert.Contains("tls_fcb_if_alien", hs);
+            int alien = peSrc.IndexOf("pin with labels, \"tls_fcb_if_alien\"", StringComparison.Ordinal);
+            Assert.True(alien >= 0);
+            Assert.Contains("iat_fcb", peSrc.Substring(alien, 600));
+            Assert.Contains("emitU32 with image, 114716", peSrc);
+            Assert.DoesNotContain("emitU32 with image, 114972", peSrc);
             Assert.DoesNotContain("emitU32 with image, 49436", peSrc);
             Assert.DoesNotContain("emitU32 with image, 98652", peSrc);
             Assert.Contains("198, 0, 108, 198, 64, 1, 111, 198, 64, 2, 61", peSrc);
             Assert.Contains("198, 64, 12, 104, 198, 64, 13, 105, 198, 64, 14, 61", peSrc);
-            Assert.Contains("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
+            Assert.Contains("emitMovImm32At with image, fixes, \"tls_outdesc4\", 1", peSrc);
+            Assert.DoesNotContain("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
             Assert.Contains("[49, 210]", peSrc);
             Assert.Contains("199, 64, 80", peSrc);
             Assert.Contains("VIRE_TLS_TRACE", peSrc);
@@ -724,12 +729,14 @@ public class TlsSchannelTests
             Assert.DoesNotContain("tls_ep_raw", sacOnly);
             Assert.DoesNotContain("stub_ep_tls", sacOnly);
             string enc = peSrc.Substring(peSrc.IndexOf("define emitTlsCrypt", StringComparison.Ordinal));
-            int dataPv = enc.IndexOf("fixes, \"tls_bufs24\"", StringComparison.Ordinal);
-            Assert.True(dataPv > 0);
-            string beforePv = enc.Substring(Math.Max(0, dataPv - 180), 180);
-            Assert.Contains("139, 77, 224, 72, 1, 200, 72, 137, 5", beforePv);
+            int dataPvSeq = enc.IndexOf("139, 77, 224, 72, 1, 200, 72, 137, 5", StringComparison.Ordinal);
+            Assert.True(dataPvSeq > 0, "DATA pv must be tls_plain plus the header size");
+            int dataPv = enc.IndexOf("fixes, \"tls_bufs24\"", dataPvSeq, StringComparison.Ordinal);
+            Assert.True(dataPv > dataPvSeq);
             Assert.DoesNotContain("3, 69, 224, 72, 137, 5", enc.Substring(0, dataPv + 20));
-            int trailPv = enc.IndexOf("fixes, \"tls_bufs40\"", StringComparison.Ordinal);
+            int trailSeq = enc.IndexOf("72, 1, 200, 139, 77, 176, 72, 1, 200, 72, 137, 5", StringComparison.Ordinal);
+            Assert.True(trailSeq > 0, "trailer pv must follow header plus plaintext");
+            int trailPv = enc.IndexOf("fixes, \"tls_bufs40\"", trailSeq, StringComparison.Ordinal);
             string beforeTrail = enc.Substring(Math.Max(0, trailPv - 220), 220);
             Assert.Contains("72, 1, 200, 139, 77, 176, 72, 1, 200, 72, 137, 5", beforeTrail);
             int decAt = enc.IndexOf("pin with labels, \"tls_dec\"", StringComparison.Ordinal);
@@ -750,7 +757,7 @@ public class TlsSchannelTests
             int x1 = dec.IndexOf("pin with labels, \"tdc_x1\"", StringComparison.Ordinal);
             Assert.True(d0 >= 0 && x1 > d0, "scan SECBUFFER_DATA before EXTRA");
             Assert.Contains("tdc_xpv", dec);
-            Assert.Contains("72, 3, 85, 208, 72, 41, 194", dec);
+            Assert.Contains("68, 139, 77, 208, 76, 1, 202, 72, 41, 194", dec);
             Assert.Contains("137, 69, 208, 137, 5", dec);
             Assert.Contains("tct_en", peSrc);
             Assert.DoesNotContain("emitRelTail with image, fixes, \"tls_sizes\", 8", enc);
@@ -865,12 +872,17 @@ public class TlsSchannelTests
                 break;
             }
         }
-        Assert.True(encIat >= 5, "iat_enc missing in packed tls_enc");
+        Assert.True(encIat >= 13, "iat_enc missing in packed tls_enc");
         Assert.Equal(0x15, body[encIat - 1]);
         Assert.Equal(0xFF, body[encIat - 2]);
-        Assert.Equal(0xC9, body[encIat - 3]);
-        Assert.Equal(0x31, body[encIat - 4]);
-        Assert.Equal(0x45, body[encIat - 5]);
+        byte[] align = new byte[] { 0x48, 0x8D, 0x65, 0x80, 0x48, 0x83, 0xE4, 0xF0 };
+        for (int k = 0; k < align.Length; k++)
+        {
+            Assert.Equal(align[k], body[encIat - 10 + k]);
+        }
+        Assert.Equal(0xC9, body[encIat - 11]);
+        Assert.Equal(0x31, body[encIat - 12]);
+        Assert.Equal(0x45, body[encIat - 13]);
         List<string> seq = new List<string>();
         for (int i = 0; i + 16 <= fixesHex.Length; i += 16)
         {
@@ -2057,9 +2069,11 @@ public class TlsSchannelTests
     {
         string root = DualMode.FindRoot();
         string peSrc = File.ReadAllText(Path.Combine(root, "src", "rt-tls-pe.vire"));
-        Assert.Contains("emitU32 with image, 114972", peSrc);
+        Assert.Contains("emitU32 with image, 114716", peSrc);
+        Assert.DoesNotContain("emitU32 with image, 114972", peSrc);
         Assert.DoesNotContain("emitU32 with image, 49436", peSrc);
-        Assert.Contains("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
+        Assert.Contains("emitMovImm32At with image, fixes, \"tls_outdesc4\", 1", peSrc);
+        Assert.DoesNotContain("emitMovImm32At with image, fixes, \"tls_bufs20\", 17", peSrc);
         Assert.Contains("rt_net_sendall", peSrc);
         string work = Path.Combine(root, "data", "tls-httpclient", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
