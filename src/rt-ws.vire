@@ -620,9 +620,11 @@ define emitWsListen with image, fixes, labels
   emitList with image, [15, 182, 69, 150, 137, 193, 131, 225, 112, 15, 133]
   emitRel with image, fixes, "ws_rd0"
   emitList with image, [131, 224, 15, 136, 69, 176, 15, 182, 69, 150, 193, 232, 7, 136, 69, 177, 15, 182, 69, 151]
-  ~ RFC 6455: client-to-server frames must be masked. jns = fail if mask bit clear.
+  ~ RFC 6455: client-to-server frames must be masked. jns drains the
+  ~ payload first. A close with those bytes still queued is a Windows RST,
+  ~ and the peer never sees opcode 0x88.
   emitList with image, [132, 192, 15, 137]
-  emitRel with image, fixes, "ws_rd0"
+  emitRel with image, fixes, "ws_nomask"
   emitList with image, [15, 182, 69, 151, 36, 127, 136, 69, 178, 72, 199, 69, 168, 0, 0, 0, 0, 15, 182, 69, 178, 72, 137, 69, 168, 60, 126, 15, 133]
   emitRel with image, fixes, "ws_rd16"
   emitList with image, [72, 141, 85, 148, 185, 2, 0, 0, 0]
@@ -713,6 +715,39 @@ define emitWsListen with image, fixes, labels
   emitList with image, [72, 141, 85, 160, 185, 4, 0, 0, 0]
   emitCallTo with image, fixes, "ws_readn"
   emitJmpTo with image, fixes, "ws_rd0"
+  pin with labels, "ws_nomask", image
+  ~ Header bytes are already consumed. 7-bit and 16-bit payloads are drained.
+  ~ A 64-bit length only consumes its 8-byte field.
+  emitList with image, [15, 182, 69, 151, 131, 224, 127, 60, 126, 15, 131]
+  emitRel with image, fixes, "ws_nmext"
+  emitList with image, [72, 137, 69, 168]
+  emitJmpTo with image, fixes, "ws_nmdrain"
+  pin with labels, "ws_nmext", image
+  emitList with image, [60, 126, 15, 133]
+  emitRel with image, fixes, "ws_nm8"
+  emitList with image, [72, 141, 85, 148, 185, 2, 0, 0, 0]
+  emitCallTo with image, fixes, "ws_readn"
+  emitList with image, [133, 192, 15, 132]
+  emitRel with image, fixes, "ws_rd0"
+  emitList with image, [15, 182, 69, 148, 193, 224, 8, 15, 182, 77, 149, 9, 200, 72, 137, 69, 168]
+  emitJmpTo with image, fixes, "ws_nmdrain"
+  pin with labels, "ws_nm8", image
+  emitList with image, [72, 141, 85, 140, 185, 8, 0, 0, 0]
+  emitCallTo with image, fixes, "ws_readn"
+  emitJmpTo with image, fixes, "ws_rd0"
+  pin with labels, "ws_nmdrain", image
+  emitList with image, [72, 139, 69, 168, 72, 133, 192, 15, 132]
+  emitRel with image, fixes, "ws_rd0"
+  emitList with image, [185, 8, 0, 0, 0, 72, 131, 248, 8, 15, 131]
+  emitRel with image, fixes, "ws_nmread"
+  emitList with image, [137, 193]
+  pin with labels, "ws_nmread", image
+  emitList with image, [137, 77, 176, 72, 141, 85, 160]
+  emitCallTo with image, fixes, "ws_readn"
+  emitList with image, [133, 192, 15, 132]
+  emitRel with image, fixes, "ws_rd0"
+  emitList with image, [139, 77, 176, 72, 41, 77, 168]
+  emitJmpTo with image, fixes, "ws_nmdrain"
   pin with labels, "ws_rd0", image
   emitList with image, [185]
   emitU32 with image, 1002
