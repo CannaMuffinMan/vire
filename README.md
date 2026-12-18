@@ -26,6 +26,11 @@ The language manual is [GUIDE.md](GUIDE.md). Limits and reporting are [SECURITY.
 | Redis RESP2 over TLS on Linux | `tools/redis-tls-prove-linux.sh`. Throwaway CA. `127.0.0.1` only. |
 | DNS query to the OS nameserver list | Guest `resolve` does not call `getaddrinfo`. `tests/Vire.Tests/NativeNetTests.cs` asserts that string is absent from the PE. Linux reads `/etc/resolv.conf` (`src/rt-dns.vire`). Windows calls `GetNetworkParams` (`src/pe.vire`, `src/rt-net.vire`). `tools/native-elf-dns-public.sh` and `tools/native-dns-public-windows.ps1` require an address for `one.one.one.one` and `no such name` for `no-such-name-vire-dns.invalid`. |
 | SHA-256, HMAC-SHA256, JWT HS256 | `tools/crypto-prove.sh` and `crypto-mb.vire`. Workflow `crypto`. `tests/Vire.Tests/CryptoKatTests.cs`. |
+| SHA-512, HMAC-SHA512, Ed25519, replay guard, CIDv1 | Host guests `sec-sha-prove.vire`, `sec-ed-prove.vire`, `sec-guard-prove.vire`, and `sec-cid-prove.vire` in `tests/Vire.Tests/SecKatTests.cs`. Job `test`. `tools/sec-linux.sh` compiles those four to ELF. No workflow calls that script. |
+| Host `os_random` | `sec-os-prove.vire` in `SecKatTests.OsRandomReturnsDistinctBytes`. Job `test`. `Vire.cs` fills 1 to 256 bytes from `RandomNumberGenerator`. Native images do not call `getrandom` or `BCryptGenRandom`. |
+| Listen `ed_verify`, HTTP 429, HTTP 204, allowlisted CORS | Linux ELF in `tests/Vire.Tests/NativeEdListenTests.cs`, job `test`. The same tests compile a PE and do not run it. `tools/ed-listen-windows.ps1` runs the PE and is not a workflow step. Host contract: `ListenTests.ReplyContractEmits429AndPreflight204WithAllowlistedCors`. The allowlisted origin is `https://app.example`. A foreign `Origin` is not echoed, and `*` is absent. |
+| WebSocket and `wss` frames | `tools/ws-proto-linux.sh` in job `native-elf-linux`. `tools/ws-proto-windows.ps1` in job `native-windows`. `wss` is `tls_listen` on `127.0.0.1` (`src/rt-ws.vire`). `tools/rebuild-listen-wss-diff.sh` is not a workflow step. |
+| One-line JSON log | `src/rt-log.vire` through `tools/log-json-linux.sh` (job `native-elf-linux`) and `tools/ws-proto-windows.ps1` (job `native-windows`). A guest `use`s the helper. It is not part of the compiler image. `log_redact` masks `_token`, `_secret`, `_password`, `_passwd`, and `_auth`. It does not mask `_key` or `_nonce`. |
 | PBKDF2 | `tests/Vire.Tests/KdfKatTests.cs` runs `pbkdf2-prove.vire` on the host and as an ELF. |
 | Path sandbox | File builtins must land in `data/` or `site/`. `tests/Vire.Tests/PathSsrfTests.cs`. |
 | Windows desktop window | Interpreter project `windows/vire.windows.csproj` with `work.vire`. This host is not a native PE. |
@@ -133,18 +138,14 @@ The `VC2` seal stops casual reading and casual patches. A person who has the int
 
 `tls_connect` and `tls_wrap` keep certificate checks on. Linux ELF treats an empty CA as the system store (`SSL_CTX_set_default_verify_paths` in `src/rt-tls.vire`). A Windows PE empty CA skips `tls_loadca`. `tls_verify` then fails because `tls_store` is null (`src/rt-tls-pe.vire`). Run the PE TLS proofs on Windows (`tools/tls-schannel-windows.ps1`).
 
-## Not landed
-
-[Pull request #222](https://github.com/CannaMuffinMan/vire/pull/222) is open and not merged. It is the CI proof for WebSocket over TLS and for one-line JSON logs. This tree has a loopback WebSocket upgrade path, and `src/rt-log.vire` redacts secrets in a host test (`LogRedactGuestHidesGeneratedToken` in `tests/Vire.Tests/HarnessTests.cs`). The log helper is not linked into the gen1 image. No workflow runs `tools/rebuild-listen-wss-diff.sh`.
-
-An audit still in flight is adding hashing, signatures, a CSPRNG, and content identifiers on top of the SHA-256, HMAC-SHA256, and JWT HS256 checks above. Guest programs have no CSPRNG builtin and no content identifier. The host calls `RandomNumberGenerator` for the seal key, the seal nonce (`VireSeal.cs`), and host DNS query ids (`VireDns.NewId`).
+The host calls `RandomNumberGenerator` for the seal key, the seal nonce (`VireSeal.cs`), and host DNS query ids (`VireDns.NewId`).
 
 ## CI proof matrix
 
 | Workflow | What the jobs prove |
 | --- | --- |
-| `check` | Interpreter tests, VC self-host, Windows PE self-host, PostgreSQL 16 on Linux, PostgreSQL and Redis TLS on Windows, single-file interpreter publish. |
-| `native-elf` | ELF hello, files, `O_NOFOLLOW`, loopback TCP, public DNS, `GET /health`, gen1 equals gen2, and a Windows-emitted ELF hello that Linux runs. |
+| `check` | Interpreter tests (including Ed25519 listen, CIDv1, host `os_random`, and the 429/204 CORS ELF), VC self-host, Windows PE self-host, `wss` frames and the JSON log on Windows, PostgreSQL 16 on Linux, PostgreSQL and Redis TLS on Windows, single-file interpreter publish. |
+| `native-elf` | ELF hello, files, `O_NOFOLLOW`, loopback TCP, public DNS, `GET /health`, one-line JSON log, `ws` and `wss` frames, gen1 equals gen2, and a Windows-emitted ELF hello that Linux runs. |
 | `native-net` | Windows PE network handoff and public DNS. |
 | `native-security` | `tools/native-security-linux.sh`, `tools/native-sec-emu-check.sh`, and the Windows pair. |
 | `native-limits` | `tools/native-limits-check.sh` and `tools/native-limits-windows.ps1`. |
