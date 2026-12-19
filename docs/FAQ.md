@@ -4,7 +4,7 @@ This FAQ matches the `native-compiler` tree after the public-root cleanup. Comma
 
 ## What is Vire?
 
-Vire is a small programming language. Source files end in `.vire`. A file is a list of `define` blocks. A run starts at `define main`. Comments start with `~` and run to the end of the line.
+Vire is a small programming language. The program you run ends in `.vire`. A file is a list of `define` blocks. A run starts at `define main`. Comments start with `~` and run to the end of the line. That program can `use` `.ts` and `.js` modules; Vire lowers them in its own compiler. See [POLYGLOT.md](POLYGLOT.md).
 
 Vire exists so a program, its packages, its window, and its local site can be written in one language, with a folder sandbox around files. The same source can run on the .NET interpreter, as sealed `VC2` bytecode, or as a native Linux ELF or Windows PE.
 
@@ -49,7 +49,7 @@ The program folder is the directory of the `.vire` file you run. For `samples/he
 
 `read`, `write`, `append`, `copy`, `erase`, `files`, `folders`, and `exists` go through `VirePaths.CheckName`. Rooted paths, `..`, device names, trailing dots or spaces, and reparse points fail with `files stay inside the program folder`. After that gate, `read` and `write` must sit under `data/` or `site/`. Otherwise the error is `files stay in data or site`.
 
-`use` and `run` stay inside the program folder and stay out of `data/` and `site/`. `use` only opens `.vire` files.
+`use` and `run` stay inside the program folder and stay out of `data/` and `site/`. `use` opens `.vire`, `.ts`, and `.js` files. A `.ts` or `.js` module is lowered by Vire's own compiler. The contract is [POLYGLOT.md](POLYGLOT.md).
 
 On Linux, `write` creates missing parent folders under `data/` or `site/`. On Windows, `write` creates the parent directory when it is missing.
 
@@ -61,7 +61,7 @@ Vire will not write `.exe`, `.dll`, `.bat`, `.cmd`, `.ps1`, `.vire`, `.vc` as a 
 
 That is why `samples/app.vire` can `use "math.vire"`: both files sit in `samples/`. A proof program that `use "src/rt-json.vire"` must stay at the repository root. If that program moved into `samples/`, `use "src/…"` would look for `samples/src/…`, and `use "../src/…"` is refused.
 
-`use` refuses a loop of files. At most 32 files are loaded. The error for a non-`.vire` path is `use stays inside the program folder and only opens .vire files`.
+`use` refuses a loop of files. At most 32 files are loaded. The command-line entry stays `.vire`. A path that is not `.vire`, `.ts`, or `.js` fails with `use stays inside the program folder and only opens .vire files`.
 
 `need "ui"` loads `deps/ui/lib.vire` from the program folder and checks `deps.lock`. A missing lock name fails with `deps.lock does not name …`. A hash mismatch fails with `deps.lock does not match …`.
 
@@ -147,7 +147,7 @@ Stdout is `hello from stage`. The optional third argument is `elf` or `pe`. On L
 | `that text is not a number` | `number with "nope"` | Catch it with `try` / `miss`, or pass numeric text. |
 | `files stay in data or site` | Path outside those folders | Write `data/…` or `site/…`. |
 | `files stay inside the program folder` | `..`, rooted path, or device name | Keep paths relative and inside the program folder. |
-| `use stays inside the program folder and only opens .vire files` | `use` of a non-`.vire` file | See `samples/baduse.vire`. |
+| `use stays inside the program folder and only opens .vire files` | `use` of a file that is not `.vire`, `.ts`, or `.js` | See `samples/baduse.vire`. |
 | `while ran too long` | Loop hit the while-pass cap | See `samples/limits.vire`. Raise `VIRE_BUDGET` only within 1..5000000. |
 | `VIRE_BUDGET must be from 1 to 5000000` | Budget 0 or too large | Unset it or pick a legal value. |
 | `fetch allows https only` | `http://` URL | Use `https://`, and not a private address. |
