@@ -686,6 +686,8 @@ sealed class Machine
             catch (IOException) { throw new VireError("could not read that file", line, col); }
             catch (UnauthorizedAccessException) { throw new VireError("could not read that file", line, col); }
             if (text.Length > MaxText) throw new VireError("file is too large", line, col);
+            if (Program.LowerForeignOnRead && VireFrontends.IsForeign(path))
+                text = VireFrontends.Lower(text, path);
             return text;
         }
         if (name == "write")
@@ -3191,7 +3193,13 @@ sealed class Program
     static Dictionary<string, Func> Load(string program, string folder, HashSet<string> seen, int[] loaded)
     {
         string full = Path.GetFullPath(program);
-        if (!full.EndsWith(".vire", StringComparison.OrdinalIgnoreCase))
+        bool entry = seen.Count == 0;
+        if (entry)
+        {
+            if (!full.EndsWith(".vire", StringComparison.OrdinalIgnoreCase))
+                throw new VireError("vire only runs .vire files", 1);
+        }
+        else if (!VireFrontends.IsModule(full))
             throw new VireError("vire only runs .vire files", 1);
         if (seen.Contains(full)) throw new VireError("use went in a circle at " + Path.GetFileName(full), 1);
         if (loaded[0] >= 32) throw new VireError("too many files were used", 1);
@@ -3210,6 +3218,7 @@ sealed class Program
         try { text = VirePaths.ReadProgramText(full, folder, 1, 1); }
         catch (IOException) { throw new VireError("could not read " + Path.GetFileName(full), 1); }
         catch (UnauthorizedAccessException) { throw new VireError("could not read " + Path.GetFileName(full), 1); }
+        if (VireFrontends.IsForeign(full)) text = VireFrontends.Lower(text, full);
         return LoadText(full, text, folder, seen, loaded);
         }
         finally { seen.Remove(full); }
@@ -3249,6 +3258,8 @@ sealed class Program
         }
         finally { seen.Remove(full); }
     }
+
+    internal static bool LowerForeignOnRead;
 
     public const int ProgramStepCap = 5000000;
     public const int CompilerStepCap = 50000000;
@@ -3511,6 +3522,9 @@ sealed class Program
 
     static int ExecuteBody(string[] args, bool hostCompiler)
     {
+        string opened = args.Length > 0 ? Path.GetFileName(args[0]) : "";
+        LowerForeignOnRead = opened.Equals("compiler.vire", StringComparison.OrdinalIgnoreCase)
+            || opened.Equals("compile-native.vire", StringComparison.OrdinalIgnoreCase);
         if (args.Length < 1)
         {
             Console.Error.WriteLine("usage: vire program.vire [args...]");

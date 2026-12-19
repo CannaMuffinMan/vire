@@ -1,6 +1,6 @@
 # Vire
 
-Vire is a small programming language. Source files end in `.vire`. A program is a set of `define` blocks. A run starts at `define main`.
+Vire is a small programming language. The program you run ends in `.vire`. A program is a set of `define` blocks. A run starts at `define main`. That program can `use` `.ts` and `.js` modules. Vire lowers those inside its own compiler, with no Node, `tsc`, or other toolchain. [docs/POLYGLOT.md](docs/POLYGLOT.md) is the contract.
 
 Four runtimes exist, and they are not aliases:
 
@@ -198,6 +198,7 @@ vire keygen --out <path>
 - [docs/native-tls.md](docs/native-tls.md) is the TLS guest API.
 - [docs/native-limits.md](docs/native-limits.md) is the native numeric caps.
 - [docs/LANGUAGE.md](docs/LANGUAGE.md) is the `at` grammar.
+- [docs/POLYGLOT.md](docs/POLYGLOT.md) is the polyglot frontend contract and the TypeScript/JavaScript subset.
 - [CHANGELOG.md](CHANGELOG.md) records what landed on this line.
 - [docs/FINDINGS-LEDGER.md](docs/FINDINGS-LEDGER.md) and [docs/FUZZ-CAMPAIGN.md](docs/FUZZ-CAMPAIGN.md) are the security evidence.
 - [docs/COMPILE-PERF.md](docs/COMPILE-PERF.md) is the host compile steps record.

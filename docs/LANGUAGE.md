@@ -1,6 +1,6 @@
 # Vire language (grammar notes)
 
-Hands-on lessons are in [training/README.md](training/README.md). Common questions are in [FAQ.md](FAQ.md).
+Hands-on lessons are in [training/README.md](training/README.md). Common questions are in [FAQ.md](FAQ.md). Polyglot modules are in [POLYGLOT.md](POLYGLOT.md).
 
 ## `at`
 

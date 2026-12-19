@@ -16,7 +16,7 @@ The repository root is a different program folder. `tests.vire` uses `checks/` a
 
 ## `use`
 
-`use "math.vire"` loads another `.vire` file from the program folder.
+`use "math.vire"` loads another `.vire` file from the program folder. `use "math.ts"` and `use "math.js"` load TypeScript or JavaScript that the compiler lowers itself. See [POLYGLOT.md](../POLYGLOT.md).
 
 `samples/app.vire`:
 
@@ -36,7 +36,7 @@ end
 Rules, from `VirePaths.UseFile` and `Program.Load`:
 
 - The path is resolved from the program folder.
-- The file must end in `.vire`.
+- The file must end in `.vire`, `.ts`, or `.js`. The program you run still ends in `.vire`.
 - `..` is refused.
 - `use` stays out of `data/` and `site/`. The error is `use stays out of data and site`.
 - A loop of files fails with `use went in a circle at …`.

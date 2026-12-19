@@ -880,8 +880,25 @@ define isPackage with name
   return true
 end
 
+define moduleExt with rel
+  let low be lower with rel
+  if ends with low, ".d.ts"
+    return false
+  end
+  if ends with low, ".vire"
+    return true
+  end
+  if ends with low, ".ts"
+    return true
+  end
+  if ends with low, ".js"
+    return true
+  end
+  return false
+end
+
 define checkUse with rel
-  if not (ends with (lower with rel), ".vire")
+  if not (moduleExt with rel)
     return {"bad": true, "why": "use stays inside the program folder and only opens .vire files"}
   end
   if badSeg with rel
@@ -1001,13 +1018,18 @@ end
 define loadUnit with path, folder, seen
   let source be ""
   let missing be false
+  let readWhy be ""
   try
     let source be read with path
   miss problem
     let missing be true
+    let readWhy be problem
   end
   if missing
-    return {"bad": true, "why": ("could not read " + (baseName with path)), "funcs": [], "needNet": false, "needJson": false, "needWs": false, "needTls": false}
+    if readWhy == "could not read that file"
+      let readWhy be "could not read " + (baseName with path)
+    end
+    return {"bad": true, "why": readWhy, "funcs": [], "needNet": false, "needJson": false, "needWs": false, "needTls": false}
   end
   return loadText with path, source, folder, seen
 end

@@ -339,7 +339,7 @@ static class VirePaths
     public static string UseFile(string root, string rel, int line, int column)
     {
         CheckName(rel, line, column);
-        if (!rel.EndsWith(".vire", StringComparison.OrdinalIgnoreCase))
+        if (!VireFrontends.IsModule(rel))
             throw new VireError("use stays inside the program folder and only opens .vire files", line, column);
         string full = CombineUnder(root, rel, line, column);
         if (UnderWritableZone(root, full))

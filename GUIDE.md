@@ -2,7 +2,7 @@
 
 This is the manual for Vire. A person or a coding agent can follow it from a blank folder to a working program.
 
-Vire is one language. Source files use the extension `.vire`. You run this guide's programs on the .NET interpreter. Definitions, data, packages, and windows are all written in Vire. Native Linux x64 ELF and Windows x64 PE are separate runtimes. [README.md](README.md) lists their build commands and the checks. Hands-on lessons are in [docs/training/README.md](docs/training/README.md). Common questions are in [docs/FAQ.md](docs/FAQ.md).
+Vire is one language. The program you run uses the extension `.vire`. That program can `use` TypeScript or JavaScript modules (`.ts`, `.js`); the compiler lowers them itself. [docs/POLYGLOT.md](docs/POLYGLOT.md) is the contract. You run this guide's programs on the .NET interpreter. Definitions, data, packages, and windows are all written in Vire. Native Linux x64 ELF and Windows x64 PE are separate runtimes. [README.md](README.md) lists their build commands and the checks. Hands-on lessons are in [docs/training/README.md](docs/training/README.md). Common questions are in [docs/FAQ.md](docs/FAQ.md).
 
 ## Runtimes
 
@@ -254,7 +254,7 @@ define main
 end
 ```
 
-`use "math.vire"` loads another file in the program folder. `use` only opens `.vire` files, refuses `..`, and refuses a loop of files. At most 32 files are loaded.
+`use "math.vire"` loads another file in the program folder. `use "math.ts"` and `use "math.js"` load TypeScript or JavaScript that Vire's own compiler lowers into the same program. `use` opens `.vire`, `.ts`, and `.js` files only, refuses `..`, refuses `data/` and `site/`, and refuses a loop of files. At most 32 files are loaded. The entry file you pass on the command line stays `.vire`. The subset and the frontend contract are in [docs/POLYGLOT.md](docs/POLYGLOT.md).
 
 ## 11. Step by step: a window
 
