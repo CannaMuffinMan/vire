@@ -2,7 +2,7 @@
 
 This is the manual for Vire. A person or a coding agent can follow it from a blank folder to a working program.
 
-Vire is one language. Source files use the extension `.vire`. You run this guide's programs on the .NET interpreter. Definitions, data, packages, and windows are all written in Vire. Native Linux x64 ELF and Windows x64 PE are separate runtimes. [README.md](README.md) lists their build commands and the checks.
+Vire is one language. Source files use the extension `.vire`. You run this guide's programs on the .NET interpreter. Definitions, data, packages, and windows are all written in Vire. Native Linux x64 ELF and Windows x64 PE are separate runtimes. [README.md](README.md) lists their build commands and the checks. Hands-on lessons are in [docs/training/README.md](docs/training/README.md). Common questions are in [docs/FAQ.md](docs/FAQ.md).
 
 ## Runtimes
 
@@ -205,7 +205,7 @@ end
 
 ## 8. Files
 
-`read` and `write` must land in `data/` or `site/` under the program folder. A path outside those two folders fails with `files stay in data or site`. An absolute path or `..` fails with `files stay inside the program folder`. Vire will not write `.exe`, `.dll`, `.bat`, `.cmd`, `.ps1`, `.com`, `.scr`, `.vbs`, or `.msi`. A single file it reads or writes cannot exceed 1,000,000 characters. On Linux, `write` does not create a missing parent folder (`VirePaths.WriteAllTextInside`). Create `data/` or `site/` before you write.
+`read` and `write` must land in `data/` or `site/` under the program folder. A path outside those two folders fails with `files stay in data or site`. An absolute path or `..` fails with `files stay inside the program folder`. Vire will not write `.exe`, `.dll`, `.bat`, `.cmd`, `.ps1`, `.com`, `.scr`, `.vbs`, or `.msi`. A single file it reads or writes cannot exceed 1,000,000 characters. On Linux, `write` creates a missing parent folder under `data/` or `site/` with `mkdirat` (`VirePaths.OpenFileLinux`). On Windows, `write` creates the parent directory when it is missing.
 
 ```vire
 write with "data/note.txt", "hello"

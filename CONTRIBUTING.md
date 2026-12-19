@@ -48,11 +48,11 @@ Be respectful. Disagreement is fine; personal attacks and hostility are not. Kee
 
 ## Building and testing
 
-See [README.md](README.md) and [GUIDE.md](GUIDE.md) for how to run Vire with Docker or the .NET 10 SDK. A typical check:
+See [README.md](README.md), [GUIDE.md](GUIDE.md), [docs/training/README.md](docs/training/README.md), and [docs/FAQ.md](docs/FAQ.md) for how to run Vire with Docker or the .NET 10 SDK. A typical check:
 
 ```text
 dotnet build -c Release
 dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release
 ```
 
-Native self-host checks are described in [SELFHOST.md](SELFHOST.md) and [NATIVE-COMPILER.md](NATIVE-COMPILER.md).
+Native self-host checks are described in [NATIVE-COMPILER.md](NATIVE-COMPILER.md) and [docs/native-clean-machine.md](docs/native-clean-machine.md).
