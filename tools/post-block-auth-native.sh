@@ -15,7 +15,7 @@ bash "$ROOT/tools/stage-compiler-src.sh" >/tmp/vire-auth-stage.log
 dotnet build vire.csproj -c Release --nologo >/tmp/vire-auth-build.log
 python3 - <<'PY'
 from pathlib import Path
-text = Path("guest-chain.vire").read_text().replace("listen with 18080", "listen with 0")
+text = Path("samples/guest-chain.vire").read_text().replace("listen with 18080", "listen with 0")
 Path("data").mkdir(exist_ok=True)
 Path("data/block-auth.vire").write_text(text)
 PY

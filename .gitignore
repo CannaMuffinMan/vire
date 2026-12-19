@@ -13,6 +13,8 @@ data/native-forms/*.hex
 data/native-forms/*.exe
 rebuild-chain-run.vire
 site/
+samples/data/
+samples/site/
 err.txt
 out.txt
 *.user

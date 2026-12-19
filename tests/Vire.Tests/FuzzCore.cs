@@ -120,16 +120,6 @@ static class FuzzCore
         AddFiles(texts, Path.Combine(RepoRoot(), "tests", "crash"), "*.vire");
         AddFiles(texts, Path.Combine(RepoRoot(), "tests", "native"), "*.vire");
         AddFiles(texts, Path.Combine(RepoRoot(), "samples"), "*.vire");
-        string[] extras =
-        {
-            "greet.vire", "guest-hello.vire", "guest-strings.vire", "guest-expr.vire",
-            "math.vire", "count.vire", "limits.vire"
-        };
-        for (int i = 0; i < extras.Length; i++)
-        {
-            string path = Path.Combine(RepoRoot(), extras[i]);
-            if (File.Exists(path)) texts.Add(File.ReadAllText(path));
-        }
         return texts.ToArray();
     }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Differential harness: recorded GET /chain + POST /block vs host listen and native ELF.
 # FAIL_BEFORE compiles tests/rebuild/fail-before-chain.vire and requires mismatch.
-# PASS_AFTER compiles guest-chain.vire. Fixtures from data/rebuild/chain (not prod).
+# PASS_AFTER compiles samples/guest-chain.vire. Fixtures from data/rebuild/chain (not prod).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -16,7 +16,7 @@ BASE_SHA="$(git rev-parse df58afd1d401c67bf8b086f447399162b3cc8b78 2>/dev/null |
 CONTRACT="$ROOT/tests/rebuild/contracts/chain.json"
 FAIL_SRC="$ROOT/tests/rebuild/fail-before-chain.vire"
 FAIL_REMAINDER_SRC="$ROOT/tests/rebuild/fail-before-chain-remainder.vire"
-GOOD_SRC="$ROOT/guest-chain.vire"
+GOOD_SRC="$ROOT/samples/guest-chain.vire"
 REMAINDER_PY="$ROOT/tools/rebuild-chain-remainder.py"
 VIRE_DLL="$ROOT/bin/Release/net10.0/vire.dll"
 FIX_SRC="$ROOT/data/rebuild/chain"
@@ -358,14 +358,14 @@ if [[ "$RCODE" -ne 2 ]]; then
 fi
 echo "FAIL_BEFORE remainder at $BASE_SHA mismatch as required"
 
-echo "PASS_AFTER compile guest-chain.vire"
+echo "PASS_AFTER compile samples/guest-chain.vire"
 compile_listen_guest "$GOOD_SRC" "rebuild-chain"
 ids="$(run_cmd rebuild-chain "./data/rebuild-chain.elf")"
 GPID="${ids%% *}"
 GPORT="${ids##* }"
 echo "native_listen 127.0.0.1:$GPORT"
 
-echo "PASS_AFTER host listen guest-chain.vire"
+echo "PASS_AFTER host listen samples/guest-chain.vire"
 ids="$(run_cmd rebuild-chain-host dotnet exec "$VIRE_DLL" "$ROOT/rebuild-chain-run.vire")"
 HPID="${ids%% *}"
 HPORT="${ids##* }"

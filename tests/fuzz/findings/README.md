@@ -5,4 +5,4 @@ Recorded after merging `native-compiler` `6e969fc2` (Linux Unicorn PE, compile-n
 - `native-pe-json-map.vire` — was native `json` of a map Unicorn `UC_ERR_READ_UNMAPPED`; host and native must print `{"a": 2}`
 - `native-pe-parse-array.vire` — was native `parse` of `[1,true,null]` Unicorn `UC_ERR_WRITE_UNMAPPED`; host and native must succeed
 
-Do not delete a reproducer that is listed in `FUZZ-CAMPAIGN.md`. Binary blobs and sealed `.vc` files stay out of this folder.
+Do not delete a reproducer that is listed in `docs/FUZZ-CAMPAIGN.md`. Binary blobs and sealed `.vc` files stay out of this folder.

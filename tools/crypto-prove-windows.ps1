@@ -28,7 +28,7 @@ if ($code -ne 0) { throw "host crypto-prove exit $code" }
 if ("$hostOut" -notmatch "CRYPTO PROVE pass") { throw "host crypto-prove missing pass" }
 
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-$mbOut = & dotnet exec $VireDll crypto-mb.vire
+$mbOut = & dotnet exec $VireDll samples/crypto-mb.vire
 $mbCode = $LASTEXITCODE
 $sw.Stop()
 Write-Output $mbOut
@@ -74,7 +74,7 @@ if ($hostNorm -ne $peNorm) {
 }
 Write-Output "crypto host pe match"
 
-$mbSrc = Get-Content -Raw (Join-Path $Root "crypto-mb.vire")
+$mbSrc = Get-Content -Raw (Join-Path $Root "samples/crypto-mb.vire")
 Set-Content -Path (Join-Path $Data "crypto-mb.vire") -Value $mbSrc -NoNewline
 $mbHexRel = "data/crypto-mb.hex"
 $sw = [System.Diagnostics.Stopwatch]::StartNew()

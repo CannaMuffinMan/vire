@@ -46,7 +46,7 @@ public class ServeTests
         Directory.CreateDirectory(Path.Combine(dir, "site", "videos"));
         try
         {
-            File.Copy(Path.Combine(root, "vault.vire"), Path.Combine(dir, "vault.vire"));
+            File.Copy(Path.Combine(root, "samples", "vault.vire"), Path.Combine(dir, "vault.vire"));
             TextWriter previousOut = Console.Out;
             TextWriter previousErr = Console.Error;
             StringWriter output = new StringWriter();

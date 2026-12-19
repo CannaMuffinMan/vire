@@ -55,7 +55,7 @@ PY
 cp "$cache/gen1.elf" data/gen1.elf
 chmod +x data/gen1.elf
 mkdir -p data
-cp guest-hello.vire data/guest-hello.vire
+cp samples/guest-hello.vire data/guest-hello.vire
 rm -f data/cache-hello.hex data/cache-hello.elf
 ./data/gen1.elf data/guest-hello.vire data/cache-hello.hex
 python3 - <<'PY'

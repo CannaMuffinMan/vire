@@ -110,7 +110,7 @@ fi
 
 bash "$ROOT/tools/stage-compiler-src.sh"
 mkdir -p data
-cp "$ROOT/probe-host-compile.vire" data/probe-host-compile.vire
+cp "$ROOT/samples/probe-host-compile.vire" data/probe-host-compile.vire
 
 run_compile() {
   local name="$1"

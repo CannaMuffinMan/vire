@@ -20,7 +20,7 @@ SEEDS=(
   "$ROOT/tests/fuzz/corpus/grammar-builtins.vire"
   "$ROOT/tests/fuzz/corpus/grammar-lists.vire"
   "$ROOT/tests/fuzz/corpus/loop.vire"
-  "$ROOT/guest-hello.vire"
+  "$ROOT/samples/guest-hello.vire"
 )
 ok=0
 fail=0

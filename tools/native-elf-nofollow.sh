@@ -159,7 +159,7 @@ mkdir -p "$HOST/data" "$OUT"
 cp "$ROOT/bin/Release/net10.0/vire.dll" "$HOST/" 2>/dev/null || true
 printf 'KEEP' > "$OUT/guest-hello.hex"
 ln -s "$OUT/guest-hello.hex" "$HOST/data/nf-host.hex"
-cp "$ROOT/guest-hello.vire" "$HOST/data/guest-hello.vire"
+cp "$ROOT/samples/guest-hello.vire" "$HOST/data/guest-hello.vire"
 cp "$ROOT/compile-native.vire" "$HOST/"
 mkdir -p "$HOST/src"
 cp -a "$ROOT/src/." "$HOST/src/"

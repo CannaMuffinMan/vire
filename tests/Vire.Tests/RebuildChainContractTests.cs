@@ -10,7 +10,7 @@ public class RebuildChainContractTests
     public void RecordedChainContractsMatchGuestAndFixtures()
     {
         string root = DualMode.FindRoot();
-        string guest = File.ReadAllText(Path.Combine(root, "guest-chain.vire"));
+        string guest = File.ReadAllText(Path.Combine(root, "samples/guest-chain.vire"));
         string fail = File.ReadAllText(Path.Combine(root, "tests", "rebuild", "fail-before-chain.vire"));
         Assert.Contains("previousHash", guest);
         Assert.Contains("chain full", guest);

@@ -74,7 +74,7 @@ echo "FAIL_BEFORE at $BASE_SHA hello hex is PE MZ and does not execute as ELF on
 
 dotnet build "$ROOT/vire.csproj" -c Release --nologo
 mkdir -p "$ROOT/data"
-cp "$ROOT/guest-hello.vire" "$ROOT/data/guest-hello.vire"
+cp "$ROOT/samples/guest-hello.vire" "$ROOT/data/guest-hello.vire"
 rm -f "$ROOT/data/guest-hello.hex"
 dotnet exec "$ROOT/bin/Release/net10.0/vire.dll" --compiler compile-native.vire data/guest-hello.vire data/guest-hello.hex
 hex_to_bin "$ROOT/data/guest-hello.hex" "$ROOT/data/guest-hello.elf"

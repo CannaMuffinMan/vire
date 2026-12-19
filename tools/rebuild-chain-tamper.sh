@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Isolated tamper detection reproducer (security property).
 # FAIL_BEFORE: snapshot guest that does not re-hash stored segments.
-# PASS_AFTER: guest-chain.vire returns 503 chain invalid after a data/chain
+# PASS_AFTER: samples/guest-chain.vire returns 503 chain invalid after a data/chain
 # segment text is altered. ELF only on this host; PE is Windows proof PC.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -146,7 +146,7 @@ if [[ "$FCODE" -ne 0 ]]; then
   exit 1
 fi
 
-compile_guest "$ROOT/guest-chain.vire" "tamper-pass"
+compile_guest "$ROOT/samples/guest-chain.vire" "tamper-pass"
 install_fix
 ids="$(run_cmd pass "./data/tamper-pass.elf")"
 GPID="${ids%% *}"

@@ -206,16 +206,16 @@ public class HarnessTests
                     || inner.StartsWith("src/", StringComparison.Ordinal)
                     || inner.StartsWith("tools/", StringComparison.Ordinal)
                     || inner == "session-prove.vire"
-                    || inner == "guest-health.vire"
-                    || inner == "guest-chain.vire"
+                    || inner == "samples/guest-health.vire"
+                    || inner == "samples/guest-chain.vire"
                     || inner == "guest-health-tls.vire";
                 if (!tracked) continue;
                 string target = Path.Combine(root, inner.Replace('/', Path.DirectorySeparatorChar));
                 Assert.True(File.Exists(target) || Directory.Exists(target), rel + " references missing " + inner);
             }
         }
-        Assert.True(File.Exists(Path.Combine(root, "guest-chain.vire")));
-        Assert.True(File.Exists(Path.Combine(root, "guest-health.vire")));
+        Assert.True(File.Exists(Path.Combine(root, "samples/guest-chain.vire")));
+        Assert.True(File.Exists(Path.Combine(root, "samples/guest-health.vire")));
         string hostInfo = File.ReadAllText(Path.Combine(root, "tools", "native-host-info.ps1"));
         Assert.Contains("ConvertTo-ProcessArguments", hostInfo);
         Assert.Contains("Get-ListenPort", hostInfo);

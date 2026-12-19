@@ -71,7 +71,7 @@ Item "rpc_compile_with_uses" {
 }
 
 Item "chain_pe_or_elf_shape" {
-    $vire = (Get-Content -Raw (Join-Path $Root "guest-chain.vire")).Replace("listen with 18080", "listen with 0")
+    $vire = (Get-Content -Raw (Join-Path $Root "samples/guest-chain.vire")).Replace("listen with 18080", "listen with 0")
     $utf8 = New-Object System.Text.UTF8Encoding $false
     [IO.File]::WriteAllText((Join-Path $Root "data/probe-chain.vire"), $vire, $utf8)
     $out = Join-Path $Root $(if ($OnWindows) { "data/probe-chain.exe" } else { "data/probe-chain.elf" })

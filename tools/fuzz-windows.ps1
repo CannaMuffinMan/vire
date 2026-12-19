@@ -26,7 +26,7 @@ $seeds = @(
     (Join-Path $Root "tests/native/hello-stage.vire"),
     (Join-Path $Root "tests/fuzz/corpus/hello.vire"),
     (Join-Path $Root "tests/fuzz/corpus/grammar-lists.vire"),
-    (Join-Path $Root "guest-hello.vire")
+    (Join-Path $Root "samples/guest-hello.vire")
 )
 $n = 4
 if ($env:VIRE_FUZZ_NATIVE_ITERS) { $n = [int]$env:VIRE_FUZZ_NATIVE_ITERS }

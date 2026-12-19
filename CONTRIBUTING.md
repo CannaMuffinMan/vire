@@ -18,7 +18,7 @@ Do not start work on an issue that is already claimed unless the claimant has cl
 - Open one pull request per issue. Keep the change scoped to that issue.
 - Do not touch in-flight integration work on `cursor/vire-4h-rollup` or the open stack that folds into it (including pull requests #172, #178, #176, and #158) unless a maintainer asks you to.
 - Do not merge pull requests. Only maintainers merge.
-- Couchy, CannaMuffinMan's coordinator bot, reviews every pull request. Wait for that review before considering the work done.
+- Maintainers review every pull request. Wait for that review before considering the work done.
 
 ## Merge bar
 

@@ -11,7 +11,7 @@ RUN useradd --create-home vire \
 WORKDIR /work
 COPY checks ./checks/
 COPY systems ./systems/
-COPY tests.vire term.vire vault.vire count.vire ./
+COPY tests.vire samples/term.vire samples/vault.vire samples/count.vire ./
 RUN chown -R vire:vire /work
 USER vire
 ENTRYPOINT ["vire"]

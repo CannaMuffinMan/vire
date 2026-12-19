@@ -17,7 +17,7 @@ public class NativeChainAuthTests
         Directory.CreateDirectory(work);
         try
         {
-            string src = File.ReadAllText(Path.Combine(root, "guest-chain.vire")).Replace("listen with 18080", "listen with 0");
+            string src = File.ReadAllText(Path.Combine(root, "samples/guest-chain.vire")).Replace("listen with 18080", "listen with 0");
             File.WriteAllText(Path.Combine(work, "chain.vire"), src);
             string dir = Path.GetRelativePath(root, work).Replace('\\', '/');
             DualMode.Proc pe = DualMode.RunVire(root, new string[] { "compile-native.vire", dir + "/chain.vire", dir + "/chain.pe.hex", "pe" }, root);

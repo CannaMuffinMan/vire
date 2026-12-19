@@ -108,7 +108,7 @@ foreach ($leaf in @(
 )) {
     Copy-Item (Join-Path $Root "src/$leaf") (Join-Path $Src $leaf) -Force
 }
-Copy-Item (Join-Path $Root "guest-hello.vire") (Join-Path $Data "guest-hello.vire") -Force
+Copy-Item (Join-Path $Root "samples/guest-hello.vire") (Join-Path $Data "guest-hello.vire") -Force
 $pairs = @(
     @("compile-native.vire", "data/compile-native.vire"),
     @("src/asm.vire", "data/src/asm.vire"),

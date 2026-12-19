@@ -184,7 +184,7 @@ public class BlockAuthTests
     static string ChainSource()
     {
         string root = FindRoot();
-        return File.ReadAllText(Path.Combine(root, "guest-chain.vire"));
+        return File.ReadAllText(Path.Combine(root, "samples/guest-chain.vire"));
     }
 
     static string GetChain(int port)
@@ -226,7 +226,7 @@ public class BlockAuthTests
         string dir = AppContext.BaseDirectory;
         for (int i = 0; i < 8; i++)
         {
-            if (File.Exists(Path.Combine(dir, "guest-chain.vire"))) return dir;
+            if (File.Exists(Path.Combine(dir, "samples/guest-chain.vire"))) return dir;
             DirectoryInfo parent = Directory.GetParent(dir);
             if (parent == null) break;
             dir = parent.FullName;

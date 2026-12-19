@@ -45,18 +45,18 @@ function Assert-Line([string]$Rel, [string]$Want, [bool]$ExpectFail) {
 }
 
 # These claim to run in GUIDE.md but do not finish headless.
-Write-Output "skip work.vire: show waits on a window (desktop, or a terminal prompt); not headless"
-Write-Output "skip board.vire: show waits on a window and a click; not headless"
-Write-Output "skip serve.vire: listen binds a socket and does not exit"
+Write-Output "skip samples/work.vire: show waits on a window (desktop, or a terminal prompt); not headless"
+Write-Output "skip samples/board.vire: show waits on a window and a click; not headless"
+Write-Output "skip samples/serve.vire: listen binds a socket and does not exit"
 Write-Output "skip optional/live.vire: fetch needs the public network"
 
 $checks = @(
     @{ Rel = "samples/hello.vire"; Want = "hello from vire"; Fail = $false },
     @{ Rel = "samples/deps-demo.vire"; Want = "alpha beta hi 3 y"; Fail = $false },
     @{ Rel = "samples/deps-missing.vire"; Want = "vire: line 1 col 1: deps.lock does not name missingkit"; Fail = $true },
-    @{ Rel = "count.vire"; Want = "5"; Fail = $false },
-    @{ Rel = "term.vire"; Want = "hello from any machine"; Fail = $false },
-    @{ Rel = "vault.vire"; Want = "vault written"; Fail = $false }
+    @{ Rel = "samples/count.vire"; Want = "5"; Fail = $false },
+    @{ Rel = "samples/term.vire"; Want = "hello from any machine"; Fail = $false },
+    @{ Rel = "samples/vault.vire"; Want = "vault written"; Fail = $false }
 )
 
 foreach ($check in $checks) {

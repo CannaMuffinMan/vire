@@ -13,7 +13,7 @@ cmp -s src/rt-more.vire data/src/rt-more.vire
 cmp -s compile-native.vire data/compile-native.vire
 export VIRE_HEADLESS=1 VIRE_BUDGET=5000000
 mkdir -p data
-cp guest-hello.vire data/guest-hello.vire
+cp samples/guest-hello.vire data/guest-hello.vire
 dotnet exec bin/Release/net10.0/vire.dll --compiler compile-native.vire data/guest-hello.vire data/gen2-heap-hello.hex
 test -s data/gen2-heap-hello.hex
 echo "PASS_AFTER host compile hello"

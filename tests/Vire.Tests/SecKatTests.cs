@@ -49,7 +49,7 @@ public class SecKatTests
     public void OsRandomReturnsDistinctBytes()
     {
         string root = DualMode.FindRoot();
-        DualMode.Proc run = DualMode.RunVire(root, new string[] { "sec-os-prove.vire" }, root);
+        DualMode.Proc run = DualMode.RunVire(root, new string[] { "samples/sec-os-prove.vire" }, root);
         Assert.True(run.Code == 0, run.Err + run.Out);
         Assert.Contains("OS RANDOM pass", DualMode.Norm(run.Out));
     }

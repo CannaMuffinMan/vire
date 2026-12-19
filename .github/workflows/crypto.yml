@@ -21,7 +21,7 @@ jobs:
         run: |
           export VIRE_BUDGET=5000000 VIRE_HEADLESS=1
           start=$(date +%s)
-          out=$(dotnet exec bin/Release/net10.0/vire.dll crypto-mb.vire)
+          out=$(dotnet exec bin/Release/net10.0/vire.dll samples/crypto-mb.vire)
           end=$(date +%s)
           echo "$out"
           echo "sha256_1mb_sec $((end-start))"
