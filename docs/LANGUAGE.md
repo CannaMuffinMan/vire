@@ -1,5 +1,7 @@
 # Vire language (grammar notes)
 
+Hands-on lessons are in [training/README.md](training/README.md). Common questions are in [FAQ.md](FAQ.md).
+
 ## `at`
 
 `at` reads a list, a text character, or a map entry (GUIDE §6). Host and gen1 native PE use the same rules:

@@ -1,5 +1,11 @@
 # Changelog
 
+## Training curriculum and docs cleanup (this branch)
+
+- `README.md` links Quick Start, [docs/training/README.md](docs/training/README.md), and [docs/FAQ.md](docs/FAQ.md). Sample paths match the post-cleanup tree (`samples/`, root proof programs, `docs/`).
+- Fifteen hands-on lessons live under `docs/training/`. The FAQ covers runtimes, `use`, the folder sandbox, platforms, limits, and troubleshooting.
+- `GUIDE.md` records that Linux `write` creates missing parent folders under `data/` or `site/`. `CONTRIBUTING.md` points native self-host notes at `NATIVE-COMPILER.md`. Caps unchanged.
+
 ## Public root cleanup (this branch)
 
 - Maintainer review wording in `CONTRIBUTING.md` no longer names a private bot.
