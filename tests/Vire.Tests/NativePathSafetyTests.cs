@@ -43,7 +43,7 @@ public class NativePathSafetyTests
     [Fact]
     public void NativePathWalkRefusesReparseAndCallsCheckFromRead()
     {
-        string more = File.ReadAllText(Path.Combine(Root(), "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(Root(), "src", "rt-more-emit.vire"));
         string rt = File.ReadAllText(Path.Combine(Root(), "src", "rt.vire"));
         Assert.Contains("path_walk", more);
         Assert.Contains("iat_ga", more);
@@ -111,11 +111,14 @@ public class NativePathSafetyTests
         Assert.Contains("iat_cf", slice);
         Assert.Contains("crash_abs", slice);
         Assert.Contains("crash_ready", slice);
+        Assert.Contains("1547656284", slice);
         Assert.DoesNotContain("rt_bind_path", slice);
         Assert.DoesNotContain("crash_log_path", slice);
         Assert.Contains("72, 199, 68, 36, 32, 1, 0, 0, 0", slice);
         Assert.DoesNotContain("72, 199, 68, 36, 32, 2, 0, 0, 0", slice);
         Assert.Contains("crash_rip_msg", slice);
+        Assert.Contains("crash_dump_val", slice);
+        Assert.Contains("crash_gpr_names", slice);
         int prep = rt.IndexOf("pin with labels, \"rt_crash_prepare\"", StringComparison.Ordinal);
         string prepSlice = rt.Substring(prep, crash - prep);
         Assert.Contains("rt_bind_path", prepSlice);
@@ -138,7 +141,7 @@ public class NativePathSafetyTests
     {
         string root = Root();
         string pe = File.ReadAllText(Path.Combine(root, "src", "pe.vire"));
-        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more-emit.vire"));
         string native = File.ReadAllText(Path.Combine(root, "compile-native.vire"));
         Assert.DoesNotContain("\"Sleep\"", pe);
         Assert.DoesNotContain("iat_sl", pe);
@@ -158,6 +161,7 @@ public class NativePathSafetyTests
         string paths = File.ReadAllText(Path.Combine(root, "VirePaths.cs"));
         Assert.DoesNotContain("VIRE_TEST_TOCTOU_MS", paths);
         Assert.Contains("TestToctouDelayMs", paths);
+        Assert.Contains("TestToctouBetweenCheckAndOpen", paths);
         Assert.Contains("TryLinuxFdId", paths);
         Assert.Contains("TryLinuxPathId", paths);
         var info = new System.Diagnostics.ProcessStartInfo

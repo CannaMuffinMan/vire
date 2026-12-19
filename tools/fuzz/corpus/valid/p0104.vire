@@ -1,0 +1,7 @@
+define main
+  say 13
+  say (text with 6)
+  say "a" + "b"
+  say "a" + "b"
+  say "a" + "b"
+end

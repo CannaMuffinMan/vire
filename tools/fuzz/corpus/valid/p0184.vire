@@ -1,0 +1,6 @@
+define main
+  say 13
+  say "t4"
+  say (length with "abcd")
+  say ([1, 2] at 0)
+end

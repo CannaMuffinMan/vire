@@ -1,0 +1,9 @@
+~ In-process RFC 6455 echo on PE tls_listen (sandboxed PFX + SChannel).
+
+define route with method, path, body
+  return "{\"status\":101}"
+end
+
+define main
+  tls_listen with 0, "data/ws-ci.pfx", "x"
+end

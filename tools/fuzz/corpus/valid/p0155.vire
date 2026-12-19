@@ -1,0 +1,6 @@
+define main
+  say (4 + 6)
+  say (5 + 6)
+  say 12
+  say 17
+end

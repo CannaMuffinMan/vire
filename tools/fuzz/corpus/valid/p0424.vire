@@ -1,0 +1,5 @@
+define main
+  say "a" + "b"
+  say "t9"
+  say (2 + 8)
+end

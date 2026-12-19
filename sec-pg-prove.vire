@@ -1,0 +1,15 @@
+use "src/rt-pg.vire"
+
+define main
+  let fresh be pg_scram_nonce with "alice", "app"
+  let old be slice with (hash with "alice/app/vire-scram"), 0, 24
+  if (length with fresh) != 24
+    say "len FAIL"
+    halt with 1
+  end
+  if fresh == old
+    say "deterministic FAIL"
+    halt with 1
+  end
+  say "PG NONCE pass"
+end

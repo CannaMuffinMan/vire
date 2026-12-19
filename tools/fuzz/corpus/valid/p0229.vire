@@ -1,0 +1,5 @@
+define main
+  say (1 * 2)
+  say (text with 6)
+  say (1 * 2)
+end

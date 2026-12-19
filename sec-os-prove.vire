@@ -1,0 +1,34 @@
+define main
+  let a be os_random with 32
+  let b be os_random with 32
+  if (length with a) != 32
+    say "len FAIL"
+    halt with 1
+  end
+  if (length with b) != 32
+    say "len FAIL"
+    halt with 1
+  end
+  let i be 0
+  let same be 1
+  while i < 32
+    let v be a at i
+    if v < 0
+      say "range FAIL"
+      halt with 1
+    end
+    if v > 255
+      say "range FAIL"
+      halt with 1
+    end
+    if v != (b at i)
+      let same be 0
+    end
+    let i be i + 1
+  end
+  if same == 1
+    say "collision FAIL"
+    halt with 1
+  end
+  say "OS RANDOM pass"
+end

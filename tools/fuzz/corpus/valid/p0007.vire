@@ -1,0 +1,7 @@
+define main
+  say 11
+  say (text with 6)
+  say (length with "abcd")
+  say 0
+  say (6 + 5)
+end

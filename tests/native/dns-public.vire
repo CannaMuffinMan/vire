@@ -1,0 +1,14 @@
+define main
+  try
+    let xs be resolve with "one.one.one.one"
+    say (xs at 0)
+  miss problem
+    say problem
+  end
+  try
+    resolve with "no-such-name-vire-dns.invalid"
+    say "nx-missed"
+  miss problem
+    say problem
+  end
+end

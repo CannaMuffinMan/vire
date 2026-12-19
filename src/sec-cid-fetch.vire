@@ -1,0 +1,31 @@
+~ Gateway reads. The bytes are wiped and dropped unless the CID hash matches.
+use "src/sec-cid.vire"
+
+define cid_wipe with raw
+  let i be 0
+  let n be length with raw
+  while i < n
+    put 0 into raw at i
+    let i be i + 1
+  end
+end
+
+define cid_fetch with cid, url
+  let raw be fetch_bytes with url
+  let got be cid_open with cid, raw
+  if (got at 0) != "ok"
+    cid_wipe with raw
+    return ["bad", "cid"]
+  end
+  return got
+end
+
+define cid_fetch_value with cid, url
+  let raw be fetch_bytes with url
+  let got be cid_value with cid, raw
+  if (got at 0) != "ok"
+    cid_wipe with raw
+    return got
+  end
+  return got
+end

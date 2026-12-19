@@ -1,0 +1,5 @@
+define main
+  say 19
+  say (1 * 2)
+  say (text with 3)
+end

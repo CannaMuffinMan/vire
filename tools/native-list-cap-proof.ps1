@@ -22,7 +22,7 @@ function Invoke-Vire {
     $outFile = Join-Path $Root ("data/native-list-cap/invoke-" + [guid]::NewGuid().ToString("N") + ".out")
     $errFile = "$outFile.err"
     try {
-        $p = Start-Process -FilePath "dotnet" -ArgumentList (@("exec", $VireDll) + $Args) -WorkingDirectory $Root -NoNewWindow -PassThru -Wait -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+        $p = Start-Process -FilePath "dotnet" -ArgumentList (@("exec", $VireDll) + $Args) -WorkingDirectory (Get-Location) -NoNewWindow -PassThru -Wait -RedirectStandardOutput $outFile -RedirectStandardError $errFile
         $stdout = if (Test-Path $outFile) { Get-Content -Raw $outFile } else { "" }
         $stderr = if (Test-Path $errFile) { Get-Content -Raw $errFile } else { "" }
         if ($stdout) { Write-Host $stdout.TrimEnd() }
@@ -48,16 +48,25 @@ function Convert-HexToExe {
 }
 
 function Compile-Run {
-    param([string]$Name, [string]$Src)
-    $work = Join-Path $Root "data/native-list-cap"
+    param(
+        [string]$Name,
+        [string]$Src,
+        [string]$Tree = $Root
+    )
+    $work = Join-Path $Tree "data/native-list-cap"
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     $srcRel = "data/native-list-cap/$Name.vire"
     $hexRel = "data/native-list-cap/$Name.hex"
-    Copy-Item $Src (Join-Path $Root $srcRel) -Force
-    $compiled = Invoke-Vire compile-native.vire $srcRel $hexRel
-    if ($compiled.Exit -ne 0) { throw "compile $Name failed exit=$($compiled.Exit)" }
+    Copy-Item $Src (Join-Path $Tree $srcRel) -Force
+    Push-Location -LiteralPath $Tree
+    try {
+        $compiled = Invoke-Vire compile-native.vire $srcRel $hexRel
+    } finally {
+        Pop-Location
+    }
+    if ($compiled.Exit -ne 0) { throw "compile $Name at $Tree failed exit=$($compiled.Exit)" }
     $exe = Join-Path $work "$Name.exe"
-    Convert-HexToExe (Join-Path $Root $hexRel) $exe
+    Convert-HexToExe (Join-Path $Tree $hexRel) $exe
     $outFile = Join-Path $work "$Name.out.txt"
     $errFile = Join-Path $work "$Name.err.txt"
     $inFile = Join-Path $work "$Name.in.txt"
@@ -70,16 +79,26 @@ function Compile-Run {
     return @{ Exit = [int]$p.ExitCode; Out = "$got".Trim(); Err = "$err".Trim(); Exe = $exe }
 }
 
-function Restore-RuntimeFrom {
-    param([string]$Sha)
-    git cat-file -e "$Sha^{commit}" 2>$null
+function Remove-PinTree {
+    param([string]$Dir)
+    if (-not $Dir) { return }
+    git worktree remove --force $Dir 2>$null | Out-Null
+    if (Test-Path -LiteralPath $Dir) { Remove-Item -Recurse -Force -LiteralPath $Dir }
+}
+
+function New-PinTree {
+    param([string]$Sha, [string]$Name)
+    git cat-file -e "$Sha^{commit}" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        git fetch --depth 1 origin $Sha
-        git cat-file -e "$Sha^{commit}" 2>$null
+        git fetch --depth 1 origin $Sha | Out-Null
+        git cat-file -e "$Sha^{commit}" 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "missing commit $Sha" }
     }
-    git checkout $Sha -- src/rt.vire src/rt-more.vire data/src/rt.vire data/src/rt-more.vire compile-native.vire data/compile-native.vire
-    if ($LASTEXITCODE -ne 0) { throw "checkout runtime from $Sha failed" }
+    $dir = Join-Path $Root ("data/fail-before-listcap-" + $Name)
+    Remove-PinTree $dir
+    git worktree add --detach $dir $Sha | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "worktree add $Sha failed" }
+    return ,$dir
 }
 
 function Host-Message {
@@ -97,17 +116,20 @@ New-Item -ItemType Directory -Path $Work | Out-Null
 $Src = Join-Path $Root "tests/native/list-cap.vire"
 
 Write-Output "phase fail-before $BaseSha"
-Restore-RuntimeFrom $BaseSha
-$before = Compile-Run "list-cap-before" $Src
-Write-Output "before_pe exit=$($before.Exit) out=$($before.Out)"
-if ($before.Exit -eq 0 -and $before.Out -eq "100001") {
-    Write-Output "FAIL_BEFORE at ${BaseSha}: 100001 pushes succeed"
-} else {
-    throw "fail-before expected PE length 100001 exit 0, got exit=$($before.Exit) out=$($before.Out)"
+$FailDir = New-PinTree $BaseSha "base"
+try {
+    $before = Compile-Run "list-cap-before" $Src $FailDir
+    Write-Output "before_pe exit=$($before.Exit) out=$($before.Out)"
+    if ($before.Exit -eq 0 -and $before.Out -eq "100001") {
+        Write-Output "FAIL_BEFORE at ${BaseSha}: 100001 pushes succeed"
+    } else {
+        throw "fail-before expected PE length 100001 exit 0, got exit=$($before.Exit) out=$($before.Out)"
+    }
+} finally {
+    Remove-PinTree $FailDir
 }
 
 Write-Output "phase pass-after $AfterSha"
-Restore-RuntimeFrom $AfterSha
 $after = Compile-Run "list-cap-after" $Src
 Write-Output "after_pe exit=$($after.Exit) out=$($after.Out) err=$($after.Err)"
 if (-not ($after.Exit -eq 1 -and ($after.Out.Contains("list is too large") -or $after.Err.Contains("list is too large")) -and -not $after.Out.Contains("crash rip="))) {

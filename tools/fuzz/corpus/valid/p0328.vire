@@ -1,0 +1,7 @@
+define main
+  say "t1"
+  say "t2"
+  say "t2"
+  say "t3"
+  say ([1, 2] at 0)
+end

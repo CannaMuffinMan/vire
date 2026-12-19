@@ -8,13 +8,13 @@ Line numbers are for this tree (`native-compiler` plus this change).
 
 | Cap | Value | Where | Notes |
 |---|---|---|---|
-| Native arena | 33554432 (32MB) | `src/rt.vire:17` mapping size; `src/rt-more.vire:100` alloc limit; `src/rt-more.vire:1697` path copy | PE header reserves stay 1MB at `src/pe.vire` 224/240, not 32MB |
-| Host list / map | 100000 | `Vire.cs:214`, `Vire.cs:222`, `Vire.cs:335-336` | Guest interpreter. Compiler mode uses `itemCap` 1000000 (`Vire.cs:407`) so a PE image can be built |
-| Step budget | 5000000 | `Vire.cs:3027` `ProgramStepCap` | `VIRE_BUDGET` cannot exceed this. Native `while`/`for` use a separate counter (`src/rt-more.vire:1548`, 2000000 ticks wait) |
+| Native arena | 33554432 (32MB) | `src/rt.vire` `emitU32` of 33554432 (lines 22 and 149) | PE header reserves stay 1MB at `src/pe.vire` 224/240, not 32MB |
+| Host list / map | 100000 | `Vire.cs` list check near line 212, map check near line 220, `MaxItems` near line 345 | Guest interpreter. Compiler mode uses `itemCap` 1000000 (`Vire.cs` near line 418) so a PE image can be built |
+| Step budget | 5000000 | `Vire.cs` `ProgramStepCap` (line 3233) | `VIRE_BUDGET` cannot exceed this. Native `while`/`for` emit a separate 2000000 counter in `src/rt-more-emit.vire` |
 
 Related, also leave alone:
 
-- Native call-frame cap **64** (`src/rt.vire:163` `1024` bytes = 64×16; `src/rt.vire:167-168` `frame_deep` / `msg_deep`). Matches host guest `MaxCalls = 64` (`Vire.cs:131`, `Vire.cs:498`). Guest `boom` still stops. This is **not** a reason to recurse in the compiler parser.
+- Native call-frame cap **64** (`src/rt.vire` frame bytes and `frame_deep` / `msg_deep`). Matches host guest `MaxCalls = 64` (`Vire.cs` `Budget.MaxCalls`). Guest `boom` still stops.
 - Host parser nest **256** (`Vire.cs` expression / block / JSON). Native compiler now parses with an explicit stack so it does not spend those 64 VM frames on `parseOr`…`parseAtom`.
 
 ## Implementation limits (fixed or documented)

@@ -60,7 +60,7 @@ public class DebugStepTests
             Post(data, "cont");
             Assert.True(worker.Join(20000), "debugger thread did not finish");
             Assert.Equal(0, code);
-            Assert.Equal("17" + Environment.NewLine, sink.ToString());
+            Assert.Equal("17\n", sink.ToString());
         }
         finally
         {

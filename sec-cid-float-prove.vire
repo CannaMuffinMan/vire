@@ -1,0 +1,67 @@
+use "src/sec-cid.vire"
+
+define fail with name
+  say name
+  halt with 1
+end
+
+define unhex with text
+  let digits be "0123456789abcdef"
+  let n be length with text
+  if (n % 2) != 0
+    return ["bad", "hex"]
+  end
+  let out be []
+  let i be 0
+  while i < n
+    let hi be find with digits, (text at i)
+    let lo be find with digits, (text at (i + 1))
+    if hi < 0
+      return ["bad", "hex"]
+    end
+    if lo < 0
+      return ["bad", "hex"]
+    end
+    push with out, ((hi * 16) + lo)
+    let i be i + 2
+  end
+  return ["ok", out]
+end
+
+define same with left, right
+  let n be length with left
+  if n != (length with right)
+    return 0
+  end
+  let i be 0
+  while i < n
+    if (left at i) != (right at i)
+      return 0
+    end
+    let i be i + 1
+  end
+  return 1
+end
+
+define expect with name, value, text
+  let raw be unhex with text
+  let got be dag_encode with value
+  if (got at 0) != "ok"
+    say name
+    say (got at 1)
+    halt with 1
+  end
+  if (same with (raw at 1), (got at 1)) != 1
+    say name
+    say (hex with (got at 1))
+    halt with 1
+  end
+end
+
+define main
+  expect with "half", 0.5, "fb3fe0000000000000"
+  expect with "neghalf", (0 - 0.5), "fbbfe0000000000000"
+  expect with "oneone", 1.1, "fb3ff199999999999a"
+  expect with "wide", 82497.63712086187, "fb40f4241a31a5a515"
+  say "CID FLOAT pass"
+end

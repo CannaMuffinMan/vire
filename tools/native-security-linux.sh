@@ -31,7 +31,7 @@ fi
 grep -q VirtualQuery src/pe.vire
 grep -q MoveFileExA src/pe.vire
 grep -q crash_log_path src/rt.vire
-grep -q iat_mv src/rt-more.vire
+grep -q iat_mv src/rt-more-emit.vire
 echo "PASS_AFTER sources contain VirtualQuery MoveFileExA crash_log_path"
 
 export VIRE_FUZZ_ITERS="${VIRE_FUZZ_ITERS:-400}"
@@ -42,9 +42,11 @@ dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release --nologo \
 if [[ -f src/rt-pg.vire ]]; then
   echo "postgres parser present (pg_rows_parse/pg_err fuzzed on Windows)"
 fi
-if grep -RniE 'websocket' src compile-native.vire >/dev/null 2>&1; then
-  echo "unexpected WebSocket frame parser present"
+if grep -q emitWsRuntime src/rt-ws.vire && grep -q ws_dispatch src/rt-ws.vire; then
+  echo "native RFC 6455 websocket runtime present (src/rt-ws.vire)"
+else
+  echo "missing native websocket runtime"
   exit 1
 fi
-echo "residual: no WebSocket frame parser; guest Redis client is src/rt-redis.vire"
+echo "residual: guest Redis client is src/rt-redis.vire (rediss:// TLS in tools/redis-tls-prove-linux.sh)"
 echo "native_security_linux ok"

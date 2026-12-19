@@ -1,0 +1,7 @@
+define main
+  say 19
+  say (text with 2)
+  say (2 + 5)
+  say "a" + "b"
+  say ([1, 2] at 0)
+end

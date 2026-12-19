@@ -1,0 +1,7 @@
+define main
+  say (4 + 8)
+  say "a" + "b"
+  say "t7"
+  say (text with 7)
+  say (1 * 2)
+end

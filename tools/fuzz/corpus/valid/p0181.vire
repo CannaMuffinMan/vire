@@ -1,0 +1,5 @@
+define main
+  say "t3"
+  say (text with 8)
+  say (text with 9)
+end

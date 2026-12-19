@@ -1,0 +1,12 @@
+define route with method, path, body
+  if method == "GET"
+    if path == "/"
+      return "ok"
+    end
+  end
+  return "{\"ok\":false,\"status\":404}"
+end
+
+define main
+  listen with 0
+end

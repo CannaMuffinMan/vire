@@ -11,7 +11,7 @@ public class NativeArenaTests
     {
         string root = DualMode.FindRoot();
         string rt = File.ReadAllText(Path.Combine(root, "src", "rt.vire"));
-        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more-emit.vire"));
         string pe = File.ReadAllText(Path.Combine(root, "src", "pe.vire"));
         Assert.Contains("let image be emitU32 with image, " + ArenaBytes, rt);
         Assert.Contains("emitU32 with image, " + ArenaBytes, more);
@@ -50,7 +50,7 @@ public class NativeArenaTests
     [Fact]
     public void AllocLimitLoadsTheSavedHeapBase()
     {
-        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more-emit.vire"));
         Assert.Contains("emitRel with image, fixes, \"heap_cell\"", more);
         Assert.DoesNotContain("[77, 137, 250, 73, 129, 194]", more);
     }
@@ -60,7 +60,7 @@ public class NativeArenaTests
     {
         string root = DualMode.FindRoot();
         string rt = File.ReadAllText(Path.Combine(root, "src", "rt.vire"));
-        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(root, "src", "rt-more-emit.vire"));
         Assert.Contains("pin with labels, \"heap_cell\", image", rt);
         Assert.Contains("pin with labels, \"stdout_cell\", image", rt);
         Assert.Contains("pin with labels, \"intern_tab\", image", rt);
@@ -74,7 +74,7 @@ public class NativeArenaTests
     [Fact]
     public void TextIndexReusesInternedAsciiBytes()
     {
-        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more-emit.vire"));
         Assert.Contains("pin with labels, \"at_text_alloc\", image", more);
         Assert.Contains("pin with labels, \"at_text_push\", image", more);
         Assert.Contains("emitJcc with image, fixes, 131, \"at_text_alloc\"", more);
@@ -132,7 +132,7 @@ public class NativeArenaTests
     [Fact]
     public void PeRtPushListGateMatchesHostCap()
     {
-        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more.vire"));
+        string more = File.ReadAllText(Path.Combine(DualMode.FindRoot(), "src", "rt-more-emit.vire"));
         int push = more.IndexOf("pin with labels, \"rt_push\", image", StringComparison.Ordinal);
         int bytes = more.IndexOf("pin with labels, \"push_byte\", image", StringComparison.Ordinal);
         Assert.True(push >= 0 && bytes > push);

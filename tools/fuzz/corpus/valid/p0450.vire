@@ -1,0 +1,4 @@
+define main
+  say "t3"
+  say "a" + "b"
+end

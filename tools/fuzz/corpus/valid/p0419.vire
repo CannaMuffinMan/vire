@@ -1,0 +1,5 @@
+define main
+  say (0 + 4)
+  say (1 * 2)
+  say 13
+end

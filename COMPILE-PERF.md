@@ -1,58 +1,85 @@
-# Remaining host compile time after PR #33
+# Host compile steps/s (S7)
 
-Base is PR #33 (`3f9e0cdd13b4fad66f4c3fcc11b7d5290ecb73e9`), itself on `native-compiler` `0f758e702771ed3276ee553a76c7a86cc83846dd`. Not PR #31 or PR #32.
+Lane L6. Host compile of `compile-native.vire` under `ProgramStepCap` 5000000. Caps stay arena 33554432, list 100000, steps 5000000, compiler `itemCap` 1000000, gen1 PE policy 999424. This lane does not edit `compile-native.vire`.
 
-Windows numbers below are from local Grok Build, not rerun here. Linux numbers were measured on this VM.
+Recipe: `bash tools/s7-steps.sh`. Fail-before pin is rollup SHA `53381573e16a94f4387cd46adfba3f29a73778c1`, which has no `COMPILE-PERF.md`, no `probe-host-compile.vire`, and no `tools/s7-steps.sh`.
 
-## Uninstrumented profile (Linux x86_64, PR #33, Release, `VIRE_BUDGET=5000000`, 60s cap)
+## What the number is
 
-| Probe | Wall | Role |
-|---|---|---|
-| `probe-load-pe.vire` | 0.060s | parse `pe`/`asm`/`rt`/`rt-more` |
-| `probe-open-image.vire` | 0.385s | parse plus `emitRuntime` |
-| `probe-hexof.vire` 18944 bytes | 1.313s | `hexOf` plus building the list |
-| `probe-emitlist.vire` 21000 | 0.191s | already fixed in PR #33 |
-| `probe-emitu8.vire` 21000 | 1.555s | leftover per-call `emitU8` |
-| compile empty guest | 2.003s | |
-| compile hello guest | 2.031s | |
-| compile strings guest | 2.071s | |
-| compile expr guest | 2.228s | |
+`--compiler` prints `vire: total_steps=N` on stderr. `N` is `budget.Steps`, one count per 64 interpreter `Step` calls (`Budget.StepBatch`). Heartbeats every 2 s wall print `still running steps=`. `tools/s7-steps.sh` divides `N` by process wall seconds. It does not raise a timeout and does not change `CompilerStepCap`. `VIRE_BUDGET` stays unset. The step gate is `0 < N <= 5000000`. `N == 0` fails.
 
-Guest size and strings were not the remaining Linux cost. `hexOf` was. It called `hexIndex` (text, find, number, maybe `floorDiv`) once per output byte. Same shape as the old `emitU8` loop.
+## Image gate
 
-## After `hexOf` in-range lookup (same VM, uninstrumented)
+`s7gate.reject` is the only accept function. `PASS_AFTER` runs only after it accepts the compiler image.
 
-| Probe | Wall |
+| Check | Rule |
 |---|---|
-| `probe-hexof.vire` | 0.178s |
-| compile empty | 1.130s |
-| compile hello | 1.167s |
-| compile strings | 1.166s |
-| compile expr | 1.269s |
+| Magic | `image[:4] == b"\x7fELF"` or `image[:2] == b"MZ"` |
+| Steps | `0 < total_steps <= 5000000` |
+| Probe size | `4096 <= bytes <= 999424` |
+| S7 size | `900000 <= bytes <= 999424` |
 
-Hello `.hex` SHA-256 `c82fcb56dab3407745e40510e230eae29fbf5c1770fdd90124ad9985ed8a3173`, 37888 chars, same as PR #33 and the Windows report. PE execute still unproven here.
+Probe floor 4096 is one page. The measured probe image is 53248 bytes, so a 2-byte `MZ` or a 4-byte ELF header fails. S7 floor 900000 is the compiler-image floor. The measured compiler image on this SHA is 999424. The gaps note names a historical PE band starting at 983040. 900000 is above a hello-sized image and 99424 bytes under the 999424 cap, so a later L1 shrink inside that gap still passes. A compiler image under 900000 is not a pass. Change the floor in `tools/s7-steps.sh` and in this table together.
 
-In-range whole bytes index `hexPairs` directly. Out of range and non-whole numbers still use `hexIndex` (including `72.5` -> `48`). Caps unchanged.
+The script's first Python block feeds `total_steps` 0, `total_steps` 5000001, a 4-byte ELF, a 2-byte `MZ`, a non-ELF buffer, and an image of 999428 bytes. Each must be rejected before `dotnet` runs.
 
-## Windows recipe for local Build (do not treat Linux walls as Windows)
+## Fail-before
 
-From an isolated checkout of this branch, Release `dotnet` 10:
+On `53381573` (this tree before L6 files):
 
-```text
-set VIRE_BUDGET=5000000
-dotnet exec bin\Release\net10.0\vire.dll probe-hexof.vire
-dotnet exec bin\Release\net10.0\vire.dll compile-native.vire guest-hello.vire data\guest-hello.hex
-dotnet exec bin\Release\net10.0\vire.dll compile-native.vire guest-strings.vire data\guest-strings.hex
-dotnet exec bin\Release\net10.0\vire.dll compile-native.vire guest-expr.vire data\guest-expr.hex
-dotnet test tests\Vire.Tests\Vire.Tests.csproj -c Release --filter "FullyQualifiedName~HexOf|FullyQualifiedName~EmitU8"
-```
+- `git cat-file -e 53381573:COMPILE-PERF.md` fails.
+- Same for `probe-host-compile.vire` and `tools/s7-steps.sh`.
+- `git grep steps/s` on that SHA is empty.
 
-Time each `dotnet exec` with an external timer. Compare hello `.hex` SHA to `c82fcb56…`. Do not run `native-selfhost-proof.ps1`.
+Plan S7 at `7c7c8ea` on local GrokBuild: `gen1_host` hit 420 s at `total_steps=25363` (60.388 steps/s) and died on the harness timeout. That run did not hit the step cap. CI Windows on the same era finished about 170656 steps in 332 to 362 s (471 to 514 steps/s).
 
-## Remaining
+## Pass-after (this Linux GrokBuild VM)
 
-`openImage` / runtime emit, `buildExe` byte copy, leftover `emitU8` call sites, lexer on huge guests. Host bulk-append builtin is still later. Native PE run and gen1/gen2 fixed-point unproven. Native sandbox parent-symlink and frame overlap stay merge blockers on other PRs.
+Measured 2026-12-05 at `36598e222e95f66ec0e6db120b5f762182b15595`. Release `vire.dll`, SDK 10.0.404, `VIRE_HEADLESS=1`, `VIRE_DEBUGGER` unset, 4 cores. Load average 0.30 to 0.40. `break_probes=0` on every run.
 
-## Host `VireDebug.Break` skip unless `VIRE_DEBUGGER=1`
+Probe is host `--compiler` compile of `probe-host-compile.vire` (tiny guest, no net). Five runs at the commit SHA:
 
-Each user-function `Call` used to run `VireDebug.Break`, which created `data/`, walked reparse points, and called `File.Exists` on `data/break.txt`. CI job `129755174034` on SHA `2304852` charged `total_steps=164117` with `break_probes=1619992` and `phase_gen1host_sec 304.117`. After the skip, job `129759130623` on SHA `b1de7a3` kept the same step count and printed `break_probes=0` with `phase_gen1host_sec 8.426`. Caps and Defender are unchanged. Named-function stops still run when `VIRE_DEBUGGER=1`.
+Median 6170.404 steps/s (range 5841.720 to 7186.282). `total_steps` 4330 on every run. Median wall 0.702 s. The spread is wall noise on a sub-second job.
+
+S7 job is host `--compiler` compile of `data/compile-native.vire` (gen1 image). Two runs, same `total_steps`:
+
+| When | Wall s | total_steps | steps/s |
+|---|---|---|---|
+| Pre-commit working tree | 20.532 | 362526 | 17656.957 |
+| `36598e22` | 20.394 | 362526 | 17776.198 |
+
+Primary number: **17776.198 steps/s** at `36598e22` (one run at that commit, second run of the same job). Step count matches. Image 999424 bytes (ELF on Linux), 0 bytes under the 999424 policy cap. stdout contains `compiled`, exit 0. Heartbeats 10. `total_pending` 23201673. `step_batch` 64.
+
+Gate re-run on the same tree after `s7gate.reject` (negatives first, then the real compiles). `total_steps` still 362526. Wall 20.731 s, **17486.813 steps/s**. Probe median 7005.723 steps/s (range 6195.034 to 7319.531, 4330 steps, median wall 0.618 s). Image 999424, floor 900000, magic ELF. The three S7 walls (20.394, 20.532, 20.731) sit inside about 0.4 s. Same step count, so the spread is wall noise.
+
+Heartbeats at the commit advanced every 2 s (`32132`, `68296`, `103148`, … `357185`). That is a live interpreter, not a stuck wait.
+
+Limiter (profiled by counters, not `perf`): single-thread host interpreter. After the first 2 s (JIT plus load), heartbeat deltas sit near 18000 steps/s. Why not double: one core walks `compile-native.vire`. The load generator is `dotnet exec` itself. Disk is not the bound. Hex write is one file at the end. `break_probes=0` rules out the old `VireDebug.Break` I/O tax (`docs/history.md`, job `129755174034`).
+
+The work happened: `compiled` on stdout, `data/s7-gen1.hex` decodes to 999424 bytes.
+
+## RCA
+
+The `7c7c8ea` 420 s kill was **environmental**, not a 5e6 step miss.
+
+Evidence:
+
+1. Charged steps on that kill were 25363, about 0.5% of 5000000. The step cap was not the wall.
+2. Progress was 60.388 steps/s. CI Windows on that era was about 8 times faster at the same step counter.
+3. This SHA’s compiler is larger (ELF, net, tls `use`s). It needs 362526 steps, more than 170656, and still finishes in 20.394 s here at 17776.198 steps/s.
+4. `break_probes=0`. A debugger walk is not the tax on this run.
+5. Caps in source still match the table above.
+
+Do not raise the 420 s harness, `ProgramStepCap`, or `VIRE_BUDGET`. Windows CI already completes host gen1. A later emit shrink is L1 (`compile-native.vire`), not this lane. Size sits at 999424. Throughput is not the block.
+
+Linux steps/s here is not a Windows CI speedup claim. Different OS, different compiler size, one S7 run. The claim is: host compile of this `compile-native.vire` finishes under 5e6 steps on this GrokBuild without a timeout raise.
+
+## Caps (unchanged)
+
+| Cap | Value |
+|---|---|
+| Native arena | 33554432 |
+| Host list | 100000 |
+| Compiler `itemCap` | 1000000 |
+| `ProgramStepCap` | 5000000 |
+| Gen1 PE policy | 999424 |

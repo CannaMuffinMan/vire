@@ -1,0 +1,216 @@
+~ Native guest against loopback PostgreSQL 16. Placeholders filled by pg-prove-pg16.sh.
+
+define fail with why
+  say "FAIL " + why
+  halt with 1
+end
+
+define cell0 with got
+  if (length with (got at "rows")) < 1
+    return ""
+  end
+  let row be (got at "rows") at 0
+  if (length with row) < 1
+    return ""
+  end
+  return row at 0
+end
+
+define dec0 with got
+  if (length with (got at "decoded")) < 1
+    return ""
+  end
+  let row be (got at "decoded") at 0
+  if (length with row) < 1
+    return ""
+  end
+  return row at 0
+end
+
+define utf8_note
+  let s be (chr with 195) + (chr with 169)
+  let s be s + (chr with 230) + (chr with 157) + (chr with 177)
+  let s be s + (chr with 228) + (chr with 186) + (chr with 172)
+  return s
+end
+
+define pad_note with prefix
+  let chunk be "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  let s be prefix
+  while (length with s) < 4096
+    let s be s + chunk
+  end
+  return slice with s, 0, 4096
+end
+
+define main
+  try
+    connect with "8.8.8.8", 5432
+    fail with "non-loopback missed"
+  miss problem
+    say "non-loopback refused"
+  end
+  let port be @@PORT@@
+  let user be "@@USER@@"
+  let db be "@@DB@@"
+  let secret be "@@SECRET@@"
+  if @@MODE@@ == 1
+  let opened be pg_open with "127.0.0.1", port, user, db, secret
+  if (opened at "ok") == false
+    fail with (opened at "why")
+  end
+  let conn be opened at "conn"
+  say "auth " + (conn at "auth")
+  if (conn at "auth") != "scram-sha-256"
+    fail with "auth method"
+  end
+  let one be pg_query with conn, "SELECT 1"
+  if (one at "ok") == false
+    fail with (one at "why")
+  end
+  if (cell0 with one) != "1"
+    fail with "select1"
+  end
+  if (dec0 with one) != 1
+    fail with "select1 typed"
+  end
+  say "case select_1 1"
+  let note be pad_note with (utf8_note)
+  if (length with note) != 4096
+    fail with "pad length"
+  end
+  if (slice with note, 0, 8) != (utf8_note)
+    fail with "utf8 prefix"
+  end
+  let cre be pg_query with conn, "CREATE TEMP TABLE probe_note (note_key int PRIMARY KEY, body text)"
+  if (cre at "ok") == false
+    fail with (cre at "why")
+  end
+  let ins be pg_exec_param with conn, "INSERT INTO probe_note (note_key, body) VALUES ($1, $2)", [1, note]
+  if (ins at "ok") == false
+    fail with (ins at "why")
+  end
+  let got be pg_exec_param with conn, "SELECT body FROM probe_note WHERE note_key = $1", [1]
+  if (got at "ok") == false
+    fail with (got at "why")
+  end
+  if (cell0 with got) != note
+    fail with "unicode roundtrip"
+  end
+  say "case unicode ok"
+  say "case large 4096"
+  let sqlnull be pg_query with conn, "SELECT null::text"
+  if (sqlnull at "ok") == false
+    fail with (sqlnull at "why")
+  end
+  if (dec0 with sqlnull) != none
+    fail with "sql null"
+  end
+  let nins be pg_exec_param with conn, "INSERT INTO probe_note (note_key, body) VALUES ($1, $2)", [2, none]
+  if (nins at "ok") == false
+    fail with (nins at "why")
+  end
+  let nrow be pg_exec_param with conn, "SELECT body FROM probe_note WHERE note_key = $1", [2]
+  if (nrow at "ok") == false
+    fail with (nrow at "why")
+  end
+  if (dec0 with nrow) != none
+    fail with "param null"
+  end
+  say "case null ok"
+  let dup be pg_exec_param with conn, "INSERT INTO probe_note (note_key, body) VALUES ($1, $2)", [1, "dup"]
+  if (dup at "ok") == true
+    fail with "unique missed"
+  end
+  if (find with (dup at "why"), "23505") < 0
+    fail with ("unique " + (dup at "why"))
+  end
+  say "case unique 23505"
+  let tx be pg_begin with conn
+  if (tx at "ok") == false
+    fail with (tx at "why")
+  end
+  let txins be pg_exec_param with conn, "INSERT INTO probe_note (note_key, body) VALUES ($1, $2)", [3, "rb"]
+  if (txins at "ok") == false
+    fail with (txins at "why")
+  end
+  let rb be pg_rollback with conn
+  if (rb at "ok") == false
+    fail with (rb at "why")
+  end
+  let after be pg_query with conn, "SELECT count(*) FROM probe_note"
+  if (cell0 with after) != "2"
+    fail with ("rollback " + (cell0 with after))
+  end
+  say "case rollback 2"
+  let tx2 be pg_begin with conn
+  if (tx2 at "ok") == false
+    fail with (tx2 at "why")
+  end
+  let txins2 be pg_exec_param with conn, "INSERT INTO probe_note (note_key, body) VALUES ($1, $2)", [4, "ok"]
+  if (txins2 at "ok") == false
+    fail with (txins2 at "why")
+  end
+  let cm be pg_commit with conn
+  if (cm at "ok") == false
+    fail with (cm at "why")
+  end
+  let after2 be pg_query with conn, "SELECT count(*) FROM probe_note"
+  if (cell0 with after2) != "3"
+    fail with ("commit " + (cell0 with after2))
+  end
+  say "case commit 3"
+  say "PG16 SQL pass"
+  pg_close with conn
+  end
+  if @@MODE@@ == 2
+  let tls be pg_open_ssl with "127.0.0.1", @@TLS_PORT@@, user, db, secret, "verify-full", "@@TLS_NAME@@", "@@TLS_CA@@"
+  if (tls at "ok") == false
+    fail with (tls at "why")
+  end
+  let tconn be tls at "conn"
+  if (tconn at "auth") != "scram-sha-256-plus"
+    fail with ("tls auth " + (tconn at "auth"))
+  end
+  let tone be pg_query with tconn, "SELECT 1"
+  if (cell0 with tone) != "1"
+    fail with "tls select"
+  end
+  pg_close with tconn
+  say "case tls scram-sha-256-plus"
+  let down be pg_open_ssl with "127.0.0.1", @@DOWN_PORT@@, user, db, secret, "require", "localhost", "@@TLS_CA@@"
+  if (down at "ok") == true
+    fail with "downgrade accepted"
+  end
+  if (find with (down at "why"), "auth downgrade") < 0
+    fail with ("downgrade " + (down at "why"))
+  end
+  say "case downgrade auth downgrade"
+  let over be pg_open with "127.0.0.1", @@OVER_PORT@@, user, db, secret
+  if (over at "ok") == false
+    fail with ("over open " + (over at "why"))
+  end
+  let obad be pg_query with (over at "conn"), "SELECT 1"
+  if (obad at "ok") == true
+    fail with "oversize accepted"
+  end
+  if (find with (obad at "why"), "oversize") < 0
+    fail with ("oversize " + (obad at "why"))
+  end
+  pg_close with (over at "conn")
+  say "case oversize oversize"
+  let trunc be pg_open with "127.0.0.1", @@TRUNC_PORT@@, user, db, secret
+  if (trunc at "ok") == false
+    fail with ("trunc open " + (trunc at "why"))
+  end
+  let tbad be pg_query with (trunc at "conn"), "SELECT 1"
+  if (tbad at "ok") == true
+    fail with "truncated accepted"
+  end
+  if (find with (tbad at "why"), "closed") < 0
+    fail with ("truncated " + (tbad at "why"))
+  end
+  say "case truncated closed"
+  say "PG16 TLS pass"
+  end
+end

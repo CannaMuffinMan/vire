@@ -1,0 +1,106 @@
+use "src/ws-client.vire"
+
+define fail with why
+  say "FAIL " + why
+  halt with 1
+end
+
+define take with alpha, h, tls, st
+  let fr be ws_read_frame with alpha, h, tls, (st at "buf")
+  if (fr at "bad") != ""
+    fail with (fr at "bad")
+  end
+  put (fr at "buf") into st at "buf"
+  return fr
+end
+
+define prove_echo with alpha, h, tls, st
+  if (ws_send with alpha, h, tls, 1, "hello-ws", 1) != 0
+    fail with "send"
+  end
+  let fr be take with alpha, h, tls, st
+  if (fr at "op") != 1
+    fail with "echo op"
+  end
+  if (fr at "pay") != "hello-ws"
+    fail with "echo pay"
+  end
+  say "echo hello-ws"
+end
+
+define prove_frag with alpha, h, tls, st
+  if (ws_send with alpha, h, tls, 1, "hel", 0) != 0
+    fail with "frag1"
+  end
+  if (ws_send with alpha, h, tls, 0, "lo", 1) != 0
+    fail with "frag2"
+  end
+  let fr be take with alpha, h, tls, st
+  if (fr at "pay") != "hello"
+    fail with "frag pay"
+  end
+  say "frag hello"
+end
+
+define prove_ping with alpha, h, tls, st
+  if (ws_send with alpha, h, tls, 9, "z", 1) != 0
+    fail with "ping"
+  end
+  let fr be take with alpha, h, tls, st
+  if (fr at "op") != 10
+    fail with "pong op"
+  end
+  if (fr at "pay") != "z"
+    fail with "pong pay"
+  end
+  say "pong z"
+end
+
+define prove_close with alpha, h, tls, st
+  if (ws_send with alpha, h, tls, 8, "", 1) != 0
+    fail with "close send"
+  end
+  let fr be take with alpha, h, tls, st
+  if (fr at "op") != 8
+    fail with "close op"
+  end
+  say "close ok"
+end
+
+define main
+  let mode be args at 0
+  let port be number with (args at 1)
+  let tls be number with (args at 2)
+  let name be "localhost"
+  let ca be ""
+  if tls == 1
+    let ca be args at 3
+  end
+  let alpha be ws_alpha
+  let h be ws_open with port, tls, name, ca
+  let hs be ws_handshake with h, tls
+  if (hs at "bad") != ""
+    fail with (hs at "bad")
+  end
+  if mode == "reject-mask"
+    let fr be ws_read_frame with alpha, h, tls, (hs at "buf")
+    if (fr at "bad") != "masked"
+      fail with ("want masked got " + (fr at "bad"))
+    end
+    say "reject masked-server"
+    halt with 0
+  end
+  if mode == "reject-huge"
+    let fr be ws_read_frame with alpha, h, tls, (hs at "buf")
+    if (fr at "bad") != "oversize"
+      fail with ("want oversize got " + (fr at "bad"))
+    end
+    say "reject oversize"
+    halt with 0
+  end
+  let st be {"buf": (hs at "buf")}
+  prove_echo with alpha, h, tls, st
+  prove_frag with alpha, h, tls, st
+  prove_ping with alpha, h, tls, st
+  prove_close with alpha, h, tls, st
+end

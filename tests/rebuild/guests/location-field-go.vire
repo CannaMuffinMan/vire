@@ -1,0 +1,19 @@
+define route with method, path, body
+  if path == "/a"
+    return "{\"status\":307,\"location\":\"/a\"}"
+  end
+  if path == "/reorder"
+    return "{\"location\":\"/zzzzzzzzzzzz\",\"status\":307}"
+  end
+  if path == "/space"
+    return " {\"status\":307,\"location\":\"/sop\"}"
+  end
+  if path == "/bare"
+    return "{\"status\":307}"
+  end
+  return "{\"ok\":false,\"status\":404}"
+end
+
+define main
+  listen with 0
+end

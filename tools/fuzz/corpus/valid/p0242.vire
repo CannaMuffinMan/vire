@@ -1,0 +1,7 @@
+define main
+  say "t2"
+  say "a" + "b"
+  say (length with "abcd")
+  say (3 + 5)
+  say ([1, 2] at 0)
+end

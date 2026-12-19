@@ -1,0 +1,6 @@
+define main
+  say "a" + "b"
+  say 15
+  say "t5"
+  say (6 + 1)
+end

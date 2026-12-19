@@ -1,0 +1,3 @@
+define main
+  say (7 + 8)
+end

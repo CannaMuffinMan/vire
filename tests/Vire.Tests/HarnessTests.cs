@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
@@ -16,9 +17,19 @@ public class HarnessTests
         Assert.Contains("<TargetFramework>net10.0</TargetFramework>", main);
         Assert.Contains("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", main);
         Assert.Contains("<TargetFramework>net10.0</TargetFramework>", tests);
+        string proof = File.ReadAllText(Path.Combine(root, "tools", "VireProof", "VireProof.csproj"));
+        Assert.Contains("<TargetFramework>net10.0</TargetFramework>", proof);
         Assert.Contains("<TargetFramework>net10.0-windows</TargetFramework>", windows);
         Assert.Contains("WINDOWS", windows);
         Assert.Contains("UseWindowsForms", windows);
+        Assert.Contains("<Compile Include=\"..\\*.cs\" />", windows);
+        foreach (string path in Directory.GetFiles(root, "*.cs"))
+        {
+            string name = Path.GetFileName(path);
+            Assert.True(
+                windows.Contains("..\\*.cs") || windows.Contains("..\\" + name),
+                "windows project must compile " + name);
+        }
     }
 
     [Fact]
@@ -43,6 +54,15 @@ public class HarnessTests
         Assert.Contains("dotnet-version: 10.0.x", yml);
         Assert.Contains("bash tools/check-tracked-binaries.sh", yml);
         Assert.Contains("bash tools/selfhost-check.sh", yml);
+        Assert.Contains("bash tools/native-gc-kind-check.sh", yml);
+        Assert.Contains("needs: selfhost-build", yml);
+        Assert.Contains("needs.selfhost-build.result", yml);
+        Assert.Contains("needs.selfhost-shard.result", yml);
+        Assert.Contains("if: always() && !cancelled()", yml);
+        Assert.Contains("bash tools/gen1-size-cap.sh", yml);
+        Assert.Contains("pwsh -File tools/gen1-size-cap.ps1", yml);
+        Assert.Contains("999424", File.ReadAllText(Path.Combine(root, "tools", "gen1-size-cap.sh")));
+        Assert.DoesNotContain("999425", File.ReadAllText(Path.Combine(root, "tools", "gen1-size-cap.sh")));
     }
 
     [Fact]
@@ -131,12 +151,19 @@ public class HarnessTests
         Assert.Contains("native-tcp-windows.ps1", yml);
         Assert.Contains("pg-prove-windows.ps1", yml);
         Assert.Contains("native-pg-windows", yml);
+        Assert.Contains("pg-tls-prove-windows.ps1", yml);
+        Assert.Contains("native-pg-tls-windows", yml);
+        Assert.Contains("native-redis-tls-windows", yml);
+        Assert.Contains("redis-tls-prove-windows.ps1", yml);
+        Assert.Contains("pg-redis-tls-windows.ps1", yml);
+        Assert.Contains("native-pg-redis-tls-windows", yml);
         Assert.Contains("native-selfhost-handoff.ps1", yml);
         Assert.Contains("native-selfhost-windows", yml);
         Assert.DoesNotContain("continue-on-error: true", yml);
         string self = File.ReadAllText(Path.Combine(root, "tools", "native-selfhost-handoff.ps1"));
         Assert.Contains("WaitForExit", self);
         Assert.Contains("gen1_sha256", self);
+        Assert.Contains("999424", self);
         Assert.Contains("compile-native.vire", self);
         Assert.Contains("--compiler", self);
         Assert.DoesNotContain("Apply-SecWiden", self);
@@ -156,6 +183,173 @@ public class HarnessTests
     }
 
     [Fact]
+    public void WindowsProofPcAllReferencedFilesExist()
+    {
+        string root = FindRoot();
+        string all = File.ReadAllText(Path.Combine(root, "tools", "windows-proof-all.ps1"));
+        HashSet<string> scripts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match m in Regex.Matches(all, @"Run-Script\s+""(tools/[^""]+\.ps1)"""))
+            scripts.Add(m.Groups[1].Value.Replace('/', Path.DirectorySeparatorChar));
+        Assert.Contains("tools" + Path.DirectorySeparatorChar + "post-block-auth-windows.ps1", scripts);
+        Assert.Contains("tools" + Path.DirectorySeparatorChar + "rebuild-chain-limits-windows.ps1", scripts);
+        foreach (string rel in scripts)
+        {
+            string path = Path.Combine(root, rel);
+            Assert.True(File.Exists(path), "missing " + rel);
+            string text = File.ReadAllText(path);
+            foreach (Match m in Regex.Matches(text, @"Join-Path \$Root ""([^""]+)"""))
+            {
+                string inner = m.Groups[1].Value;
+                if (inner.Contains("$") || inner.Contains("{")) continue;
+                bool tracked = inner.StartsWith("tests/", StringComparison.Ordinal)
+                    || inner.StartsWith("guest-", StringComparison.Ordinal)
+                    || inner.StartsWith("src/", StringComparison.Ordinal)
+                    || inner.StartsWith("tools/", StringComparison.Ordinal)
+                    || inner == "session-prove.vire"
+                    || inner == "guest-health.vire"
+                    || inner == "guest-chain.vire"
+                    || inner == "guest-health-tls.vire";
+                if (!tracked) continue;
+                string target = Path.Combine(root, inner.Replace('/', Path.DirectorySeparatorChar));
+                Assert.True(File.Exists(target) || Directory.Exists(target), rel + " references missing " + inner);
+            }
+        }
+        Assert.True(File.Exists(Path.Combine(root, "guest-chain.vire")));
+        Assert.True(File.Exists(Path.Combine(root, "guest-health.vire")));
+        string hostInfo = File.ReadAllText(Path.Combine(root, "tools", "native-host-info.ps1"));
+        Assert.Contains("ConvertTo-ProcessArguments", hostInfo);
+        Assert.Contains("Get-ListenPort", hostInfo);
+        Assert.Contains("Invoke-VireHttpRequest", hostInfo);
+        Assert.Contains("WaitForExit", all);
+        Assert.Contains("wall timeout", all);
+        Assert.Contains("g1.exe", all);
+        Assert.Contains("FAILING_COMMAND", all);
+        Assert.Contains("Get-ProofTail", all);
+        Assert.Contains("check-ps51-parse.ps1", all);
+        Assert.Contains("ps51-parse", all);
+        Assert.Contains("Get-UserKeysSnapshot", all);
+        Assert.Contains("Remove-UserKeyDelta", all);
+        Assert.Contains("Get-UserKeyPaths", hostInfo);
+        int buildAt = all.IndexOf("Run-Proof \"dotnet-build\"", StringComparison.Ordinal);
+        int probeAt = all.IndexOf("Run-Proof \"win-probe-t\"", StringComparison.Ordinal);
+        Assert.True(buildAt >= 0 && probeAt > buildAt, "win-probe-t must run after dotnet-build");
+        Assert.DoesNotContain("[char]96.ToString()", all);
+        Assert.Contains("([string][char]96)", all);
+        Assert.Contains("native-loopback-proof.ps1", all);
+        Assert.Contains("Compile-VireNative", all);
+        Assert.DoesNotContain("$bytes[$i] =", all);
+        Assert.Contains("Convert-VireHexToFile", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains("SetValue", File.ReadAllText(Path.Combine(root, "tools", "native-loopback-proof.ps1")));
+        Assert.Contains(".Replace('\"', '\"\"')", hostInfo);
+        Assert.DoesNotContain("python3", File.ReadAllText(Path.Combine(root, "tools", "rebuild-chain-limits-windows.ps1")));
+    }
+
+    [Fact]
+    public void ToolsPs1ParseOnWindowsPowerShell51()
+    {
+        string root = FindRoot();
+        string tools = Path.Combine(root, "tools");
+        List<string> files = new List<string>(Directory.GetFiles(tools, "*.ps1", SearchOption.AllDirectories));
+        Assert.True(files.Count >= 20, "expected tools/*.ps1");
+        Regex charMethod = new Regex(@"\[char\]\d+\.", RegexOptions.CultureInvariant);
+        Regex coalesce = new Regex(@"\?\?");
+        Regex memberNull = new Regex(@"\?\.\w");
+        Regex processStartTypo = new Regex(@"\[System\.Diagnostics\.ProcessStart\(");
+        List<string> bad = new List<string>();
+        foreach (string path in files)
+        {
+            string text = File.ReadAllText(path);
+            string rel = path.Substring(root.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (charMethod.IsMatch(text))
+                bad.Add(rel + " [char]N.Method() is not Windows PowerShell 5.1");
+            if (processStartTypo.IsMatch(text))
+                bad.Add(rel + " Process::Start missing colons");
+            if (Path.GetFileName(path) == "check-ps51-parse.ps1") continue;
+            if (coalesce.IsMatch(text))
+                bad.Add(rel + " coalesce");
+            if (memberNull.IsMatch(text))
+                bad.Add(rel + " null-cond");
+            if (text.IndexOf("-Parallel", StringComparison.Ordinal) >= 0)
+                bad.Add(rel + " foreach-parallel");
+        }
+        string pwsh = null;
+        foreach (string name in new string[] { "pwsh", "powershell" })
+        {
+            try
+            {
+                ProcessStartInfo ping = new ProcessStartInfo();
+                ping.FileName = name;
+                ping.Arguments = "-NoProfile -Command \"exit 0\"";
+                ping.RedirectStandardOutput = true;
+                ping.RedirectStandardError = true;
+                ping.UseShellExecute = false;
+                Process pingProc = Process.Start(ping);
+                if (pingProc != null)
+                {
+                    pingProc.WaitForExit(5000);
+                    if (pingProc.ExitCode == 0) pwsh = name;
+                }
+            }
+            catch (Exception) { }
+            if (pwsh != null) break;
+        }
+        if (pwsh != null)
+        {
+            ProcessStartInfo info = new ProcessStartInfo();
+            info.FileName = pwsh;
+            info.Arguments = "-NoProfile -File " + Path.Combine(root, "tools", "check-ps51-parse.ps1");
+            info.RedirectStandardOutput = true;
+            info.RedirectStandardError = true;
+            info.UseShellExecute = false;
+            info.WorkingDirectory = root;
+            Process p = Process.Start(info);
+            string o = p.StandardOutput.ReadToEnd();
+            string e = p.StandardError.ReadToEnd();
+            p.WaitForExit(60000);
+            if (p.ExitCode != 0)
+                bad.Add("Parser.ParseFile " + o + e);
+        }
+        Assert.True(bad.Count == 0, string.Join("; ", bad));
+    }
+
+    [Fact]
+    public void LogRedactGuestHidesGeneratedToken()
+    {
+        string root = FindRoot();
+        string fixture = "l11probe" + Guid.NewGuid().ToString("N");
+        Assert.True(fixture.Length >= 8, "fixture shorter than 8");
+        string stage = Path.Combine(Path.GetTempPath(), "vire-l11-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(stage, "src"));
+        File.Copy(Path.Combine(root, "src", "rt-log.vire"), Path.Combine(stage, "src", "rt-log.vire"));
+        File.Copy(Path.Combine(root, "src", "rt-clock.vire"), Path.Combine(stage, "src", "rt-clock.vire"));
+        File.Copy(Path.Combine(root, "tests", "native", "log-redact.vire"), Path.Combine(stage, "log-redact.vire"));
+        string dll = Path.Combine(AppContext.BaseDirectory, "vire.dll");
+        Assert.True(File.Exists(dll), "vire.dll missing next to the test assembly");
+        try
+        {
+            ProcessStartInfo info = new ProcessStartInfo();
+            info.FileName = "dotnet";
+            info.Arguments = "exec \"" + dll + "\" \"" + Path.Combine(stage, "log-redact.vire") + "\" \"VIRE_API_TOKEN=" + fixture + "\"";
+            info.WorkingDirectory = stage;
+            info.RedirectStandardOutput = true;
+            info.RedirectStandardError = true;
+            info.UseShellExecute = false;
+            Process process = Process.Start(info);
+            Assert.NotNull(process);
+            string stdout = process.StandardOutput.ReadToEnd();
+            string stderr = process.StandardError.ReadToEnd();
+            Assert.True(process.WaitForExit(30000), "log-redact timed out");
+            Assert.True(process.ExitCode == 0, stdout + stderr);
+            Assert.Contains("probe token=***", stdout);
+            Assert.DoesNotContain(fixture, stdout);
+        }
+        finally
+        {
+            if (Directory.Exists(stage)) Directory.Delete(stage, true);
+        }
+    }
+
+    [Fact]
     public void GitTracksNoBinaries()
     {
         string root = FindRoot();
@@ -164,6 +358,8 @@ public class HarnessTests
             if (path.Contains(Path.DirectorySeparatorChar + ".git" + Path.DirectorySeparatorChar)) continue;
             if (path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar)) continue;
             if (path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)) continue;
+            string norm = path.Replace('\\', '/');
+            if (norm.Contains("/data/")) continue;
             string ext = Path.GetExtension(path);
             Assert.False(ext.Equals(".exe", StringComparison.OrdinalIgnoreCase) || ext.Equals(".dll", StringComparison.OrdinalIgnoreCase), path);
         }

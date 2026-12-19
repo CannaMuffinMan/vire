@@ -1,0 +1,4 @@
+define main
+  say 2
+  say (1 * 2)
+end

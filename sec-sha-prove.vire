@@ -1,0 +1,43 @@
+use "src/sec-sha512.vire"
+
+define main
+  let empty be sha512_hex with []
+  if (empty at 0) != "ok"
+    say "empty FAIL"
+    halt with 1
+  end
+  if (empty at 1) != "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e"
+    say "empty FAIL"
+    say (empty at 1)
+    halt with 1
+  end
+  say "FIPS 180-4 empty PASS"
+
+  let abc be sha512_hex with [97, 98, 99]
+  if (abc at 1) != "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+    say "abc FAIL"
+    say (abc at 1)
+    halt with 1
+  end
+  say "FIPS 180-4 abc PASS"
+
+  let key be []
+  let i be 0
+  while i < 20
+    push with key, 11
+    let i be i + 1
+  end
+  let msg be [72, 105, 32, 84, 104, 101, 114, 101]
+  let mac be hmac_sha512_hex with key, msg
+  if (mac at 0) != "ok"
+    say "hmac FAIL"
+    halt with 1
+  end
+  if (mac at 1) != "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854"
+    say "hmac FAIL"
+    say (mac at 1)
+    halt with 1
+  end
+  say "RFC 4231 case 1 PASS"
+  say "SHA512 PROVE pass"
+end

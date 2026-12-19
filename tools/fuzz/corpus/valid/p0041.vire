@@ -1,0 +1,7 @@
+define main
+  say (1 * 2)
+  say (1 * 2)
+  say ([1, 2] at 0)
+  say "t9"
+  say 20
+end

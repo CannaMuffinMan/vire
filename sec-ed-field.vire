@@ -1,0 +1,45 @@
+use "src/sec-ed25519.vire"
+
+define main
+  let three be [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let five be [5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let prod be fe_mul with three, five
+  if (prod at 0) != 15
+    say "mul FAIL"
+    halt with 1
+  end
+  let neg be fe_sub with (fe_zero), (fe_one)
+  if (neg at 0) != 65516
+    say "sub FAIL"
+    halt with 1
+  end
+  if (neg at 15) != 32767
+    say "sub FAIL"
+    halt with 1
+  end
+  say "field PASS"
+
+  let one be sc_reduce with [1]
+  if (one at 0) != 1
+    say "reduce one FAIL"
+    halt with 1
+  end
+  let z be sc_reduce with (ed_store16 with (sc_L))
+  let i be 0
+  while i < 32
+    if (z at i) != 0
+      say "reduce L FAIL"
+      halt with 1
+    end
+    let i be i + 1
+  end
+  say "scalar PASS"
+
+  let inv be fe_inv with [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  let back be fe_mul with inv, [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  if (fe_eq with back, (fe_one)) != 1
+    say "inv FAIL"
+    halt with 1
+  end
+  say "inv PASS"
+end

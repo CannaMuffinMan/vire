@@ -1,0 +1,61 @@
+~ Guest getenv via iat_ev (GetEnvironmentVariableA / ELF envp). Missing key is empty.
+
+define emitEnv with image, fixes, labels
+  pin with labels, "rt_getenv", image
+  emitList with image, [85, 72, 137, 229, 72, 129, 236, 0, 34, 0, 0]
+  emitPop1 with image
+  emitList with image, [72, 131, 248, 2, 15, 133]
+  emitRel with image, fixes, "getenv_bad"
+  emitList with image, [72, 137, 85, 248, 72, 139, 10, 72, 129, 249]
+  emitU32 with image, 4095
+  emitJcc with image, fixes, 135, "getenv_name"
+  emitList with image, [72, 139, 69, 248, 72, 139, 8, 72, 141, 112, 8, 72, 141, 189]
+  emitU32 with image, 4294962944
+  pin with labels, "getenv_kcopy", image
+  emitList with image, [72, 133, 201, 15, 132]
+  emitRel with image, fixes, "getenv_knul"
+  emitList with image, [138, 6, 136, 7, 72, 255, 198, 72, 255, 199, 72, 255, 201, 233]
+  emitRel with image, fixes, "getenv_kcopy"
+  pin with labels, "getenv_knul", image
+  emitList with image, [198, 7, 0, 72, 141, 141]
+  emitU32 with image, 4294962944
+  emitList with image, [72, 141, 149]
+  emitU32 with image, 4294958848
+  emitList with image, [65, 184]
+  emitU32 with image, 4096
+  emitList with image, [255, 21]
+  emitRel with image, fixes, "iat_ev"
+  emitList with image, [133, 192, 15, 132]
+  emitRel with image, fixes, "getenv_empty"
+  emitList with image, [61]
+  emitU32 with image, 4096
+  emitJcc with image, fixes, 131, "getenv_big"
+  emitList with image, [137, 192, 72, 137, 69, 240, 72, 141, 72, 16]
+  emitJcc with image, fixes, 128, "getenv_empty"
+  emitCallTo with image, fixes, "rt_alloc"
+  emitLeaf with image
+  emitList with image, [72, 137, 69, 232, 72, 139, 85, 240, 72, 137, 16, 72, 141, 72, 8, 72, 141, 149]
+  emitU32 with image, 4294958848
+  emitList with image, [76, 139, 69, 240]
+  emitCallTo with image, fixes, "rt_memcpy"
+  emitList with image, [72, 139, 69, 232, 72, 139, 85, 240, 198, 68, 16, 8, 0, 72, 137, 194]
+  emitPushTag with image, 2
+  emitEpi with image
+  pin with labels, "getenv_empty", image
+  emitList with image, [185]
+  emitU32 with image, 16
+  emitCallTo with image, fixes, "rt_alloc"
+  emitLeaf with image
+  emitList with image, [72, 199, 0]
+  emitU32 with image, 0
+  emitList with image, [72, 137, 194]
+  emitPushTag with image, 2
+  emitEpi with image
+  pin with labels, "getenv_bad", image
+  emitFail with image, fixes, "msg_getenv"
+  pin with labels, "getenv_big", image
+  emitFail with image, fixes, "msg_getenv_big"
+  pin with labels, "getenv_name", image
+  emitFail with image, fixes, "msg_getenv_name"
+  return image
+end

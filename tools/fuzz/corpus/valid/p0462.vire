@@ -1,0 +1,5 @@
+define main
+  say (4 + 3)
+  say (text with 3)
+  say (text with 6)
+end

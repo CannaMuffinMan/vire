@@ -15,3 +15,4 @@ jobs:
       - run: dotnet build vire.csproj -c Release
       - run: pwsh -File tools/native-selfhost-handoff.ps1
       - run: pwsh -File tools/native-net-windows.ps1
+      - run: pwsh -File tools/native-dns-public-windows.ps1

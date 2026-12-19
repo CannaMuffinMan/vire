@@ -185,7 +185,7 @@ define proveN with fails
 end
 
 define proveSchema with fails
-  let healthRaw be ("{" + (jq with "ok") + ":true," + (jq with "service") + ":" + (jq with "fcgcpa") + "," + (jq with "payments") + ":false}")
+  let healthRaw be ("{" + (jq with "ok") + ":true," + (jq with "service") + ":" + (jq with "demo") + "," + (jq with "payments") + ":false}")
   let parsed be json_decode with healthRaw
   let fails be fails + (proveOk with "schema decode", parsed)
   let checked be schema_check with (parsed at 1), schema_health

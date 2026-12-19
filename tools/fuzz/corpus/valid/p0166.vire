@@ -1,0 +1,7 @@
+define main
+  say (text with 1)
+  say (length with "abcd")
+  say (1 * 2)
+  say (2 + 0)
+  say "t7"
+end

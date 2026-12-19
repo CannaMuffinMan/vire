@@ -1,0 +1,6 @@
+define main
+  say "t0"
+  say (length with "abcd")
+  say 20
+  say "a" + "b"
+end

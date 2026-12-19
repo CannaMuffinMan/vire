@@ -145,6 +145,116 @@ static class DualMode
         }
     }
 
+    public static string GitShortSha(string root)
+    {
+        ProcessStartInfo info = new ProcessStartInfo();
+        info.FileName = "git";
+        info.Arguments = "-C \"" + root + "\" rev-parse --short=7 HEAD";
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        info.UseShellExecute = false;
+        Process p = Process.Start(info);
+        string stdout = p.StandardOutput.ReadToEnd().Trim();
+        p.WaitForExit(15000);
+        if (stdout.Length < 7) return (stdout + "unknown").Substring(0, 7);
+        return stdout.Substring(0, 7);
+    }
+
+    public static void StampTlsPeBlob(string hexPath, string sha7)
+    {
+        string hex = File.ReadAllText(hexPath).Trim().Replace("\r", "").Replace("\n", "").Replace("\uFEFF", "");
+        byte[] blob = new byte[hex.Length / 2];
+        for (int i = 0; i < blob.Length; i++)
+            blob[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+        byte[] needle = Encoding.ASCII.GetBytes("tls_bld=");
+        int at = -1;
+        for (int i = 0; i + needle.Length <= blob.Length; i++)
+        {
+            bool ok = true;
+            for (int j = 0; j < needle.Length; j++)
+            {
+                if (blob[i + j] != needle[j]) { ok = false; break; }
+            }
+            if (ok) { at = i; break; }
+        }
+        Assert.True(at >= 0, "tls_bld= missing in " + hexPath);
+        byte[] sha = Encoding.ASCII.GetBytes(sha7);
+        for (int j = 0; j < 7; j++) blob[at + 8 + j] = sha[j];
+        blob[at + 15] = 10;
+        StringBuilder outHex = new StringBuilder(blob.Length * 2);
+        for (int i = 0; i < blob.Length; i++) outHex.Append(blob[i].ToString("x2"));
+        byte[] ascii = Encoding.ASCII.GetBytes(outHex.ToString());
+        File.WriteAllBytes(hexPath, ascii);
+    }
+
+    public static string ResolveCPython(string root)
+    {
+        string[][] tries = new string[][]
+        {
+            new string[] { "py", "-3" },
+            new string[] { "python" },
+            new string[] { "python3" }
+        };
+        StringBuilder log = new StringBuilder();
+        for (int t = 0; t < tries.Length; t++)
+        {
+            string file = tries[t][0];
+            string pre = tries[t].Length > 1 ? tries[t][1] + " " : "";
+            try
+            {
+                ProcessStartInfo info = new ProcessStartInfo();
+                info.FileName = file;
+                info.Arguments = pre + "--version";
+                info.RedirectStandardOutput = true;
+                info.RedirectStandardError = true;
+                info.UseShellExecute = false;
+                info.WorkingDirectory = root;
+                Process p = Process.Start(info);
+                string stdout = (p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd());
+                p.WaitForExit(15000);
+                string path = "";
+                try { path = p.StartInfo.FileName; } catch (Exception) { }
+                log.Append(file).Append(" ").Append(pre).Append("=> ").Append(stdout.Replace("\n", " ").Trim()).Append("; ");
+                if (p.ExitCode != 0) continue;
+                if (stdout.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (stdout.IndexOf("Python was not found", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (stdout.IndexOf("Python 3.", StringComparison.Ordinal) < 0) continue;
+                return pre.Length > 0 ? file + " " + tries[t][1] : file;
+            }
+            catch (Exception ex)
+            {
+                log.Append(file).Append(" ").Append(pre).Append("=> ").Append(ex.GetType().Name).Append("; ");
+            }
+        }
+        throw new InvalidOperationException("no CPython 3.x (tried py -3, python, python3; reject WindowsApps): " + log);
+    }
+
+    public static Proc RunCPython(string root, string scriptArgs)
+    {
+        string how = ResolveCPython(root);
+        ProcessStartInfo info = new ProcessStartInfo();
+        int sp = how.IndexOf(' ');
+        if (sp > 0)
+        {
+            info.FileName = how.Substring(0, sp);
+            info.Arguments = how.Substring(sp + 1) + " " + scriptArgs;
+        }
+        else
+        {
+            info.FileName = how;
+            info.Arguments = scriptArgs;
+        }
+        info.WorkingDirectory = root;
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        info.UseShellExecute = false;
+        Process p = Process.Start(info);
+        string stdout = p.StandardOutput.ReadToEnd();
+        string stderr = p.StandardError.ReadToEnd();
+        Assert.True(p.WaitForExit(60000), "python timed out");
+        return new Proc(p.ExitCode, stdout, stderr);
+    }
+
     public sealed class Proc
     {
         public int Code;

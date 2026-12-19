@@ -1,0 +1,4 @@
+define main
+  say (length with (getenv with "VIRE_API_TOKEN"))
+  say (length with (getenv with "VIRE_NO_SUCH_ENV_KEY"))
+end

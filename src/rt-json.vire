@@ -1,6 +1,6 @@
 ~ JSON decode/encode for API guests. Same source on host interpreter and
 ~ native gen1 PE (no kind). Caps stay 100000 / 1e6 / depth 16
-~ (stricter than host parse 256 so FCG routes fail with schema_check).
+~ (stricter than host parse 256 so unknown routes fail with schema_check).
 ~
 ~ Numbers: JSON integers in 0..2147483647, or negative with the same
 ~ magnitude, become Vire whole numbers. -0 becomes 0. Any fraction,
@@ -127,19 +127,6 @@ define json_skip with cur
   end
   put i into cur at "i"
   return cur
-end
-
-define json_need with cur, mark
-  json_skip with cur
-  let i be cur at "i"
-  if i >= (cur at "n")
-    return json_mark with cur, "ended early"
-  end
-  if ((cur at "s") at i) != mark
-    return json_mark with cur, "expected mark"
-  end
-  put (i + 1) into cur at "i"
-  return mark
 end
 
 define json_read_hex4 with cur
