@@ -56,4 +56,4 @@ Host and Linux gen1 both run the SHA-512, guard, Ed25519, and content-addressing
 
 The SCRAM nonce is unique per call on one machine and is not a CSPRNG. Host code that needs unpredictable bytes should call `os_random`. Native Postgres cannot call `os_random` until the image has room for that builtin.
 
-`log_redact` still misses `_key` and `_nonce`. That file is left for the log-redaction change already in flight. Callers that must hide those names should use `sec_redact`.
+`log_redact` in the landed `src/rt-log.vire` still misses `_key` and `_nonce`. Callers that must hide those names should use `sec_redact`.
