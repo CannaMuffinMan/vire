@@ -68,7 +68,7 @@ run_host sec-sha-prove.vire "SHA512 PROVE pass"
 run_host sec-guard-prove.vire "GUARD PROVE pass"
 run_host sec-ed-prove.vire "ED25519 PROVE pass"
 run_host sec-cid-prove.vire "CID PROVE pass"
-run_host sec-os-prove.vire "OS RANDOM pass"
+run_host samples/sec-os-prove.vire "OS RANDOM pass"
 unset VIRE_BUDGET || true
 run_elf sec-sha "SHA512 PROVE pass" src/sec-sha512.vire sec-sha-prove.vire
 run_elf sec-guard "GUARD PROVE pass" src/sec-guard.vire sec-guard-prove.vire

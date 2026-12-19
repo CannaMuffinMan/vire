@@ -1,6 +1,6 @@
 # Historical notes (archived)
 
-This file keeps closed-out handoff, phase, performance, and audit notes so they are not lost when the root copies were removed. Live status lives in `CHANGELOG.md`, `NATIVE-COMPILER.md`, `SECURITY.md`, and `FINDINGS-LEDGER.md`. The nightly fuzz schedule is `.github/workflows/fuzz.yml`. `FUZZ-CAMPAIGN.md` records an earlier campaign. Caps in these logs (arena 33554432, list 100000, steps 5000000) were never raised.
+This file keeps closed-out handoff, phase, performance, and audit notes so they are not lost when the root copies were removed. Live status lives in `CHANGELOG.md`, `NATIVE-COMPILER.md`, `SECURITY.md`, and `docs/FINDINGS-LEDGER.md`. The nightly fuzz schedule is `.github/workflows/fuzz.yml`. `docs/FUZZ-CAMPAIGN.md` records an earlier campaign. Caps in these logs (arena 33554432, list 100000, steps 5000000) were never raised.
 
 
 ---
@@ -248,7 +248,7 @@ Deterministic seeded fuzz runs inside ordinary `dotnet test` (`FuzzTests`, 400 i
 | `.vc` loader decrypted then `Json.Read` + unchecked casts. Sealed JSON that was not a funcs table threw `InvalidCastException` (exit 3) instead of a Vire error. | Internal error / could look like a crash | `CompiledProgram.LoadFuncs` validates shape; JSON errors become `compiled file is damaged` | `FuzzRegressionTests.SealedGarbageJsonDoesNotRunAndDoesNotCrash` |
 | `Json.Read` had a depth cap but no input size cap. | Unbounded allocation on a huge string | Refuse inputs longer than 1,000,000 characters | `FuzzRegressionTests.JsonOverSizeLimitIsRefused` |
 
-Campaign expansion (grammar-aware frontend, builtins, GC pressure, path bind, native PE, nightly+Windows) is documented in `FUZZ-CAMPAIGN.md` and does not replace this Track D log.
+Campaign expansion (grammar-aware frontend, builtins, GC pressure, path bind, native PE, nightly+Windows) is documented in `docs/FUZZ-CAMPAIGN.md` and does not replace this Track D log.
 
 Listen request parsing is now `HttpWire` (header block 16 KB, request line 8 KB, body 1 MB, no chunked). Fuzz covers truncated, oversized, and malformed request lines/headers/bodies. AES-256-GCM still fail-closes on truncate/flip/forge (`SealTests` plus `FuzzTests.SealLoaderSeededFuzzRejectsAndFailsClosed`).
 

@@ -34,7 +34,7 @@ Related, also leave alone:
 | `src/rt-more.vire:1876-1940` | 2000000 | `msg_bigtxt` | `rt_write` — same as host compiler `textCap` (`Vire.cs:408`) |
 | `src/rt-more.vire:2066` | 2000000 | `msg_oom` | `rt_hex` output length (2× bytes) — host `HexBytes` allows up to 1000000 **bytes** (`Vire.cs:2908`) |
 
-FIPS 1M SHA (`crypto-mb.vire` / `tests/native/million-hash.vire`) builds a 1_000_000-byte text by doubling **without** crossing 1_000_000, then `hash`. Host and native PE both print `cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0`. A doubled 524288+524288 (=1048576) cat still fails on **both** with `text is too large to write`; that is the guarded guest `MaxText`, not a PE-only bug.
+FIPS 1M SHA (`samples/crypto-mb.vire` / `tests/native/million-hash.vire`) builds a 1_000_000-byte text by doubling **without** crossing 1_000_000, then `hash`. Host and native PE both print `cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0`. A doubled 524288+524288 (=1048576) cat still fails on **both** with `text is too large to write`; that is the guarded guest `MaxText`, not a PE-only bug.
 
 `compile-native.vire` writes the image with builtin `hex` + `write`, not `hexOf`/`join`. Selfhost hex (~753664 chars) fits both 1e6 join and 2e6 write.
 

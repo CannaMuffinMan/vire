@@ -8,7 +8,7 @@ $env:VIRE_BUDGET = "5000000"
 $env:VIRE_HEADLESS = "1"
 $Data = Join-Path $Root "data"
 New-Item -ItemType Directory -Force -Path $Data | Out-Null
-Copy-Item (Join-Path $Root "guest-hello.vire") (Join-Path $Data "guest-hello.vire") -Force
+Copy-Item (Join-Path $Root "samples/guest-hello.vire") (Join-Path $Data "guest-hello.vire") -Force
 $VireDll = Join-Path $Root "bin/Release/net10.0/vire.dll"
 if (-not (Test-Path $VireDll)) { throw "missing $VireDll" }
 $outFile = Join-Path $Data "guest-hello.handoff.out.txt"

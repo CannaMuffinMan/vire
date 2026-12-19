@@ -10,7 +10,7 @@ public class HeadlessWindowTests
     public void HeadlessShowFinishesWorkSampleAndPrintsALine()
     {
         string root = DualMode.FindRoot();
-        DualMode.Proc proc = RunHeadless(root, new string[] { "work.vire" }, root);
+        DualMode.Proc proc = RunHeadless(root, new string[] { "samples/work.vire" }, root);
         Assert.Equal(0, proc.Code);
         Assert.Contains("Write Vire — done", DualMode.Norm(proc.Out));
         Assert.DoesNotContain("0 close", DualMode.Norm(proc.Out));

@@ -1,6 +1,6 @@
 {
   "id": "chain-remainder",
-  "source": "guest-chain.vire segment rotate, tamper, and full-chain cases. Proof matches the host hash of [index, previous, text].",
+  "source": "samples/guest-chain.vire segment rotate, tamper, and full-chain cases. Proof matches the host hash of [index, previous, text].",
   "cases": [
     {
       "name": "post_block_tamper_503",

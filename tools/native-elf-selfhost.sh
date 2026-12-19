@@ -12,7 +12,7 @@ echo "pass_after_sha $AFTER_SHA"
 bash "$ROOT/tools/stage-compiler-src.sh"
 dotnet build vire.csproj -c Release --nologo
 mkdir -p data
-cp guest-hello.vire data/guest-hello.vire
+cp samples/guest-hello.vire data/guest-hello.vire
 
 hex_to_bin() {
   python3 - "$1" "$2" <<'PY'

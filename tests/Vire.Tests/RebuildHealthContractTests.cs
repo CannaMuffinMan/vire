@@ -8,7 +8,7 @@ public class RebuildHealthContractTests
     public void RecordedListenHealthMatchesGuestSource()
     {
         string root = DualMode.FindRoot();
-        string guest = File.ReadAllText(Path.Combine(root, "guest-health.vire"));
+        string guest = File.ReadAllText(Path.Combine(root, "samples/guest-health.vire"));
         string fail = File.ReadAllText(Path.Combine(root, "tests", "rebuild", "fail-before-health.vire"));
         string net = File.ReadAllText(Path.Combine(root, "src", "rt-net.vire"));
         Assert.Contains("rt_net_statusof", net);

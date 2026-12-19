@@ -68,7 +68,7 @@ fi
 
 bash "$ROOT/tools/stage-compiler-src.sh"
 mkdir -p "$ROOT/data"
-cp "$ROOT/guest-hello.vire" "$ROOT/data/guest-hello.vire"
+cp "$ROOT/samples/guest-hello.vire" "$ROOT/data/guest-hello.vire"
 
 WORKDIR="$(mktemp -d)"
 cleanup() { "$RM" -rf "$WORKDIR"; }

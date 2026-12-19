@@ -14,7 +14,7 @@ $After = (git rev-parse HEAD).Trim()
 Write-Host "pass_after_sha $After"
 $Data = Join-Path $Root "data"
 $gen1 = Ensure-VireGen1 $Root
-$vire = Get-Content -Raw -LiteralPath (Join-Path $Root "guest-chain.vire")
+$vire = Get-Content -Raw -LiteralPath (Join-Path $Root "samples/guest-chain.vire")
 $vire = $vire.Replace("listen with 18080", "listen with 0")
 $utf8nb = New-Object System.Text.UTF8Encoding $false
 [IO.File]::WriteAllText((Join-Path $Data "block-auth.vire"), $vire, $utf8nb)

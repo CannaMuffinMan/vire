@@ -72,7 +72,7 @@ public class NativeNetTests
         Assert.Contains("openNetImage", pe);
         Assert.Contains("let buf be emitU8 with buf, (codeOf with (raw at i))", pe);
         Assert.DoesNotContain("let buf be emitU8 with buf, (ord with (raw at i))", pe);
-        string guest = File.ReadAllText(Path.Combine(root, "guest-health.vire"));
+        string guest = File.ReadAllText(Path.Combine(root, "samples/guest-health.vire"));
         Assert.Contains("path == \"/health\"", guest);
         Assert.Contains("path == \"/api/health\"", guest);
         Assert.Contains("service", guest);
@@ -215,7 +215,7 @@ public class NativeNetTests
         Directory.CreateDirectory(work);
         try
         {
-            File.Copy(Path.Combine(root, "guest-health.vire"), Path.Combine(work, "guest-health.vire"));
+            File.Copy(Path.Combine(root, "samples", "guest-health.vire"), Path.Combine(work, "guest-health.vire"));
             string srcRel = ("data/native-net/" + Path.GetFileName(work) + "/guest-health.vire").Replace('\\', '/');
             string hexRel = ("data/native-net/" + Path.GetFileName(work) + "/guest-health.hex").Replace('\\', '/');
             DualMode.Proc compiled = DualMode.RunVire(root, new string[] { "compile-native.vire", srcRel, hexRel }, root);

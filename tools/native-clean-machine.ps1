@@ -60,7 +60,7 @@ foreach ($leaf in @(
         Copy-Item $from (Join-Path $Src $leaf) -Force
     }
 }
-Copy-Item (Join-Path $Root "guest-hello.vire") (Join-Path $Data "guest-hello.vire") -Force
+Copy-Item (Join-Path $Root "samples/guest-hello.vire") (Join-Path $Data "guest-hello.vire") -Force
 
 $Work = Join-Path ([IO.Path]::GetTempPath()) ("vire-clean-" + [IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Force -Path (Join-Path $Work "data/src") | Out-Null

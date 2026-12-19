@@ -9,6 +9,6 @@ The gen1 = gen2 identical-binary self-host proof is done. The native compiler co
 
 The rule stays the same: no merge without proof on real machines. Do not reopen self-host as a feature lane.
 
-The Nov 5 work log, Phase 0 close-out map, Track D fuzz log, Windows handoff, integrate-38 notes, emit/compile probe timings, and the dedicated security-audit writeup are archived in [docs/history.md](docs/history.md). Live security evidence is [FINDINGS-LEDGER.md](FINDINGS-LEDGER.md). Live fuzz campaign notes are [FUZZ-CAMPAIGN.md](FUZZ-CAMPAIGN.md).
+The Nov 5 work log, Phase 0 close-out map, Track D fuzz log, Windows handoff, integrate-38 notes, emit/compile probe timings, and the dedicated security-audit writeup are archived in [docs/history.md](docs/history.md). Live security evidence is [docs/FINDINGS-LEDGER.md](docs/FINDINGS-LEDGER.md). Live fuzz campaign notes are [docs/FUZZ-CAMPAIGN.md](docs/FUZZ-CAMPAIGN.md).
 
 Caps unchanged: native arena 33554432, host list 100000, compiler itemCap 1e6, steps 5000000.

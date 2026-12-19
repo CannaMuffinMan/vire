@@ -37,7 +37,7 @@ foreach ($blob in @(
 )) {
     Copy-Item (Join-Path $Root "src/$blob") (Join-Path $Src $blob) -Force
 }
-Copy-Item (Join-Path $Root "guest-hello.vire") (Join-Path $Data "guest-hello.vire") -Force
+Copy-Item (Join-Path $Root "samples/guest-hello.vire") (Join-Path $Data "guest-hello.vire") -Force
 
 $gen1Hex = Join-Path $Data "win-gen1.hex"
 $gen1Exe = Join-Path $Data "win-gen1.exe"

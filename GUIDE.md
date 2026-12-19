@@ -37,10 +37,10 @@ end
 Run the interpreter from the program folder:
 
 ```text
-dotnet run -c Release -- count.vire
+dotnet run -c Release -- samples/count.vire
 ```
 
-Or use a published interpreter from GitHub Actions artifacts. On Linux, run `vire count.vire`. On Windows, run `vire.exe count.vire`.
+Or use a published interpreter from GitHub Actions artifacts. On Linux, run `vire samples/count.vire`. On Windows, run `vire.exe samples/count.vire`. The program folder is `samples/`, so `data/` and `site/` for that run are `samples/data/` and `samples/site/`.
 
 If `main` is missing, Vire stops before running anything.
 
@@ -258,7 +258,7 @@ end
 
 ## 11. Step by step: a window
 
-`work.vire` is the sample application. It does not use another programming language.
+`samples/work.vire` is the sample application. It does not use another programming language.
 
 ```vire
 define save_note
@@ -286,34 +286,34 @@ end
 8. `sheet with 420, 260` adds a white drawing surface.
 9. `ink with 176, 98, 58` chooses the color for later drawing. The numbers run from 0 to 255.
 10. `fill` paints a rectangle. `stroke` paints a line. `dot with x, y, 6` paints a circle.
-11. `watch with "tapped"` calls that definition with the click's x and y. The definition draws by calling `ink` and `dot` again. `board.vire` is that program.
+11. `watch with "tapped"` calls that definition with the click's x and y. The definition draws by calling `ink` and `dot` again. `samples/board.vire` is that program.
 
-Start a window program with `term` when it should run in the terminal instead of a desktop window. The same `open`, `line`, `field`, `button`, `sheet`, `ink`, `fill`, `stroke`, `dot`, and `show` words apply. Without `term`, Windows opens a desktop window. `term.vire` is the terminal sample. `screen` returns the lines added so far.
+Start a window program with `term` when it should run in the terminal instead of a desktop window. The same `open`, `line`, `field`, `button`, `sheet`, `ink`, `fill`, `stroke`, `dot`, and `show` words apply. Without `term`, Windows opens a desktop window. `samples/term.vire` is the terminal sample. `screen` returns the lines added so far.
 
 `marks` returns the sheet's drawings as a list of maps, without `show`. `picture` in `checks/core.vire` checks that list. A build of the interpreter without a desktop window still runs that check.
 
-Run the published interpreter with `vire.exe work.vire`. Type in the box, press Save, and look at `data/note.txt`.
+Run the published interpreter with `vire.exe samples/work.vire`. Type in the box, press Save, and look at `samples/data/note.txt`.
 
 ## 12. Step by step: a local site
 
 Vire writes the browser files into `site/`. Browsers read HTML, CSS, and JavaScript, so those files are the output. The program that creates them is Vire. HTTP serving is `listen`. There is no `serve` builtin.
 
-`vault.vire` is the one-shot local experiment:
+`samples/vault.vire` is the one-shot local experiment:
 
-1. Run the interpreter with `dotnet run -c Release -- vault.vire`.
+1. Run the interpreter with `dotnet run -c Release -- samples/vault.vire`.
 2. It lists `site/videos` with `files`, keeps names that end in `.mp4`, `.webm`, or `.ogv`, and writes `site/catalog.json`.
 3. It writes `site/index.html`, `site/vault.css`, and `site/vault.js`. The page has a player, a playlist, and a search box. The script loads the catalog and points the player at `videos/` plus the file name.
 4. It also writes a branching story (`site/story.html`, `site/story.json`) that remembers the last room in the browser, and a dashboard (`site/dash.html`, `site/data.json`) that loads its numbers with `fetch`.
-5. Run the interpreter with `dotnet run -c Release -- serve.vire`. That file calls `listen`, which binds `127.0.0.1` on an OS-assigned port and serves GET and HEAD of `site/`. Or put any static server in front of `site/` behind a reverse proxy.
+5. Run the interpreter with `dotnet run -c Release -- samples/serve.vire`. That file calls `listen`, which binds `127.0.0.1` on an OS-assigned port and serves GET and HEAD of `site/` next to the program (`samples/site/`). Or put any static server in front of that folder behind a reverse proxy.
 6. Press Ctrl+C to stop the listener.
 
-Put real clips in `site/videos`, run `vault.vire` again, and the playlist matches the folder. `listen` allows `.html`, `.css`, `.js`, `.svg`, `.json`, `.txt`, `.mp4`, `.webm`, and `.ogv`. Video files may be up to 512 MB and are read from disk in pieces. A valid `Range` on video returns 206; an invalid range returns 416. Other files stay at 1 MB. There is no directory listing. A symlink, a `..` path, or a `.vire` source request returns 404. Responses include `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'self'`. The listener binds `127.0.0.1` unless you set the public bind in section 14. There is no access key in the URL, no cookie gate, and no `/inbox` write. `fetch` and `post` refuse localhost and private network addresses. `read`, `write`, `append`, `copy`, `erase`, `files`, and `folders` work only in `data` and `site`. A link or junction in the folder is refused. `..` is refused. The port must be from 1024 through 65535, or `0` so the OS assigns one.
+Put real clips in `samples/site/videos`, run `samples/vault.vire` again, and the playlist matches the folder. `listen` allows `.html`, `.css`, `.js`, `.svg`, `.json`, `.txt`, `.mp4`, `.webm`, and `.ogv`. Video files may be up to 512 MB and are read from disk in pieces. A valid `Range` on video returns 206; an invalid range returns 416. Other files stay at 1 MB. There is no directory listing. A symlink, a `..` path, or a `.vire` source request returns 404. Responses include `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'self'`. The listener binds `127.0.0.1` unless you set the public bind in section 14. There is no access key in the URL, no cookie gate, and no `/inbox` write. `fetch` and `post` refuse localhost and private network addresses. `read`, `write`, `append`, `copy`, `erase`, `files`, and `folders` work only in `data` and `site`. A link or junction in the folder is refused. `..` is refused. The port must be from 1024 through 65535, or `0` so the OS assigns one.
 
 The window in section 11 stays inside Vire. The site path is for a browser.
 
 ## 13. Use cases
 
-1. Print a sequence or a total, as `count.vire` does.
+1. Print a sequence or a total, as `samples/count.vire` does.
 2. Convert units in a definition that takes a number and returns a number.
 3. Ask a question in the terminal and branch with `if`.
 4. Keep records in a map and look them up with `at`.
@@ -322,10 +322,10 @@ The window in section 11 stays inside Vire. The site path is for a browser.
 7. Save a note with `write` and load it with `read`.
 8. Share helpers through `need` and `deps/<name>/lib.vire`.
 9. Catch a bad conversion with `try` and `miss`.
-10. Open a small desktop tool with `open`, `field`, `button`, and `show`, as `work.vire` does.
+10. Open a small desktop tool with `open`, `field`, `button`, and `show`, as `samples/work.vire` does.
 11. Save a list of records as JSON, then build a page from those records.
-12. Write that page into `site/`, then open it with `listen` (see `serve.vire`) or any static server behind a reverse proxy.
-13. Build a private media vault, a branching story, and a dashboard in one run with `vault.vire`, then open `site/` through `listen`.
+12. Write that page into `site/`, then open it with `listen` (see `samples/serve.vire`) or any static server behind a reverse proxy.
+13. Build a private media vault, a branching story, and a dashboard in one run with `samples/vault.vire`, then open `samples/site/` through `listen`.
 14. Run the small systems under `systems/`. `tests.vire` runs every `.vire` file in that folder, so a new file there is part of the suite. `optional/live.vire` reads a public block and a public page, and it is not part of that scan.
 
 ## 14. Security

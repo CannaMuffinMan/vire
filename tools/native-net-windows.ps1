@@ -19,7 +19,7 @@ function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
     [System.IO.File]::WriteAllBytes($ExePath, $bytes)
 }
 
-Copy-Item (Join-Path $Root "guest-health.vire") (Join-Path $Data "guest-health.vire") -Force
+Copy-Item (Join-Path $Root "samples/guest-health.vire") (Join-Path $Data "guest-health.vire") -Force
 $gen1 = Join-Path $Data "gen1.exe"
 if (-not (Test-Path $gen1)) { throw "missing gen1.exe; run native-selfhost-handoff.ps1 first" }
 
@@ -104,7 +104,7 @@ Write-Output "health_pe_iat ws2_32.dll WSAStartup (no LoadLibraryA/GetProcAddres
 Write-Output "health_pe_hu_frame jump+needles present"
 
 $helloSrc = Join-Path $Data "guest-hello.vire"
-if (-not (Test-Path $helloSrc)) { Copy-Item (Join-Path $Root "guest-hello.vire") $helloSrc -Force }
+if (-not (Test-Path $helloSrc)) { Copy-Item (Join-Path $Root "samples/guest-hello.vire") $helloSrc -Force }
 $helloHex = Join-Path $Data "iat-hello.hex"
 $helloExe = Join-Path $Data "iat-hello.exe"
 if (Test-Path $helloHex) { Remove-Item -Force $helloHex }
@@ -280,7 +280,7 @@ if ($health -match "(?i)set-cookie") { throw "unexpected set-cookie" }
 Write-Output "contract_health_status 200"
 Write-Output "contract_health_content_type application/json"
 Write-Output "contract_health_body $healthBody"
-Write-Output "contract_source guest-health.vire GET /health"
+Write-Output "contract_source samples/guest-health.vire GET /health"
 
 $apiReq = [System.Text.Encoding]::ASCII.GetBytes("GET /api/health HTTP/1.1`r`nHost: 127.0.0.1`r`n`r`n")
 $apiBytes = Send-RawBytes $port $apiReq

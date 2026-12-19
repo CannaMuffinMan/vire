@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # FAIL_BEFORE compiles tests/rebuild/fail-before-health.vire and requires mismatch.
-# PASS_AFTER compiles guest-health.vire, runs host + native, requires contract match
+# PASS_AFTER compiles samples/guest-health.vire, runs host + native, requires contract match
 # and host vs native equality (status, named headers, body).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,7 +14,7 @@ AFTER_SHA="$(git rev-parse HEAD)"
 BASE_SHA="$(git rev-parse cursor/rebuild-go-sidecar-health-758b 2>/dev/null || git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)"
 CONTRACT_DIR="$ROOT/tests/rebuild/contracts"
 FAIL_SRC="$ROOT/tests/rebuild/fail-before-health.vire"
-GOOD_SRC="$ROOT/guest-health.vire"
+GOOD_SRC="$ROOT/samples/guest-health.vire"
 VIRE_DLL="$ROOT/bin/Release/net10.0/vire.dll"
 
 shopt -s nullglob
@@ -258,14 +258,14 @@ if [[ "$FCODE" -ne 2 ]]; then
 fi
 echo "FAIL_BEFORE at $BASE_SHA contract mismatch as required"
 
-echo "PASS_AFTER compile guest-health.vire"
+echo "PASS_AFTER compile samples/guest-health.vire"
 compile_listen_guest "$GOOD_SRC" "rebuild-health"
 ids="$(run_cmd rebuild-health "./data/rebuild-health.elf")"
 GPID="${ids%% *}"
 GPORT="${ids##* }"
 echo "native_listen 127.0.0.1:$GPORT"
 
-echo "PASS_AFTER host listen guest-health.vire"
+echo "PASS_AFTER host listen samples/guest-health.vire"
 ids="$(run_cmd rebuild-host dotnet exec "$VIRE_DLL" "data/rebuild-health.vire")"
 HPID="${ids%% *}"
 HPORT="${ids##* }"

@@ -37,7 +37,7 @@ Plan S7 at `7c7c8ea` on local GrokBuild: `gen1_host` hit 420 s at `total_steps=2
 
 Measured 2026-12-05 at `36598e222e95f66ec0e6db120b5f762182b15595`. Release `vire.dll`, SDK 10.0.404, `VIRE_HEADLESS=1`, `VIRE_DEBUGGER` unset, 4 cores. Load average 0.30 to 0.40. `break_probes=0` on every run.
 
-Probe is host `--compiler` compile of `probe-host-compile.vire` (tiny guest, no net). Five runs at the commit SHA:
+Probe is host `--compiler` compile of `samples/probe-host-compile.vire` (tiny guest, no net). `tools/s7-steps.sh` copies it to `data/probe-host-compile.vire` before compile. Five runs at the commit SHA:
 
 Median 6170.404 steps/s (range 5841.720 to 7186.282). `total_steps` 4330 on every run. Median wall 0.702 s. The spread is wall noise on a sub-second job.
 

@@ -1,4 +1,4 @@
-# Runs site-pages.vire and fails unless both HTML pages were written.
+# Runs samples/site-pages.vire and fails unless both HTML pages were written.
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
 $Root = Split-Path -Parent $PSScriptRoot
@@ -15,18 +15,18 @@ if (-not (Test-Path -LiteralPath $Dll)) {
     exit 1
 }
 
-$index = Join-Path $Root "site/index.html"
-$other = Join-Path $Root "site/other.html"
+$index = Join-Path $Root "samples/site/index.html"
+$other = Join-Path $Root "samples/site/other.html"
 foreach ($path in @($index, $other)) {
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
 }
 
-Write-Output "dotnet exec bin/Release/net10.0/vire.dll site-pages.vire"
-$out = & dotnet exec $Dll "site-pages.vire" 2>&1
+Write-Output "dotnet exec bin/Release/net10.0/vire.dll samples/site-pages.vire"
+$out = & dotnet exec $Dll "samples/site-pages.vire" 2>&1
 $code = $LASTEXITCODE
 $out | ForEach-Object { Write-Output $_ }
 if ($code -ne 0) {
-    Write-Error "site-pages.vire exited $code"
+    Write-Error "samples/site-pages.vire exited $code"
     exit 1
 }
 

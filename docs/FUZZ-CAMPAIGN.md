@@ -11,7 +11,7 @@ Hard caps asserted unchanged: native arena **32MB** (`33554432`), guest list **1
 | `tests/Vire.Tests/FuzzTests.cs` | Track D seeded LCG (`seed 20261030`): lexer/parser, seal loader, JSON, HTTP listen parse |
 | `tests/Vire.Tests/FuzzRegressionTests.cs` | Nested blocks, JSON size, sealed garbage `.vc` |
 | `tests/fuzz/corpus/` | Text seeds (`*.vire`, `*.json`, `http-*.txt`) |
-| `tests/crash/`, `tests/conformance/`, `tests/native/`, `samples/`, `greet.vire`, `guest-*.vire` | Grammar-aware mutation parents |
+| `tests/crash/`, `tests/conformance/`, `tests/native/`, `samples/` (including `greet.vire` and `guest-*.vire`) | Grammar-aware mutation parents |
 | `docs/history.md` (Track D log) / `tools/fuzz-long.sh` / `.github/workflows/fuzz.yml` | Existing nightly 20k-iter job |
 
 New grammar seeds: `tests/fuzz/corpus/grammar-builtins.vire`, `grammar-lists.vire`.

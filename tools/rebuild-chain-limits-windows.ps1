@@ -57,7 +57,7 @@ function Wait-Listen([string]$OutPath) {
 Write-Host "FAIL_BEFORE sha $FailBefore (PR #112 tip: GET /chain + bounded POST /block)"
 Write-Host "PASS_AFTER sha $After"
 Write-Host "caps stay arena 33554432 / list 100000 / steps 5000000"
-Write-Host "Windows proof PC PE: compile fail-before-chain-remainder.vire then guest-chain.vire"
+Write-Host "Windows proof PC PE: compile fail-before-chain-remainder.vire then samples/guest-chain.vire"
 
 $failExe = Compile-Guest (Join-Path $Root "tests/rebuild/fail-before-chain-remainder.vire") "rebuild-chain-limits-fail-pe"
 $failOut = Join-Path $Data "rebuild-chain-limits-fail-pe.out"
@@ -74,7 +74,7 @@ try {
 }
 Write-Host "FAIL_BEFORE at $FailBefore remainder mismatch as required"
 
-$chainExe = Compile-Guest (Join-Path $Root "guest-chain.vire") "rebuild-chain-limits-pe"
+$chainExe = Compile-Guest (Join-Path $Root "samples/guest-chain.vire") "rebuild-chain-limits-pe"
 $chainOut = Join-Path $Data "rebuild-chain-limits-pe.out"
 if (Test-Path $chainOut) { Remove-Item -Force $chainOut }
 $cp = Start-Process -FilePath $chainExe -WorkingDirectory $Root -NoNewWindow -RedirectStandardOutput $chainOut -PassThru
@@ -89,7 +89,7 @@ try {
 
 $hostSrc = Join-Path $Root "rebuild-chain-limits-run.vire"
 if (-not (Test-Path $hostSrc)) {
-    $text = (Get-Content -Raw (Join-Path $Root "guest-chain.vire")).Replace("listen with 18080", "listen with 0")
+    $text = (Get-Content -Raw (Join-Path $Root "samples/guest-chain.vire")).Replace("listen with 18080", "listen with 0")
     Set-Content -LiteralPath $hostSrc -Value $text -NoNewline
 }
 $hostOut = Join-Path $Data "rebuild-chain-limits-host.out"

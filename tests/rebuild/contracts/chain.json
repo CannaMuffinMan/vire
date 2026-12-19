@@ -1,6 +1,6 @@
 {
   "id": "chain",
-  "source": "In-tree guest-chain.vire GET /chain and POST /block. Proof is hash of [index, previous, text]. Malformed POST bodies fail closed.",
+  "source": "In-tree samples/guest-chain.vire GET /chain and POST /block. Proof is hash of [index, previous, text]. Malformed POST bodies fail closed.",
   "headers_that_matter": [
     "content-type",
     "connection",
