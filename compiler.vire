@@ -139,10 +139,27 @@ define joinRel with dir, rel
   return dir + "/" + rel
 end
 
+define moduleExt with rel
+  let low be lower with rel
+  if ends with low, ".d.ts"
+    return false
+  end
+  if ends with low, ".vire"
+    return true
+  end
+  if ends with low, ".ts"
+    return true
+  end
+  if ends with low, ".js"
+    return true
+  end
+  return false
+end
+
 define useRefused with rel
   let raw be replace with rel, "\\", "/"
   let low be lower with raw
-  if not (ends with low, ".vire")
+  if not (moduleExt with low)
     say "use stays inside the program folder and only opens .vire files"
     return true
   end
