@@ -23,32 +23,13 @@ public class NativeJsonPeTests
         Assert.DoesNotContain("4801c848894108", blob);
         Assert.Contains("cl_emptybody", File.ReadAllText(Path.Combine(root, "src", "rt-net.vire")));
         Assert.Contains("GetFullPath", File.ReadAllText(Path.Combine(root, "tools", "native-json-parse-windows.ps1")));
-        ProcessStartInfo cat = new ProcessStartInfo();
-        cat.FileName = "git";
-        cat.Arguments = "cat-file -e " + FailBefore + "^{commit}";
-        cat.WorkingDirectory = root;
-        cat.RedirectStandardOutput = true;
-        cat.RedirectStandardError = true;
-        cat.UseShellExecute = false;
-        using (Process catProc = Process.Start(cat))
-        {
-            catProc.WaitForExit(30000);
-            Assert.Equal(0, catProc.ExitCode);
-        }
-        ProcessStartInfo show = new ProcessStartInfo();
-        show.FileName = "git";
-        show.Arguments = "show " + FailBefore + ":src/rt-more.vire";
-        show.WorkingDirectory = root;
-        show.RedirectStandardOutput = true;
-        show.RedirectStandardError = true;
-        show.UseShellExecute = false;
-        using (Process showProc = Process.Start(show))
-        {
-            string pinMore = showProc.StandardOutput.ReadToEnd();
-            showProc.WaitForExit(30000);
-            Assert.Equal(0, showProc.ExitCode);
-            Assert.NotEqual(more, pinMore);
-        }
+        string fuzzYml = File.ReadAllText(Path.Combine(root, ".github", "workflows", "fuzz.yml"));
+        Assert.Contains("fetch-depth: 0", fuzzYml);
+        GitResult cat = RunGit(root, "cat-file", "-e", FailBefore + "^{commit}");
+        Assert.True(cat.Code == 0, "git cat-file fail-before pin " + FailBefore + " exit " + cat.Code + " " + cat.Err);
+        GitResult show = RunGit(root, "show", FailBefore + ":src/rt-more.vire");
+        Assert.True(show.Code == 0, "git show fail-before pin " + FailBefore + " exit " + show.Code + " " + show.Err);
+        Assert.NotEqual(more, show.Out);
     }
 
     [Fact]
@@ -251,6 +232,34 @@ public class NativeJsonPeTests
     static string Rel(string work, string root)
     {
         return Path.GetRelativePath(root, work).Replace('\\', '/');
+    }
+
+    struct GitResult
+    {
+        public int Code;
+        public string Out;
+        public string Err;
+    }
+
+    static GitResult RunGit(string root, params string[] args)
+    {
+        ProcessStartInfo info = new ProcessStartInfo();
+        info.FileName = "git";
+        info.WorkingDirectory = root;
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        info.UseShellExecute = false;
+        foreach (string arg in args)
+            info.ArgumentList.Add(arg);
+        using (Process proc = Process.Start(info))
+        {
+            GitResult result = new GitResult();
+            result.Out = proc.StandardOutput.ReadToEnd();
+            result.Err = proc.StandardError.ReadToEnd();
+            Assert.True(proc.WaitForExit(30000), "git timed out");
+            result.Code = proc.ExitCode;
+            return result;
+        }
     }
 
     static void CompilePe(string root, string src, string hex)
