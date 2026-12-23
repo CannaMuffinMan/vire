@@ -40,7 +40,10 @@ static class CompilerStage
         "src/rt-more-blob.txt",
         "src/rt-more-pins.txt",
         "src/rt-more-fixes.txt",
-        "src/rt-more-names.txt"
+        "src/rt-more-names.txt",
+        "src/frontends.vire",
+        "src/tsjs.vire",
+        "src/tsjs-parse.vire"
     };
 
     public static void CopyToData(string root)

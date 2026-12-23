@@ -1,0 +1,26 @@
+~ Pluggable language frontends. Each frontend lowers a foreign module to Vire
+~ source. compile-native.vire calls frontendLower before its Vire parser.
+
+use "src/tsjs.vire"
+
+define frontendName with path
+  if tsjsMatches with path
+    return "typescript"
+  end
+  return ""
+end
+
+define frontendMatches with path
+  if (frontendName with path) == ""
+    return false
+  end
+  return true
+end
+
+define frontendLower with source, path
+  let name be frontendName with path
+  if name == "typescript"
+    return tsjsLower with source, path
+  end
+  return {"bad": true, "why": "no language frontend matches that file", "text": ""}
+end

@@ -366,7 +366,13 @@ write_pathbad
 rt_check_path
 rt_banned
 write_prog
+write_from_list
+write_from_bytes
+write_have_text
 write_big
+write_list_done
+write_list_bad
+write_list_loop
 write_tmp_build
 rt_bind_path
 write_close_path
@@ -379,6 +385,7 @@ written
 iat_wf
 iat_mv
 msg_nowrite
+msg_hex
 msg_write
 write_close_skip
 args_ptr
@@ -411,7 +418,6 @@ hex_hi_store
 hex_lo_digit
 hex_lo_store
 hex_loop
-msg_hex
 hash_bad
 rt_sha256
 msg_hash

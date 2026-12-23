@@ -35,6 +35,10 @@ jobs:
         run: bash tools/rebuild-health-diff.sh
       - name: selfhost gen1=gen2
         run: bash tools/native-elf-selfhost.sh
+      - name: clean-machine gen1 without dotnet or python
+        run: bash tools/native-clean-machine.sh
+      - name: standalone gen1 compiles ts and js
+        run: bash tools/native-standalone-polyglot.sh
 
   native-elf-windows-hello:
     runs-on: windows-latest

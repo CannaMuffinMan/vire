@@ -5,6 +5,7 @@ use "src/elf.vire"
 use "src/rt-net.vire"
 use "src/rt-ws.vire"
 use "src/rt-tls.vire"
+use "src/frontends.vire"
 
 define isLetter with ch
   let letters be "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"
@@ -1045,6 +1046,14 @@ define loadText with path, source, folder, seen
     end
   end
   put 1 into seen at key
+  if frontendMatches with path
+    let lowered be frontendLower with source, path
+    if lowered at "bad"
+      put 0 into seen at key
+      return {"bad": true, "why": lowered at "why", "funcs": []}
+    end
+    let source be lowered at "text"
+  end
   let scanned be tokenize with source
   if scanned at "bad"
     put 0 into seen at key
@@ -1868,15 +1877,115 @@ define emitFunc with gen, funcs, func
   return true
 end
 
+define hexOut with path
+  return ends with (lower with path), ".hex"
+end
+
+define defaultOut with source, wantElf
+  let stem be source
+  if ends with (lower with stem), ".vire"
+    let stem be slice with stem, 0, ((length with stem) - 5)
+  end
+  if wantElf
+    return stem + ".elf"
+  end
+  return stem + ".pe"
+end
+
+define cliHelp
+  say "vire native compiler"
+  say "usage: compile-native program.vire [out] [elf|pe|hex]"
+  say "       compile-native program.vire -o out [--elf|--pe|--hex]"
+  say "       compile-native --help"
+  say "Default output is a raw Linux ELF or Windows PE next to the program."
+  say "A path that ends in .hex, or the hex flag, writes hex text."
+  say "Windows PE files use .pe because .exe writes stay blocked."
+  say "The program may use .vire, .ts, and .js modules."
+  return true
+end
+
+define parseCli with files
+  let n be length with files
+  if n == 0
+    return {"bad": true, "help": true, "why": ""}
+  end
+  if (files at 0) == "--help" or (files at 0) == "-h"
+    return {"bad": true, "help": true, "why": ""}
+  end
+  let source be files at 0
+  let out be ""
+  let wantElf be linux
+  let hexMode be false
+  let i be 1
+  while i < n
+    let arg be files at i
+    if arg == "-o" or arg == "--out"
+      if (i + 1) >= n
+        return {"bad": true, "help": false, "why": "missing output path"}
+      end
+      let out be files at (i + 1)
+      let i be i + 2
+      skip
+    end
+    if arg == "--elf" or arg == "elf"
+      let wantElf be true
+      let i be i + 1
+      skip
+    end
+    if arg == "--pe" or arg == "pe"
+      let wantElf be false
+      let i be i + 1
+      skip
+    end
+    if arg == "--hex" or arg == "hex"
+      let hexMode be true
+      let i be i + 1
+      skip
+    end
+    if out == ""
+      let out be arg
+      let i be i + 1
+      skip
+    end
+    return {"bad": true, "help": false, "why": ("unknown argument " + arg)}
+  end
+  if out == ""
+    let out be defaultOut with source, wantElf
+  end
+  if hexOut with out
+    let hexMode be true
+  end
+  return {"bad": false, "help": false, "why": "", "source": source, "out": out, "wantElf": wantElf, "hex": hexMode}
+end
+
+define writeImage with path, exe, hexMode
+  if hexMode
+    write with path, (hex with exe)
+    return true
+  end
+  write with path, exe
+  return true
+end
+
 define main
   let files be args
   say "go"
-  if (length with files) < 2
-    say "usage: compile-native source.vire out.hex"
+  let cli be parseCli with files
+  if cli at "help"
+    cliHelp
+    if (length with files) == 0
+      say "compile failed"
+      halt with 1
+    end
+    return none
+  end
+  if cli at "bad"
+    say cli at "why"
+    say "usage: compile-native program.vire [out] [elf|pe|hex]"
     say "compile failed"
     halt with 1
   end
-  let loaded be loadUnit with (files at 0), (dirOf with (files at 0)), {}
+  let loaded be loadUnit with (cli at "source"), (dirOf with (cli at "source")), {}
   say "loaded"
   if loaded at "bad"
     say loaded at "why"
@@ -1892,15 +2001,7 @@ define main
   end
   let hits be {"net": loaded at "needNet", "json": loaded at "needJson", "ws": loaded at "needWs", "tls": loaded at "needTls"}
   say "needs-ok"
-  let wantElf be linux
-  if (length with files) > 2
-    if (files at 2) == "pe"
-      let wantElf be false
-    end
-    if (files at 2) == "elf"
-      let wantElf be true
-    end
-  end
+  let wantElf be cli at "wantElf"
   let opened be openImage
   if wantElf
     let opened be openElfImage
@@ -1982,19 +2083,19 @@ define main
     if hits at "tls"
       put (finishElfTlsImage with (gen at "image"), (gen at "labels"), (gen at "fixes"), (opened at "iats")) into gen at "image"
       let exe be buildElfTls with (gen at "image"), ((gen at "labels") at "linux_start"), ((gen at "labels") at "frame_base"), (gen at "labels")
-      write with (files at 1), (hex with exe)
+      writeImage with (cli at "out"), exe, (cli at "hex")
       say "compiled"
       return none
     end
     put (finishElfImage with (gen at "image"), (gen at "labels"), (gen at "fixes"), (opened at "iats")) into gen at "image"
     let exe be buildElf with (gen at "image"), ((gen at "labels") at "linux_start"), ((gen at "labels") at "frame_base")
-    write with (files at 1), (hex with exe)
+    writeImage with (cli at "out"), exe, (cli at "hex")
     say "compiled"
     return none
   end
   put (finishImage with (gen at "image"), (gen at "labels"), (gen at "fixes"), (opened at "hints"), (opened at "ilts"), (opened at "iats")) into gen at "image"
   let exe be buildPe with (gen at "image"), ((gen at "labels") at "code"), ((gen at "labels") at "desc"), ((gen at "labels") at "frame_base"), (opened at "impSize")
-  write with (files at 1), (hex with exe)
+  writeImage with (cli at "out"), exe, (cli at "hex")
   say "compiled"
 end
 

@@ -5,7 +5,7 @@
 The gen1 = gen2 identical-binary self-host proof is done. The native compiler compiles itself and the second generation is byte-identical to the first, on both targets:
 
 - Windows (PE): first proven in CI at PR #40 (merged 7c7c8ea), re-proven on security and Windows PE lanes since.
-- Linux (ELF): re-proven on this tree; hello and compiler hex must match across two generations.
+- Linux (ELF): re-proven on this tree; hello runs, and the compiler ELF and PE must match across two generations.
 
 The rule stays the same: no merge without proof on real machines. Do not reopen self-host as a feature lane.
 

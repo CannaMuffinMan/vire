@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# S6 clean-machine. After gen1 exists, compile hello with no dotnet on PATH.
-# FAIL_BEFORE: tools/native-clean-machine.sh missing; command -v dotnet still
-# required even when a gen1 ELF is present.
-# PASS_AFTER: PATH without dotnet, ./data/gen1 compiles guest-hello, stdout
-# "hello from stage", exit 0.
+# Clean-machine proof. After gen1 exists, compile hello and rebuild the compiler
+# with dotnet, python, and python3 removed from PATH.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -13,46 +10,20 @@ unset DOTNET_ROOT || true
 AFTER_SHA="$(git rev-parse HEAD)"
 echo "pass_after_sha $AFTER_SHA"
 
-PYTHON3="$(command -v python3)"
-TR="$(command -v tr)"
-RM="$(command -v rm)"
-if [[ -z "$PYTHON3" || ! -x "$PYTHON3" ]]; then
-  echo "python3 not found before PATH strip" >&2
-  exit 1
-fi
-if [[ -z "$TR" || ! -x "$TR" ]]; then
-  echo "tr not found before PATH strip" >&2
-  exit 1
-fi
-if [[ -z "$RM" || ! -x "$RM" ]]; then
-  echo "rm not found before PATH strip" >&2
-  exit 1
-fi
-
-hex_to_bin() {
-  "$PYTHON3" - "$1" "$2" <<'PY'
-import os, pathlib, sys
-out = pathlib.Path(sys.argv[2])
-out.write_bytes(bytes.fromhex(pathlib.Path(sys.argv[1]).read_text().strip()))
-os.chmod(out, 0o755)
-PY
-}
-
-path_without_dotnet() {
-  local out="" d
-  local IFS=:
-  for d in ${PATH-}; do
-    [[ -n "$d" ]] || continue
-    if [[ -x "$d/dotnet" || -x "$d/dotnet.exe" ]]; then
-      continue
+# A directory that holds python3 also holds chmod and cmp, so dropping that
+# directory would remove the shell tools. Link only the commands this proof uses.
+tool_path() {
+  local dir="$1" t src
+  mkdir -p "$dir"
+  for t in bash chmod cp rm cmp dd od tr wc mktemp cat mkdir; do
+    src="$(command -v "$t")"
+    if [[ -z "$src" ]]; then
+      echo "missing $t before PATH strip" >&2
+      exit 1
     fi
-    if [[ -n "$out" ]]; then
-      out="$out:$d"
-    else
-      out="$d"
-    fi
+    ln -s "$src" "$dir/$t"
   done
-  printf '%s' "$out"
+  printf '%s' "$dir"
 }
 
 GEN1_SRC=""
@@ -71,7 +42,7 @@ mkdir -p "$ROOT/data"
 cp "$ROOT/samples/guest-hello.vire" "$ROOT/data/guest-hello.vire"
 
 WORKDIR="$(mktemp -d)"
-cleanup() { "$RM" -rf "$WORKDIR"; }
+cleanup() { rm -rf "$WORKDIR"; }
 trap cleanup EXIT
 
 mkdir -p "$WORKDIR/data/src"
@@ -79,34 +50,36 @@ cp "$GEN1_SRC" "$WORKDIR/data/gen1"
 chmod +x "$WORKDIR/data/gen1"
 cp "$ROOT/data/guest-hello.vire" "$WORKDIR/data/guest-hello.vire"
 cp -a "$ROOT/data/src/." "$WORKDIR/data/src/"
-if [[ "${VIRE_CLEAN_MACHINE_REBUILD:-}" == "1" ]]; then
-  cp "$ROOT/data/compile-native.vire" "$WORKDIR/data/compile-native.vire"
-  mkdir -p "$WORKDIR/src"
-  cp -a "$ROOT/data/src/." "$WORKDIR/src/"
-fi
+cp "$ROOT/data/compile-native.vire" "$WORKDIR/data/compile-native.vire"
+mkdir -p "$WORKDIR/src"
+cp -a "$ROOT/data/src/." "$WORKDIR/src/"
 
-export PATH="$(path_without_dotnet)"
+TOOLDIR="$WORKDIR/tools-bin"
+export PATH="$(tool_path "$TOOLDIR")"
 echo "clean_path $PATH"
 if command -v dotnet >/dev/null 2>&1; then
   echo "dotnet still on PATH after strip: $(command -v dotnet)" >&2
   exit 1
 fi
+if command -v python >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1; then
+  echo "python still on PATH after strip" >&2
+  exit 1
+fi
 echo "dotnet_on_path no"
+echo "python_on_path no"
 
-"$PYTHON3" - "$WORKDIR/data/gen1" <<'PY'
-from pathlib import Path
-import sys
-b = Path(sys.argv[1]).read_bytes()
-if b[:4] != bytes([0x7F, 0x45, 0x4C, 0x46]):
-    raise SystemExit("gen1 is not ELF")
-print("gen1_elf_ok")
-print("gen1_exe_bytes", len(b))
-PY
+magic="$(dd if="$WORKDIR/data/gen1" bs=4 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+if [[ "$magic" != "7f454c46" ]]; then
+  echo "gen1 is not ELF" >&2
+  exit 1
+fi
+echo "gen1_elf_ok"
+echo "gen1_exe_bytes $(wc -c < "$WORKDIR/data/gen1")"
 
 cd "$WORKDIR"
-./data/gen1 data/guest-hello.vire data/clean-hello.hex
-hex_to_bin data/clean-hello.hex data/clean-hello.elf
-HELLO="$(./data/clean-hello.elf | "$TR" -d '\r')"
+./data/gen1 data/guest-hello.vire data/clean-hello.elf
+chmod +x data/clean-hello.elf
+HELLO="$(./data/clean-hello.elf | tr -d '\r')"
 CODE=${PIPESTATUS[0]}
 echo "$HELLO"
 echo "clean_hello_exit $CODE"
@@ -116,17 +89,13 @@ if [[ "$CODE" -ne 0 || "$HELLO" != "hello from stage" ]]; then
 fi
 echo "step_clean_hello ok"
 
-if [[ "${VIRE_CLEAN_MACHINE_REBUILD:-}" == "1" ]]; then
-  ./data/gen1 data/compile-native.vire data/clean-gen2.hex
-  "$PYTHON3" - <<'PY'
-from pathlib import Path
-p = Path("data/clean-gen2.hex")
-text = p.read_text().strip()
-assert len(text) > 0 and len(text) % 2 == 0
-print("clean_gen2_hex_bytes", len(text) // 2)
-PY
-  echo "step_clean_rebuild ok"
+./data/gen1 data/compile-native.vire data/clean-gen2.elf
+if ! cmp -s data/gen1 data/clean-gen2.elf; then
+  echo "clean-machine gen2 differs from gen1" >&2
+  exit 1
 fi
+echo "clean_gen2_bytes $(wc -c < data/clean-gen2.elf)"
+echo "step_clean_rebuild ok"
 
-echo "PASS_AFTER at $AFTER_SHA PATH without dotnet, ./data/gen1 compiled hello"
+echo "PASS_AFTER at $AFTER_SHA PATH without dotnet or python, ./data/gen1 compiled hello and rebuilt itself"
 echo "native clean-machine ok"

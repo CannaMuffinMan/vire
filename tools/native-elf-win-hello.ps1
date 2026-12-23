@@ -33,7 +33,8 @@ foreach ($blob in @(
     "rt-net-blob.txt", "rt-net-pins.txt", "rt-net-fixes.txt",
     "rt-net-json-blob.txt", "rt-net-json-pins.txt", "rt-net-json-fixes.txt",
     "rt-net-r4-blob.txt", "rt-net-r4-pins.txt", "rt-net-r4-fixes.txt",
-    "rt-more-blob.txt", "rt-more-pins.txt", "rt-more-fixes.txt", "rt-more-names.txt"
+    "rt-more-blob.txt", "rt-more-pins.txt", "rt-more-fixes.txt", "rt-more-names.txt",
+    "frontends.vire", "tsjs.vire", "tsjs-parse.vire"
 )) {
     Copy-Item (Join-Path $Root "src/$blob") (Join-Path $Src $blob) -Force
 }

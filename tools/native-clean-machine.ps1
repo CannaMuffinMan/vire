@@ -13,23 +13,15 @@ Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
 $AfterSha = (git rev-parse HEAD).Trim()
 Write-Output "pass_after_sha $AfterSha"
 
-function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
-    $hex = [System.IO.File]::ReadAllText($HexPath).Trim()
-    if ($hex.Length -eq 0 -or ($hex.Length % 2) -ne 0) { throw "bad hex $HexPath" }
-    $bytes = New-Object byte[] ($hex.Length / 2)
-    for ($i = 0; $i -lt $bytes.Length; $i++) {
-        $bytes[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16)
-    }
-    [System.IO.File]::WriteAllBytes($ExePath, $bytes)
-}
-
-function Get-PathWithoutDotnet {
+function Get-PathWithoutRuntimes {
     $parts = @()
     foreach ($d in ($env:PATH -split ';')) {
         if ([string]::IsNullOrWhiteSpace($d)) { continue }
-        $probe = Join-Path $d "dotnet.exe"
-        $probeNoExt = Join-Path $d "dotnet"
-        if ((Test-Path $probe) -or (Test-Path $probeNoExt)) { continue }
+        $drop = $false
+        foreach ($name in @("dotnet.exe", "dotnet", "python.exe", "python3.exe", "python", "python3")) {
+            if (Test-Path (Join-Path $d $name)) { $drop = $true }
+        }
+        if ($drop) { continue }
         $parts += $d
     }
     return ($parts -join ';')
@@ -53,7 +45,9 @@ foreach ($leaf in @(
     "rt-tls-elf-blob.txt", "rt-tls-elf-pins.txt", "rt-tls-elf-fixes.txt",
     "rt-net-blob.txt", "rt-net-pins.txt", "rt-net-fixes.txt",
     "rt-net-json-blob.txt", "rt-net-json-pins.txt", "rt-net-json-fixes.txt",
-    "rt-net-r4-blob.txt", "rt-net-r4-pins.txt", "rt-net-r4-fixes.txt"
+    "rt-net-r4-blob.txt", "rt-net-r4-pins.txt", "rt-net-r4-fixes.txt",
+    "rt-more-blob.txt", "rt-more-pins.txt", "rt-more-fixes.txt", "rt-more-names.txt",
+    "frontends.vire", "tsjs.vire", "tsjs-parse.vire"
 )) {
     $from = Join-Path $Root "src/$leaf"
     if (Test-Path $from) {
@@ -68,17 +62,19 @@ try {
     Copy-Item $Gen1Src (Join-Path $Work "data/gen1.exe") -Force
     Copy-Item (Join-Path $Data "guest-hello.vire") (Join-Path $Work "data/guest-hello.vire") -Force
     Copy-Item (Join-Path $Src "*") (Join-Path $Work "data/src") -Force
-    if ($env:VIRE_CLEAN_MACHINE_REBUILD -eq "1") {
-        Copy-Item (Join-Path $Data "compile-native.vire") (Join-Path $Work "data/compile-native.vire") -Force
-        New-Item -ItemType Directory -Force -Path (Join-Path $Work "src") | Out-Null
-        Copy-Item (Join-Path $Src "*") (Join-Path $Work "src") -Force
-    }
+    Copy-Item (Join-Path $Data "compile-native.vire") (Join-Path $Work "data/compile-native.vire") -Force
+    New-Item -ItemType Directory -Force -Path (Join-Path $Work "src") | Out-Null
+    Copy-Item (Join-Path $Src "*") (Join-Path $Work "src") -Force
 
-    $env:PATH = Get-PathWithoutDotnet
+    $env:PATH = Get-PathWithoutRuntimes
     Write-Output "clean_path $($env:PATH)"
     $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
     if ($null -ne $dotnet) { throw "dotnet still on PATH after strip: $($dotnet.Source)" }
+    $py = Get-Command python -ErrorAction SilentlyContinue
+    $py3 = Get-Command python3 -ErrorAction SilentlyContinue
+    if ($null -ne $py -or $null -ne $py3) { throw "python still on PATH after strip" }
     Write-Output "dotnet_on_path no"
+    Write-Output "python_on_path no"
 
     $g1 = Join-Path $Work "data/gen1.exe"
     Write-Output ("gen1_exe_bytes " + (Get-Item $g1).Length)
@@ -107,14 +103,14 @@ try {
         return Start-Process @start
     }
 
-    $helloHex = Join-Path $Work "data/clean-hello.hex"
+    $helloPe = Join-Path $Work "data/clean-hello.pe"
     $helloExe = Join-Path $Work "data/clean-hello.exe"
-    if (Test-Path $helloHex) { Remove-Item -Force $helloHex }
+    if (Test-Path $helloPe) { Remove-Item -Force $helloPe }
     $p = Invoke-ClosedStdin -FilePath $g1 -ArgumentList @(
-        "data/guest-hello.vire", "data/clean-hello.hex"
+        "data/guest-hello.vire", "data/clean-hello.pe", "pe"
     )
     if ($p.ExitCode -ne 0) { throw "gen1 hello compile exit $($p.ExitCode)" }
-    Convert-HexToExe $helloHex $helloExe
+    Copy-Item $helloPe $helloExe -Force
     try { Unblock-File -Path $helloExe } catch { }
     $outFile = Join-Path $Work "data/clean-hello.out.txt"
     $errFile = Join-Path $Work "data/clean-hello.err.txt"
@@ -128,18 +124,19 @@ try {
     }
     Write-Output "step_clean_hello ok"
 
-    if ($env:VIRE_CLEAN_MACHINE_REBUILD -eq "1") {
-        $gen2Hex = Join-Path $Work "data/clean-gen2.hex"
-        if (Test-Path $gen2Hex) { Remove-Item -Force $gen2Hex }
-        $p2 = Invoke-ClosedStdin -FilePath $g1 -ArgumentList @(
-            "data/compile-native.vire", "data/clean-gen2.hex"
-        )
-        if ($p2.ExitCode -ne 0) { throw "gen1 rebuild compile exit $($p2.ExitCode)" }
-        Write-Output ("clean_gen2_hex_bytes " + ((Get-Item $gen2Hex).Length))
-        Write-Output "step_clean_rebuild ok"
-    }
+    $gen2Pe = Join-Path $Work "data/clean-gen2.pe"
+    if (Test-Path $gen2Pe) { Remove-Item -Force $gen2Pe }
+    $p2 = Invoke-ClosedStdin -FilePath $g1 -ArgumentList @(
+        "data/compile-native.vire", "data/clean-gen2.pe", "pe"
+    )
+    if ($p2.ExitCode -ne 0) { throw "gen1 rebuild compile exit $($p2.ExitCode)" }
+    $h1 = (Get-FileHash -Algorithm SHA256 (Join-Path $Work "data/gen1.exe")).Hash
+    $h2 = (Get-FileHash -Algorithm SHA256 $gen2Pe).Hash
+    if ($h1 -ne $h2) { throw "clean-machine gen2 differs from gen1" }
+    Write-Output ("clean_gen2_pe_bytes " + ((Get-Item $gen2Pe).Length))
+    Write-Output "step_clean_rebuild ok"
 
-    Write-Output "PASS_AFTER at $AfterSha PATH without dotnet, data\gen1.exe compiled hello"
+    Write-Output "PASS_AFTER at $AfterSha PATH without dotnet or python, data\gen1.exe compiled hello and rebuilt itself"
     Write-Output "native clean-machine ok"
 }
 finally {

@@ -2510,12 +2510,56 @@ define emitMore with image, fixes, labels
   emitCallTo with image, fixes, "rt_banned"
   emitList with image, [133, 192, 15, 133]
   emitRel with image, fixes, "write_prog"
+  ~ A list of bytes or a bytes value writes a raw image. Text still goes through rt_to_text.
+  emitList with image, [72, 131, 125, 248, 4, 15, 132]
+  emitRel with image, fixes, "write_from_list"
+  emitList with image, [72, 131, 125, 248, 6, 15, 132]
+  emitRel with image, fixes, "write_from_bytes"
   emitParkSlot with image, fixes, 232
   emitParkSlot with image, fixes, 240
   emitList with image, [76, 139, 69, 248, 76, 139, 77, 240, 76, 137, 192, 76, 137, 202]
   emitCallTo with image, fixes, "rt_to_text"
   emitUnparkSlot with image, 240
   emitUnparkSlot with image, 232
+  emitJmpTo with image, fixes, "write_have_text"
+  pin with labels, "write_from_list", image
+  emitList with image, [72, 139, 85, 240, 72, 139, 10, 72, 137, 77, 200, 72, 129, 249]
+  emitU32 with image, 2000000
+  emitJcc with image, fixes, 135, "write_big"
+  emitParkSlot with image, fixes, 240
+  emitList with image, [72, 139, 77, 200, 72, 131, 193, 16]
+  emitCallTo with image, fixes, "rt_alloc"
+  emitLeaf with image
+  emitUnparkSlot with image, 240
+  emitList with image, [72, 137, 69, 224, 72, 139, 77, 200, 72, 137, 8, 72, 199, 69, 208, 0, 0, 0, 0]
+  pin with labels, "write_list_loop", image
+  emitList with image, [72, 139, 69, 208, 72, 59, 69, 200, 15, 131]
+  emitRel with image, fixes, "write_list_done"
+  emitList with image, [72, 139, 85, 240, 72, 139, 82, 16, 72, 137, 193, 72, 193, 225, 4, 72, 1, 202, 72, 131, 58, 1, 15, 133]
+  emitRel with image, fixes, "write_list_bad"
+  emitList with image, [72, 139, 66, 8, 72, 133, 192, 15, 136]
+  emitRel with image, fixes, "write_list_bad"
+  emitList with image, [72, 61]
+  emitU32 with image, 255
+  emitJcc with image, fixes, 135, "write_list_bad"
+  emitList with image, [72, 139, 77, 208, 72, 139, 85, 224, 136, 68, 10, 8, 72, 255, 69, 208, 233]
+  emitRel with image, fixes, "write_list_loop"
+  pin with labels, "write_list_done", image
+  emitList with image, [72, 139, 85, 224]
+  emitJmpTo with image, fixes, "write_have_text"
+  pin with labels, "write_from_bytes", image
+  emitList with image, [72, 139, 85, 240, 72, 139, 10, 72, 137, 77, 200, 72, 129, 249]
+  emitU32 with image, 2000000
+  emitJcc with image, fixes, 135, "write_big"
+  emitParkSlot with image, fixes, 240
+  emitList with image, [72, 139, 77, 200, 72, 131, 193, 16]
+  emitCallTo with image, fixes, "rt_alloc"
+  emitLeaf with image
+  emitUnparkSlot with image, 240
+  emitList with image, [72, 137, 69, 224, 72, 139, 77, 200, 72, 137, 8, 72, 139, 77, 224, 72, 131, 193, 8, 72, 139, 85, 240, 72, 139, 82, 16, 76, 139, 69, 200]
+  emitCallTo with image, fixes, "rt_memcpy"
+  emitList with image, [72, 139, 85, 224]
+  pin with labels, "write_have_text", image
   emitList with image, [72, 137, 85, 224, 72, 139, 2, 72, 129, 248]
   emitU32 with image, 2000000
   emitJcc with image, fixes, 135, "write_big"
@@ -2647,6 +2691,8 @@ define emitMore with image, fixes, labels
   emitFail with image, fixes, "msg_nowrite"
   pin with labels, "write_big", image
   emitFail with image, fixes, "msg_bigtxt"
+  pin with labels, "write_list_bad", image
+  emitFail with image, fixes, "msg_hex"
   pin with labels, "write_fail", image
   emitFail with image, fixes, "msg_write"
   pin with labels, "write_close_path", image

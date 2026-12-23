@@ -36,7 +36,7 @@ Related, also leave alone:
 
 FIPS 1M SHA (`samples/crypto-mb.vire` / `tests/native/million-hash.vire`) builds a 1_000_000-byte text by doubling **without** crossing 1_000_000, then `hash`. Host and native PE both print `cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0`. A doubled 524288+524288 (=1048576) cat still fails on **both** with `text is too large to write`; that is the guarded guest `MaxText`, not a PE-only bug.
 
-`compile-native.vire` writes the image with builtin `hex` + `write`, not `hexOf`/`join`. Selfhost hex (~753664 chars) fits both 1e6 join and 2e6 write.
+`compile-native.vire` writes a raw ELF or PE with `write`. A path that ends in `.hex`, or the `hex` flag, still writes hex text. The raw image stays under the gen1 cap of 999424 bytes, and the optional hex text stays under the 2000000 write cap.
 
 ### Emit size / format (already rel32; string pool ASCII)
 

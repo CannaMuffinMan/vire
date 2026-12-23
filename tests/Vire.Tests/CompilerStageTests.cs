@@ -41,6 +41,9 @@ public class CompilerStageTests
         AssertSame(root, Path.Combine("src", "rt-more-pins.txt"), Path.Combine("data", "src", "rt-more-pins.txt"));
         AssertSame(root, Path.Combine("src", "rt-more-fixes.txt"), Path.Combine("data", "src", "rt-more-fixes.txt"));
         AssertSame(root, Path.Combine("src", "rt-more-names.txt"), Path.Combine("data", "src", "rt-more-names.txt"));
+        AssertSame(root, Path.Combine("src", "frontends.vire"), Path.Combine("data", "src", "frontends.vire"));
+        AssertSame(root, Path.Combine("src", "tsjs.vire"), Path.Combine("data", "src", "tsjs.vire"));
+        AssertSame(root, Path.Combine("src", "tsjs-parse.vire"), Path.Combine("data", "src", "tsjs-parse.vire"));
         string guest = Path.Combine(root, "data", "staged-use.vire");
         File.WriteAllText(guest, "use \"src/asm.vire\"\ndefine main\n  say (hexOf with [72, 300, -1])\nend\n");
         DualMode.Proc proc = DualMode.RunVire(

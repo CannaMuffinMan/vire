@@ -1,0 +1,2638 @@
+~ Parser, checker, and emitter for the TypeScript/JavaScript frontend.
+
+define tsNode with kind, tok
+  let line be 1
+  let col be 1
+  if tok != none
+    let line be tok at "line"
+    let col be tok at "col"
+  end
+  return {"k": kind, "t": "", "alt": "", "line": line, "col": col, "flag": false, "flag2": false, "top": false, "arity": 0, "ty": none, "l": none, "r": none, "init": none, "nodes": [], "body": [], "other": []}
+end
+
+define tsParseProgram with st
+  while not (tsIsKind with st, "eof")
+    if st at "bad"
+      return false
+    end
+    if tsIsKind with st, "import"
+      push with (st at "imports"), (tsParseImport with st)
+    end
+    if tsIsKind with st, "export"
+      tsParseExport with st
+    end
+    if tsIsKind with st, "function"
+      push with (st at "top"), (tsParseFunction with st, false, true)
+    end
+    if tsIsKind with st, "const" or tsIsKind with st, "let"
+      push with (st at "top"), (tsParseVar with st, false, true)
+    end
+    if tsIsKind with st, "interface"
+      tsParseInterface with st
+    end
+    if tsIsKind with st, "type" or tsIsIdent with st, "type"
+      tsParseTypeAlias with st
+    end
+    if tsIsKind with st, "declare" or tsIsKind with st, "namespace" or tsIsKind with st, "module" or tsIsKind with st, "enum" or tsIsKind with st, "class"
+      tsFailTok with st, (tsPeek with st), ((tsShown with (tsPeek with st)) + " is not in the TypeScript subset")
+      return false
+    end
+    if not (tsIsKind with st, "eof") and not (st at "bad")
+      let k be (tsPeek with st) at "k"
+      if k != "import" and k != "export" and k != "function" and k != "const" and k != "let" and k != "interface" and k != "type" and not (tsIsIdent with st, "type")
+        tsFailTok with st, (tsPeek with st), ("expected a declaration, found " + (tsShown with (tsPeek with st)))
+        return false
+      end
+    end
+  end
+  return true
+end
+
+define tsCheckSpec with st, spec, tok
+  if spec == ""
+    tsFailTok with st, tok, "import path is empty"
+    return false
+  end
+  let slash be replace with spec, "\\", "/"
+  if (find with slash, "\\") >= 0
+    tsFailTok with st, tok, "import paths use forward slashes"
+    return false
+  end
+  if (find with slash, ":") >= 0 or (begins with slash, "/")
+    tsFailTok with st, tok, "import paths stay inside the program folder"
+    return false
+  end
+  let parts be split with slash, "/"
+  let i be 0
+  while i < (length with parts)
+    if (parts at i) == ".."
+      tsFailTok with st, tok, "import paths cannot use .."
+      return false
+    end
+    if (parts at i) == "." and i != 0
+      tsFailTok with st, tok, "import paths cannot use ."
+      return false
+    end
+    if (parts at i) == "" and i != 0
+      tsFailTok with st, tok, "import path is not a file"
+      return false
+    end
+    let i be i + 1
+  end
+  let leaf be parts at ((length with parts) - 1)
+  let low be lower with leaf
+  if not (ends with low, ".ts") and not (ends with low, ".js") and not (ends with low, ".vire")
+    tsFailTok with st, tok, "import a .ts, .js, or .vire file"
+    return false
+  end
+  if ends with low, ".d.ts"
+    tsFailTok with st, tok, "declaration files are not compiled"
+    return false
+  end
+  let first be parts at 0
+  if first == "." and (length with parts) > 1
+    let first be parts at 1
+  end
+  if (lower with first) == "data" or (lower with first) == "site"
+    tsFailTok with st, tok, "import stays out of data and site"
+    return false
+  end
+  return true
+end
+
+define tsCleanSpec with spec
+  let slash be replace with spec, "\\", "/"
+  if begins with slash, "./"
+    return slice with slash, 2, (length with slash)
+  end
+  return slash
+end
+
+define tsParseImport with st
+  let start be tsNext with st
+  let node be tsNode with "import", start
+  let typeOnly be false
+  if tsIsIdent with st, "type"
+    let typeOnly be true
+    tsNext with st
+  end
+  if tsIsKind with st, "string"
+    put ((tsNext with st) at "t") into node at "t"
+    put typeOnly into node at "flag"
+    tsCheckSpec with st, (node at "t"), start
+    tsExpectSemi with st
+    return node
+  end
+  if tsIsOp with st, "*" or tsIsKind with st, "ident"
+    tsFailTok with st, (tsPeek with st), "default and namespace imports are not in the subset; import { name } from \"./file.ts\""
+    return node
+  end
+  tsExpectOp with st, "{", "{"
+  if not (tsIsOp with st, "}")
+    while true
+      if st at "bad"
+        return node
+      end
+      if not (tsIsKind with st, "ident")
+        tsFailTok with st, (tsPeek with st), "expected an imported name"
+        return node
+      end
+      let name be tsNext with st
+      let local be name at "t"
+      if tsIsIdent with st, "as"
+        tsNext with st
+        if not (tsIsKind with st, "ident")
+          tsFailTok with st, (tsPeek with st), "expected a local name"
+          return node
+        end
+        let local be (tsNext with st) at "t"
+      end
+      let one be tsNode with "importname", name
+      put (name at "t") into one at "t"
+      put local into one at "alt"
+      push with (node at "nodes"), one
+      if tsIsOp with st, ","
+        tsNext with st
+        if tsIsOp with st, "}"
+          stop
+        end
+        skip
+      end
+      stop
+    end
+  end
+  tsExpectOp with st, "}", "}"
+  if not (tsIsIdent with st, "from")
+    tsFailTok with st, (tsPeek with st), "expected from"
+    return node
+  end
+  tsNext with st
+  if not (tsIsKind with st, "string")
+    tsFailTok with st, (tsPeek with st), "expected a module path in quotes"
+    return node
+  end
+  put ((tsNext with st) at "t") into node at "t"
+  put typeOnly into node at "flag"
+  tsCheckSpec with st, (node at "t"), start
+  tsExpectSemi with st
+  return node
+end
+
+define tsParseExport with st
+  let start be tsNext with st
+  if tsIsKind with st, "default"
+    tsFailTok with st, (tsPeek with st), "default export is not in the subset; use export function or export const"
+    return false
+  end
+  if tsIsOp with st, "{"
+    tsNext with st
+    if tsIsOp with st, "}"
+      tsFailTok with st, start, "export list is empty"
+      return false
+    end
+    while true
+      if not (tsIsKind with st, "ident")
+        tsFailTok with st, (tsPeek with st), "expected an exported name"
+        return false
+      end
+      let name be tsNext with st
+      let one be tsNode with "exportname", name
+      put (name at "t") into one at "t"
+      put (name at "t") into one at "alt"
+      if tsIsIdent with st, "as"
+        tsNext with st
+        if not (tsIsKind with st, "ident")
+          tsFailTok with st, (tsPeek with st), "expected an export name"
+          return false
+        end
+        put ((tsNext with st) at "t") into one at "alt"
+      end
+      push with (st at "exports"), one
+      if tsIsOp with st, ","
+        tsNext with st
+        if tsIsOp with st, "}"
+          stop
+        end
+        skip
+      end
+      stop
+    end
+    tsExpectOp with st, "}", "}"
+    if tsIsIdent with st, "from"
+      tsFailTok with st, (tsPeek with st), "re-export from another file is not in the subset; import it and wrap it"
+      return false
+    end
+    tsExpectSemi with st
+    return true
+  end
+  if tsIsKind with st, "function"
+    push with (st at "top"), (tsParseFunction with st, true, true)
+    return true
+  end
+  if tsIsKind with st, "const" or tsIsKind with st, "let"
+    push with (st at "top"), (tsParseVar with st, true, true)
+    return true
+  end
+  if tsIsKind with st, "interface"
+    tsParseInterface with st
+    return true
+  end
+  if tsIsKind with st, "type" or tsIsIdent with st, "type"
+    tsParseTypeAlias with st
+    return true
+  end
+  tsFailTok with st, (tsPeek with st), "expected a function, const, let, type, or interface after export"
+  return false
+end
+
+define tsParseParams with st, node
+  if tsIsOp with st, ")"
+    return true
+  end
+  while true
+    if tsIsOp with st, "..."
+      tsFailTok with st, (tsPeek with st), "rest parameters are not in the subset"
+      return false
+    end
+    if not (tsIsKind with st, "ident")
+      tsFailTok with st, (tsPeek with st), "expected a parameter name"
+      return false
+    end
+    let name be tsNext with st
+    let param be tsNode with "param", name
+    put (name at "t") into param at "t"
+    if tsIsOp with st, "?"
+      tsFailTok with st, name, "optional parameters are not in the subset; use a union with null"
+      return false
+    end
+    if tsIsOp with st, ":"
+      tsNext with st
+      put (tsParseType with st) into param at "ty"
+    end
+    if tsIsOp with st, "="
+      tsFailTok with st, name, "default parameters are not in the subset"
+      return false
+    end
+    push with (node at "nodes"), param
+    if tsIsOp with st, ","
+      tsNext with st
+      if tsIsOp with st, ")"
+        stop
+      end
+      skip
+    end
+    stop
+  end
+  return true
+end
+
+define tsParseFunction with st, exported, named
+  let start be tsNext with st
+  if tsIsOp with st, "*"
+    tsFailTok with st, start, "generators are not in the subset"
+    return tsNode with "fn", start
+  end
+  let node be tsNode with "fn", start
+  put exported into node at "flag"
+  if named
+    if not (tsIsKind with st, "ident")
+      tsFailTok with st, (tsPeek with st), "expected a function name"
+      return node
+    end
+    put ((tsNext with st) at "t") into node at "t"
+  end
+  if not named
+    if tsIsKind with st, "ident"
+      put ((tsNext with st) at "t") into node at "t"
+    end
+  end
+  if tsIsOp with st, "<"
+    tsFailTok with st, (tsPeek with st), "generic functions are not in the subset"
+    return node
+  end
+  tsExpectOp with st, "(", "("
+  tsParseParams with st, node
+  tsExpectOp with st, ")", ")"
+  if tsIsOp with st, ":"
+    tsNext with st
+    put (tsParseType with st) into node at "ty"
+  end
+  if not (tsIsOp with st, "{")
+    tsFailTok with st, (tsPeek with st), "expected a function body"
+    return node
+  end
+  put (tsParseBlock with st) into node at "body"
+  return node
+end
+
+define tsParseBlock with st
+  tsExpectOp with st, "{", "{"
+  tsEnter with st
+  let body be []
+  while not (tsIsOp with st, "}") and not (tsIsKind with st, "eof")
+    if st at "bad"
+      stop
+    end
+    if tsIsOp with st, ";"
+      tsNext with st
+    end
+    if not (tsIsOp with st, ";") and not (tsIsOp with st, "}") and not (tsIsKind with st, "eof")
+      push with body, (tsParseStmt with st)
+    end
+  end
+  if not (tsIsOp with st, "}")
+    tsFailTok with st, (tsPeek with st), "block is missing }"
+    return body
+  end
+  tsNext with st
+  tsLeave with st
+  return body
+end
+
+define tsOneBody with stmt
+  if (stmt at "k") == "block"
+    return stmt at "body"
+  end
+  let body be []
+  push with body, stmt
+  return body
+end
+
+define tsParseStmt with st
+  if tsIsOp with st, "{"
+    let open be tsPeek with st
+    let block be tsNode with "block", open
+    put (tsParseBlock with st) into block at "body"
+    return block
+  end
+  if tsIsKind with st, "if"
+    return tsParseIf with st
+  end
+  if tsIsKind with st, "while"
+    return tsParseWhile with st
+  end
+  if tsIsKind with st, "for"
+    return tsParseFor with st
+  end
+  if tsIsKind with st, "do"
+    tsFailTok with st, (tsPeek with st), "do/while is not in the subset; use while"
+    return tsNode with "expr", (tsPeek with st)
+  end
+  if tsIsKind with st, "switch"
+    tsFailTok with st, (tsPeek with st), "switch is not in the subset; use if / else"
+    return tsNode with "expr", (tsPeek with st)
+  end
+  if tsIsKind with st, "return"
+    return tsParseReturn with st
+  end
+  if tsIsKind with st, "break"
+    return tsParseJump with st, "break"
+  end
+  if tsIsKind with st, "continue"
+    return tsParseJump with st, "continue"
+  end
+  if tsIsKind with st, "try"
+    return tsParseTry with st
+  end
+  if tsIsKind with st, "throw"
+    tsFailTok with st, (tsPeek with st), "throw is not in the subset; return a value or call halt"
+    return tsNode with "expr", (tsPeek with st)
+  end
+  if tsIsKind with st, "const" or tsIsKind with st, "let"
+    return tsParseVar with st, false, false
+  end
+  if tsIsKind with st, "var"
+    tsFailTok with st, (tsPeek with st), "var is not in the subset; use let or const"
+    return tsNode with "expr", (tsPeek with st)
+  end
+  if tsIsKind with st, "function"
+    tsFailTok with st, (tsPeek with st), "nested functions are not in the subset; declare the function at the top level"
+    return tsNode with "expr", (tsPeek with st)
+  end
+  if tsIsKind with st, "class"
+    tsFailTok with st, (tsPeek with st), "classes are not in the subset"
+    return tsNode with "expr", (tsPeek with st)
+  end
+  let start be tsPeek with st
+  let expr be tsParseAssign with st
+  if (expr at "k") != "call" and (expr at "k") != "assign" and (expr at "k") != "update"
+    tsFailTok with st, start, "this expression is not a statement"
+    return tsNode with "expr", start
+  end
+  if (expr at "k") == "call" and (expr at "t") == "say"
+    if (length with (expr at "nodes")) != 1
+      tsFailTok with st, start, "say takes one value"
+      return tsNode with "say", start
+    end
+    let said be tsNode with "say", start
+    put ((expr at "nodes") at 0) into said at "l"
+    tsExpectSemi with st
+    return said
+  end
+  tsExpectSemi with st
+  let stmt be tsNode with "expr", start
+  put expr into stmt at "l"
+  return stmt
+end
+
+define tsParseIf with st
+  let start be tsNext with st
+  let node be tsNode with "if", start
+  tsExpectOp with st, "(", "("
+  put (tsParseExpr with st) into node at "l"
+  tsExpectOp with st, ")", ")"
+  put (tsOneBody with (tsParseStmt with st)) into node at "body"
+  if tsIsKind with st, "else"
+    tsNext with st
+    let other be tsParseStmt with st
+    if (other at "k") == "if"
+      put other into node at "r"
+    end
+    if (other at "k") != "if"
+      put (tsOneBody with other) into node at "other"
+    end
+  end
+  return node
+end
+
+define tsParseWhile with st
+  let start be tsNext with st
+  let node be tsNode with "while", start
+  tsExpectOp with st, "(", "("
+  put (tsParseExpr with st) into node at "l"
+  tsExpectOp with st, ")", ")"
+  put (tsOneBody with (tsParseStmt with st)) into node at "body"
+  return node
+end
+
+define tsIsForOf with st
+  let i be st at "p"
+  let toks be st at "toks"
+  if i < (length with toks)
+    if ((toks at i) at "k") == "const" or ((toks at i) at "k") == "let"
+      let i be i + 1
+    end
+  end
+  if i >= (length with toks)
+    return false
+  end
+  if ((toks at i) at "k") != "ident"
+    return false
+  end
+  let i be i + 1
+  if i < (length with toks)
+    if ((toks at i) at "k") == "op" and ((toks at i) at "t") == ":"
+      let i be i + 1
+      let d be 0
+      while i < (length with toks)
+        let k be (toks at i) at "k"
+        if k == "op"
+          let k be (toks at i) at "t"
+        end
+        if k == "(" or k == "{" or k == "[" or k == "<"
+          let d be d + 1
+        end
+        if k == ")" or k == "}" or k == "]" or k == ">"
+          let d be d - 1
+        end
+        if d == 0 and ((toks at i) at "k") == "ident" and ((toks at i) at "t") == "of"
+          return true
+        end
+        if d <= 0 and (k == ";" or k == ")")
+          return false
+        end
+        let i be i + 1
+      end
+      return false
+    end
+  end
+  if i < (length with toks)
+    if ((toks at i) at "k") == "ident" and ((toks at i) at "t") == "of"
+      return true
+    end
+  end
+  return false
+end
+
+define tsParseFor with st
+  let start be tsNext with st
+  tsExpectOp with st, "(", "("
+  if tsIsForOf with st
+    let node be tsNode with "forof", start
+    let mutable be true
+    if tsIsKind with st, "const" or tsIsKind with st, "let"
+      let mutable be tsIsKind with st, "let"
+      tsNext with st
+    end
+    if not (tsIsKind with st, "ident")
+      tsFailTok with st, (tsPeek with st), "expected a loop name"
+      return node
+    end
+    let name be tsNext with st
+    put (name at "t") into node at "t"
+    put mutable into node at "flag"
+    if tsIsOp with st, ":"
+      tsNext with st
+      put (tsParseType with st) into node at "ty"
+    end
+    if not (tsIsIdent with st, "of")
+      tsFailTok with st, (tsPeek with st), "expected of"
+      return node
+    end
+    tsNext with st
+    put (tsParseExpr with st) into node at "l"
+    tsExpectOp with st, ")", ")"
+    put (tsOneBody with (tsParseStmt with st)) into node at "body"
+    return node
+  end
+  let loop be tsNode with "for", start
+  if not (tsIsOp with st, ";")
+    if tsIsKind with st, "const" or tsIsKind with st, "let"
+      put (tsParseVar with st, false, false) into loop at "init"
+    end
+    if not (tsIsKind with st, "const") and not (tsIsKind with st, "let")
+      let init be tsNode with "expr", (tsPeek with st)
+      put (tsParseAssign with st) into init at "l"
+      tsExpectSemi with st
+      put init into loop at "init"
+    end
+  end
+  if tsIsOp with st, ";"
+    tsNext with st
+  end
+  if not (tsIsOp with st, ";")
+    put (tsParseExpr with st) into loop at "l"
+  end
+  tsExpectOp with st, ";", ";"
+  if not (tsIsOp with st, ")")
+    put (tsParseAssign with st) into loop at "r"
+  end
+  tsExpectOp with st, ")", ")"
+  put (tsOneBody with (tsParseStmt with st)) into loop at "body"
+  return loop
+end
+
+define tsParseReturn with st
+  let start be tsNext with st
+  let node be tsNode with "return", start
+  if tsIsOp with st, ";" or tsIsOp with st, "}" or tsIsKind with st, "eof" or ((tsPeek with st) at "line") > (start at "line")
+    tsExpectSemi with st
+    return node
+  end
+  put (tsParseExpr with st) into node at "l"
+  tsExpectSemi with st
+  return node
+end
+
+define tsParseJump with st, kind
+  let start be tsNext with st
+  if not (tsIsOp with st, ";") and not (tsIsOp with st, "}") and not (tsIsKind with st, "eof") and ((tsPeek with st) at "line") == (start at "line")
+    tsFailTok with st, (tsPeek with st), "labels are not in the subset"
+    return tsNode with kind, start
+  end
+  tsExpectSemi with st
+  return tsNode with kind, start
+end
+
+define tsParseTry with st
+  let start be tsNext with st
+  let node be tsNode with "try", start
+  if not (tsIsOp with st, "{")
+    tsFailTok with st, (tsPeek with st), "expected a try body"
+    return node
+  end
+  put (tsParseBlock with st) into node at "body"
+  if not (tsIsKind with st, "catch")
+    tsFailTok with st, (tsPeek with st), "try needs a catch; finally is not in the subset"
+    return node
+  end
+  tsNext with st
+  if tsIsOp with st, "("
+    tsNext with st
+    if not (tsIsKind with st, "ident")
+      tsFailTok with st, (tsPeek with st), "expected a catch name"
+      return node
+    end
+    put ((tsNext with st) at "t") into node at "t"
+    if tsIsOp with st, ":"
+      tsNext with st
+      put (tsParseType with st) into node at "ty"
+    end
+    tsExpectOp with st, ")", ")"
+  end
+  if tsIsKind with st, "finally"
+    tsFailTok with st, (tsPeek with st), "finally is not in the subset"
+    return node
+  end
+  if not (tsIsOp with st, "{")
+    tsFailTok with st, (tsPeek with st), "expected a catch body"
+    return node
+  end
+  put (tsParseBlock with st) into node at "other"
+  return node
+end
+
+define tsArrowAhead with st
+  let i be st at "p"
+  let toks be st at "toks"
+  if i < (length with toks)
+    if ((toks at i) at "k") == "ident"
+      let j be i + 1
+      if j < (length with toks)
+        if ((toks at j) at "k") == "op" and ((toks at j) at "t") == "=>"
+          return true
+        end
+      end
+      return false
+    end
+  end
+  if i >= (length with toks)
+    return false
+  end
+  if ((toks at i) at "k") != "op" or ((toks at i) at "t") != "("
+    return false
+  end
+  let depth be 0
+  while i < (length with toks)
+    if (i - (st at "p")) >= 4000
+      stop
+    end
+    let k be (toks at i) at "k"
+    if k == "op"
+      let k be (toks at i) at "t"
+    end
+    if k == "(" or k == "{" or k == "[" or k == "<"
+      let depth be depth + 1
+    end
+    if k == ")" or k == "}" or k == "]" or k == ">"
+      let depth be depth - 1
+      if depth == 0
+        let j be i + 1
+        if j < (length with toks)
+          if ((toks at j) at "k") == "op" and ((toks at j) at "t") == ":"
+            return false
+          end
+          if ((toks at j) at "k") == "op" and ((toks at j) at "t") == "=>"
+            return true
+          end
+        end
+        return false
+      end
+    end
+    let i be i + 1
+  end
+  return false
+end
+
+define tsParseArrow with st, exported
+  let start be tsPeek with st
+  let node be tsNode with "fn", start
+  put exported into node at "flag"
+  if tsIsKind with st, "ident"
+    let name be tsNext with st
+    let param be tsNode with "param", name
+    put (name at "t") into param at "t"
+    push with (node at "nodes"), param
+  end
+  if not (tsIsKind with st, "ident") and (node at "nodes") == (node at "nodes")
+    if (length with (node at "nodes")) == 0
+      tsExpectOp with st, "(", "("
+      tsParseParams with st, node
+      tsExpectOp with st, ")", ")"
+    end
+  end
+  if tsIsOp with st, ":"
+    tsNext with st
+    put (tsParseType with st) into node at "ty"
+  end
+  if not (tsIsOp with st, "=>")
+    tsFailTok with st, (tsPeek with st), "expected =>"
+    return node
+  end
+  tsNext with st
+  if tsIsOp with st, "{"
+    put (tsParseBlock with st) into node at "body"
+  end
+  if not (tsIsOp with st, "{") and not (st at "bad")
+    let ret be tsNode with "return", (tsPeek with st)
+    put (tsParseExpr with st) into ret at "l"
+    push with (node at "body"), ret
+  end
+  return node
+end
+
+define tsParseVar with st, exported, top
+  let start be tsNext with st
+  let mutable be (start at "k") == "let"
+  let node be tsNode with "var", start
+  put exported into node at "flag"
+  put mutable into node at "flag2"
+  put top into node at "top"
+  while true
+    if not (tsIsKind with st, "ident")
+      tsFailTok with st, (tsPeek with st), "expected a name"
+      return node
+    end
+    let name be tsNext with st
+    let one be tsNode with "decl", name
+    put (name at "t") into one at "t"
+    put mutable into one at "flag2"
+    if tsIsOp with st, ":"
+      tsNext with st
+      put (tsParseType with st) into one at "ty"
+    end
+    if not (tsIsOp with st, "=")
+      tsFailTok with st, name, "expected = and a value"
+      return node
+    end
+    tsNext with st
+    if (tsArrowAhead with st) or (tsIsKind with st, "function")
+      if not top
+        tsFailTok with st, name, "nested functions are not in the subset; declare the function at the top level"
+        return node
+      end
+      let fn be tsParseArrow with st, exported
+      if tsIsKind with st, "function"
+        let fn be tsParseFunction with st, exported, false
+      end
+      put (name at "t") into fn at "t"
+      put exported into fn at "flag"
+      put fn into one at "l"
+    end
+    if not (tsArrowAhead with st) and not (tsIsKind with st, "function")
+      put (tsParseAssign with st) into one at "l"
+    end
+    push with (node at "nodes"), one
+    if tsIsOp with st, ","
+      tsNext with st
+      skip
+    end
+    stop
+  end
+  tsExpectSemi with st
+  return node
+end
+
+define tsParseAssign with st
+  let left be tsParseExpr with st
+  if tsIsOp with st, "=" or tsIsOp with st, "+=" or tsIsOp with st, "-=" or tsIsOp with st, "*=" or tsIsOp with st, "/=" or tsIsOp with st, "%="
+    let op be tsNext with st
+    if (left at "k") != "ident" and (left at "k") != "index" and (left at "k") != "member"
+      tsFailTok with st, op, "the left side cannot be assigned"
+      return left
+    end
+    if ((left at "k") == "index" or (left at "k") == "member") and (op at "t") != "="
+      if (left at "k") == "index"
+        let rk be (left at "r") at "k"
+        if rk != "ident" and rk != "num" and rk != "str"
+          tsFailTok with st, op, "a compound assignment index must be a name or a literal"
+          return left
+        end
+      end
+      if ((left at "l") at "k") != "ident"
+        tsFailTok with st, op, "a compound assignment target must start with a name"
+        return left
+      end
+    end
+    let node be tsNode with "assign", op
+    put (op at "t") into node at "t"
+    put left into node at "l"
+    put (tsParseAssign with st) into node at "r"
+    return node
+  end
+  return left
+end
+
+define tsBin with op, left, right, mark
+  let node be tsNode with "bin", mark
+  put op into node at "t"
+  put left into node at "l"
+  put right into node at "r"
+  return node
+end
+
+define tsParseExpr with st
+  tsEnter with st
+  let node be tsParseOr with st
+  if tsIsOp with st, "?"
+    tsFailTok with st, (tsPeek with st), "ternary expressions are not in the subset; use if / else"
+  end
+  tsLeave with st
+  return node
+end
+
+define tsParseOr with st
+  let node be tsParseAnd with st
+  while tsIsOp with st, "||"
+    let op be tsNext with st
+    let node be tsBin with "||", node, (tsParseAnd with st), op
+  end
+  return node
+end
+
+define tsParseAnd with st
+  let node be tsParseEq with st
+  while tsIsOp with st, "&&"
+    let op be tsNext with st
+    let node be tsBin with "&&", node, (tsParseEq with st), op
+  end
+  return node
+end
+
+define tsParseEq with st
+  let node be tsParseRel with st
+  while tsIsOp with st, "==" or tsIsOp with st, "!=" or tsIsOp with st, "===" or tsIsOp with st, "!=="
+    let op be tsNext with st
+    let node be tsBin with (op at "t"), node, (tsParseRel with st), op
+  end
+  return node
+end
+
+define tsParseRel with st
+  let node be tsParseSum with st
+  while tsIsOp with st, "<" or tsIsOp with st, ">" or tsIsOp with st, "<=" or tsIsOp with st, ">="
+    let op be tsNext with st
+    let node be tsBin with (op at "t"), node, (tsParseSum with st), op
+  end
+  return node
+end
+
+define tsParseSum with st
+  let node be tsParseProd with st
+  while tsIsOp with st, "+" or tsIsOp with st, "-"
+    let op be tsNext with st
+    let node be tsBin with (op at "t"), node, (tsParseProd with st), op
+  end
+  return node
+end
+
+define tsParseProd with st
+  let node be tsParseUnary with st
+  while tsIsOp with st, "*" or tsIsOp with st, "/" or tsIsOp with st, "%"
+    let op be tsNext with st
+    let node be tsBin with (op at "t"), node, (tsParseUnary with st), op
+  end
+  return node
+end
+
+define tsParseUnary with st
+  if tsIsOp with st, "!" or tsIsOp with st, "+" or tsIsOp with st, "-"
+    let op be tsNext with st
+    let node be tsNode with "unary", op
+    put (op at "t") into node at "t"
+    put (tsParseUnary with st) into node at "l"
+    return node
+  end
+  if tsIsOp with st, "++" or tsIsOp with st, "--"
+    let op be tsNext with st
+    let inner be tsParseUnary with st
+    if (inner at "k") != "ident"
+      tsFailTok with st, op, "increment only applies to a plain name"
+      return inner
+    end
+    let node be tsNode with "update", op
+    put (op at "t") into node at "t"
+    put inner into node at "l"
+    put true into node at "flag"
+    return node
+  end
+  if tsIsKind with st, "typeof" or tsIsKind with st, "void" or tsIsKind with st, "delete" or tsIsKind with st, "await" or tsIsKind with st, "yield" or tsIsKind with st, "new"
+    tsFailTok with st, (tsPeek with st), ((tsShown with (tsPeek with st)) + " is not in the subset")
+    return tsNode with "none", (tsPeek with st)
+  end
+  return tsParsePostfix with st
+end
+
+define tsParsePostfix with st
+  let node be tsParsePrimary with st
+  while true
+    if st at "bad"
+      return node
+    end
+    if tsIsOp with st, "("
+      let mark be tsNext with st
+      let call be tsNode with "call", mark
+      if (node at "k") == "ident"
+        put (node at "t") into call at "t"
+        put (node at "line") into call at "line"
+        put (node at "col") into call at "col"
+      end
+      if (node at "k") == "member"
+        tsFailTok with st, mark, "method calls are not in the subset; call a Vire definition by its name"
+        return node
+      end
+      if (node at "k") != "ident" and (node at "k") != "member"
+        tsFailTok with st, mark, "only a plain name can be called"
+        return node
+      end
+      if not (tsIsOp with st, ")")
+        while true
+          if tsIsOp with st, "..."
+            tsFailTok with st, (tsPeek with st), "spread arguments are not in the subset"
+            return node
+          end
+          push with (call at "nodes"), (tsParseAssign with st)
+          if tsIsOp with st, ","
+            tsNext with st
+            if tsIsOp with st, ")"
+              stop
+            end
+            skip
+          end
+          stop
+        end
+      end
+      tsExpectOp with st, ")", ")"
+      let node be call
+    end
+    if tsIsOp with st, "["
+      let mark be tsNext with st
+      let index be tsNode with "index", mark
+      put node into index at "l"
+      put (tsParseExpr with st) into index at "r"
+      tsExpectOp with st, "]", "]"
+      let node be index
+    end
+    if tsIsOp with st, "."
+      let mark be tsNext with st
+      if not (tsIsKind with st, "ident")
+        tsFailTok with st, (tsPeek with st), "expected a property name"
+        return node
+      end
+      let mem be tsNode with "member", mark
+      put node into mem at "l"
+      put ((tsNext with st) at "t") into mem at "t"
+      let node be mem
+    end
+    if tsIsOp with st, "++" or tsIsOp with st, "--"
+      let op be tsNext with st
+      if (node at "k") != "ident"
+        tsFailTok with st, op, "increment only applies to a plain name"
+        return node
+      end
+      let upd be tsNode with "update", op
+      put (op at "t") into upd at "t"
+      put node into upd at "l"
+      let node be upd
+    end
+    if not (tsIsOp with st, "(") and not (tsIsOp with st, "[") and not (tsIsOp with st, ".") and not (tsIsOp with st, "++") and not (tsIsOp with st, "--")
+      stop
+    end
+  end
+  return node
+end
+
+define tsParseArray with st, tok
+  tsNext with st
+  let node be tsNode with "array", tok
+  if not (tsIsOp with st, "]")
+    while true
+      push with (node at "nodes"), (tsParseAssign with st)
+      if tsIsOp with st, ","
+        tsNext with st
+        if tsIsOp with st, "]"
+          stop
+        end
+        skip
+      end
+      stop
+    end
+  end
+  tsExpectOp with st, "]", "]"
+  return node
+end
+
+define tsParseObject with st, tok
+  tsNext with st
+  let node be tsNode with "object", tok
+  if not (tsIsOp with st, "}")
+    while true
+      if not (tsIsKind with st, "ident") and not (tsIsKind with st, "string") and not (tsIsKind with st, "number")
+        tsFailTok with st, (tsPeek with st), "expected a field name"
+        return node
+      end
+      let name be tsNext with st
+      let field be tsNode with "field", name
+      put (name at "t") into field at "t"
+      put ((name at "k") == "number") into field at "flag"
+      if tsIsOp with st, ":"
+        tsNext with st
+        put (tsParseAssign with st) into field at "l"
+      end
+      if not (tsIsOp with st, ":")
+        if (name at "k") != "ident"
+          tsFailTok with st, name, "expected a field name"
+          return node
+        end
+        let id be tsNode with "ident", name
+        put (name at "t") into id at "t"
+        put id into field at "l"
+      end
+      push with (node at "nodes"), field
+      if tsIsOp with st, ","
+        tsNext with st
+        if tsIsOp with st, "}"
+          stop
+        end
+        skip
+      end
+      stop
+    end
+  end
+  tsExpectOp with st, "}", "}"
+  return node
+end
+
+define tsTemplateNode with st, tok
+  let node be tsNode with "template", tok
+  let parts be tok at "parts"
+  let i be 0
+  while i < (length with parts)
+    let piece be parts at i
+    if not (piece at "expr")
+      let str be tsNode with "str", tok
+      put (piece at "t") into str at "t"
+      push with (node at "nodes"), str
+    end
+    if piece at "expr"
+      let savedToks be st at "toks"
+      let savedP be st at "p"
+      put (piece at "toks") into st at "toks"
+      put 0 into st at "p"
+      if tsIsKind with st, "eof"
+        tsFailTok with st, tok, "template expression is empty"
+      end
+      let expr be tsParseExpr with st
+      if not (tsIsKind with st, "eof")
+        tsFailTok with st, ((piece at "toks") at 0), "template expression has extra tokens"
+      end
+      push with (node at "nodes"), expr
+      put savedToks into st at "toks"
+      put savedP into st at "p"
+    end
+    let i be i + 1
+  end
+  return node
+end
+
+define tsParsePrimary with st
+  let tok be tsPeek with st
+  if (tok at "k") == "number"
+    tsNext with st
+    let n be tsNode with "num", tok
+    put (tok at "t") into n at "t"
+    put (tok at "whole") into n at "flag"
+    return n
+  end
+  if (tok at "k") == "string"
+    tsNext with st
+    let n be tsNode with "str", tok
+    put (tok at "t") into n at "t"
+    return n
+  end
+  if (tok at "k") == "template"
+    tsNext with st
+    return tsTemplateNode with st, tok
+  end
+  if (tok at "k") == "true" or (tok at "k") == "false"
+    tsNext with st
+    let n be tsNode with "bool", tok
+    put ((tok at "k") == "true") into n at "flag"
+    return n
+  end
+  if (tok at "k") == "null"
+    tsNext with st
+    return tsNode with "none", tok
+  end
+  if (tok at "k") == "ident"
+    tsNext with st
+    if (tok at "t") == "undefined"
+      return tsNode with "none", tok
+    end
+    if tsIsOp with st, "=>"
+      put ((st at "p") - 1) into st at "p"
+      return tsParseArrow with st, false
+    end
+    let n be tsNode with "ident", tok
+    put (tok at "t") into n at "t"
+    return n
+  end
+  if tsIsOp with st, "("
+    if tsArrowAhead with st
+      return tsParseArrow with st, false
+    end
+    tsNext with st
+    let inner be tsParseExpr with st
+    tsExpectOp with st, ")", ")"
+    return inner
+  end
+  if tsIsOp with st, "["
+    return tsParseArray with st, tok
+  end
+  if tsIsOp with st, "{"
+    return tsParseObject with st, tok
+  end
+  if tsIsKind with st, "function"
+    return tsParseFunction with st, false, false
+  end
+  tsFailTok with st, tok, "expected a value"
+  return tsNode with "none", tok
+end
+
+define tsTy with kind
+  return {"k": kind, "elem": none, "fields": {}, "null": false}
+end
+
+define tsTyCopy with ty
+  if ty == none
+    return tsTy with "any"
+  end
+  return {"k": ty at "k", "elem": ty at "elem", "fields": ty at "fields", "null": ty at "null"}
+end
+
+define tsParseType with st
+  tsEnter with st
+  let ty be tsParseTypeUnion with st
+  tsLeave with st
+  return ty
+end
+
+define tsParseTypeUnion with st
+  let ty be tsParseTypePost with st
+  if tsIsOp with st, "|"
+    tsNext with st
+    if tsIsKind with st, "null" or tsIsIdent with st, "undefined" or tsIsKind with st, "undefined"
+      tsNext with st
+      let ty be tsTyCopy with ty
+      put true into ty at "null"
+      return ty
+    end
+    tsFailTok with st, (tsPeek with st), "only T | null and T | undefined are in the subset"
+    return ty
+  end
+  return ty
+end
+
+define tsParseTypePost with st
+  let ty be tsParseTypeAtom with st
+  while tsIsOp with st, "["
+    tsNext with st
+    tsExpectOp with st, "]", "]"
+    let list be tsTy with "list"
+    put ty into list at "elem"
+    let ty be list
+  end
+  return ty
+end
+
+define tsParseTypeAtom with st
+  if tsIsKind with st, "ident" or tsIsKind with st, "void" or tsIsKind with st, "null"
+    let tok be tsNext with st
+    let word be tok at "t"
+    if (tok at "k") == "void"
+      let word be "void"
+    end
+    if (tok at "k") == "null"
+      return tsTy with "none"
+    end
+    if word == "number"
+      return tsTy with "num"
+    end
+    if word == "string"
+      return tsTy with "str"
+    end
+    if word == "boolean"
+      return tsTy with "bool"
+    end
+    if word == "any" or word == "unknown" or word == "object"
+      return tsTy with "any"
+    end
+    if word == "void"
+      return tsTy with "void"
+    end
+    if word == "undefined"
+      return tsTy with "none"
+    end
+    if word == "Array"
+      if not (tsIsOp with st, "<")
+        tsFailTok with st, tok, "Array needs a type argument"
+        return tsTy with "any"
+      end
+      tsNext with st
+      let list be tsTy with "list"
+      put (tsParseType with st) into list at "elem"
+      tsExpectOp with st, ">", ">"
+      return list
+    end
+    if word == "never"
+      tsFailTok with st, tok, "never is not in the subset"
+      return tsTy with "void"
+    end
+    if has with (st at "types"), word
+      return tsTyCopy with ((st at "types") at word)
+    end
+    tsFailTok with st, tok, ("unknown type " + word)
+    return tsTy with "any"
+  end
+  if tsIsOp with st, "{"
+    return tsParseTypeBody with st
+  end
+  if tsIsOp with st, "("
+    tsFailTok with st, (tsPeek with st), "function types are not in the subset"
+    return tsTy with "any"
+  end
+  tsFailTok with st, (tsPeek with st), "expected a type"
+  return tsTy with "any"
+end
+
+define tsParseTypeBody with st
+  tsNext with st
+  let ty be tsTy with "map"
+  put {} into ty at "fields"
+  if not (tsIsOp with st, "}")
+    while true
+      if not (tsIsKind with st, "ident") and not (tsIsKind with st, "string")
+        tsFailTok with st, (tsPeek with st), "expected a field name"
+        return ty
+      end
+      let name be tsNext with st
+      let field be name at "t"
+      let optional be false
+      if tsIsOp with st, "?"
+        let optional be true
+        tsNext with st
+      end
+      if tsIsOp with st, "("
+        tsFailTok with st, name, "call signatures are not in the subset"
+        return ty
+      end
+      tsExpectOp with st, ":", ":"
+      let fieldTy be tsParseType with st
+      if optional
+        let fieldTy be tsTyCopy with fieldTy
+        put true into fieldTy at "null"
+      end
+      if has with (ty at "fields"), field
+        tsFailTok with st, name, (field + " is already a field")
+        return ty
+      end
+      let fields be ty at "fields"
+      put fieldTy into fields at field
+      if tsIsOp with st, ";" or tsIsOp with st, ","
+        tsNext with st
+        if tsIsOp with st, "}"
+          stop
+        end
+        skip
+      end
+      stop
+    end
+  end
+  tsExpectOp with st, "}", "}"
+  return ty
+end
+
+define tsParseTypeAlias with st
+  tsNext with st
+  if not (tsIsKind with st, "ident")
+    tsFailTok with st, (tsPeek with st), "expected a type name"
+    return false
+  end
+  let name be tsNext with st
+  if tsIsOp with st, "<"
+    tsFailTok with st, name, "generic types are not in the subset"
+    return false
+  end
+  tsExpectOp with st, "=", "="
+  let ty be tsParseType with st
+  if has with (st at "types"), (name at "t")
+    tsFailTok with st, name, ((name at "t") + " is already a type")
+    return false
+  end
+  let types be st at "types"
+  put ty into types at (name at "t")
+  tsExpectSemi with st
+  return true
+end
+
+define tsParseInterface with st
+  let start be tsNext with st
+  if not (tsIsKind with st, "ident")
+    tsFailTok with st, (tsPeek with st), "expected an interface name"
+    return false
+  end
+  let name be tsNext with st
+  if tsIsOp with st, "<"
+    tsFailTok with st, name, "generic interfaces are not in the subset"
+    return false
+  end
+  if tsIsKind with st, "extends"
+    tsNext with st
+    while true
+      if not (tsIsKind with st, "ident")
+        tsFailTok with st, (tsPeek with st), "expected an interface name"
+        return false
+      end
+      tsNext with st
+      if tsIsOp with st, ","
+        tsNext with st
+        skip
+      end
+      stop
+    end
+  end
+  let ty be tsParseTypeBody with st
+  if has with (st at "types"), (name at "t")
+    tsFailTok with st, name, ((name at "t") + " is already a type")
+    return false
+  end
+  let types be st at "types"
+  put ty into types at (name at "t")
+  return true
+end
+
+define tsVireWord with name
+  if name == "define" or name == "with" or name == "end" or name == "let" or name == "be" or name == "say" or name == "while" or name == "if" or name == "else" or name == "return"
+    return true
+  end
+  if name == "and" or name == "or" or name == "not" or name == "true" or name == "false" or name == "for" or name == "in" or name == "at" or name == "put" or name == "into"
+    return true
+  end
+  if name == "try" or name == "miss" or name == "stop" or name == "skip" or name == "none" or name == "now" or name == "use" or name == "need"
+    return true
+  end
+  return false
+end
+
+define tsBuiltinArity with name
+  if name == "args" or name == "bytes" or name == "ticks" or name == "linux" or name == "clock_unix" or name == "screen" or name == "marks" or name == "show" or name == "clear" or name == "term" or name == "now"
+    return 0
+  end
+  if name == "length" or name == "text" or name == "number" or name == "read" or name == "keys" or name == "kind" or name == "abs" or name == "lower" or name == "upper" or name == "drop" or name == "sort" or name == "escape" or name == "files" or name == "folders" or name == "exists" or name == "erase" or name == "json" or name == "parse" or name == "round" or name == "pick" or name == "halt" or name == "hash" or name == "digest" or name == "hex" or name == "chr" or name == "shl8" or name == "getenv" or name == "fetch" or name == "fetch_bytes" or name == "os_random"
+    return 1
+  end
+  if name == "push" or name == "has" or name == "join" or name == "min" or name == "max" or name == "split" or name == "find" or name == "span" or name == "write" or name == "begins" or name == "ends" or name == "copy" or name == "append" or name == "idiv" or name == "extend" or name == "hmac"
+    return 2
+  end
+  if name == "slice" or name == "replace"
+    return 3
+  end
+  return -1
+end
+
+define tsBuiltinTy with name
+  if name == "length" or name == "abs" or name == "min" or name == "max" or name == "round" or name == "pick" or name == "number" or name == "find" or name == "clock_unix" or name == "ticks" or name == "shl8" or name == "idiv"
+    return tsTy with "num"
+  end
+  if name == "text" or name == "lower" or name == "upper" or name == "read" or name == "json" or name == "escape" or name == "join" or name == "replace" or name == "getenv" or name == "fetch" or name == "chr" or name == "now" or name == "kind"
+    return tsTy with "str"
+  end
+  if name == "has" or name == "begins" or name == "ends" or name == "exists" or name == "linux"
+    return tsTy with "bool"
+  end
+  if name == "keys" or name == "split" or name == "files" or name == "folders" or name == "span" or name == "sort" or name == "hex" or name == "hash" or name == "digest" or name == "hmac" or name == "os_random"
+    return tsTy with "list"
+  end
+  return tsTy with "any"
+end
+
+define tsShowTy with ty
+  if ty == none
+    return "any"
+  end
+  if (ty at "k") == "num"
+    return "number"
+  end
+  if (ty at "k") == "str"
+    return "string"
+  end
+  if (ty at "k") == "bool"
+    return "boolean"
+  end
+  if (ty at "k") == "none"
+    return "null"
+  end
+  if (ty at "k") == "list"
+    return "array"
+  end
+  if (ty at "k") == "map"
+    return "object"
+  end
+  if (ty at "k") == "void"
+    return "void"
+  end
+  return "any"
+end
+
+define tsFits with got, want
+  if got == none or want == none
+    return true
+  end
+  if (want at "k") == "any" or (got at "k") == "any"
+    return true
+  end
+  if (got at "k") == "none"
+    if want at "null"
+      return true
+    end
+    if (want at "k") == "none" or (want at "k") == "void"
+      return true
+    end
+    return false
+  end
+  if (want at "k") == "void"
+    return (got at "k") == "none"
+  end
+  if (got at "k") != (want at "k")
+    return false
+  end
+  if (want at "k") == "list" and (want at "elem") != none and (got at "elem") != none
+    if ((want at "elem") at "k") != "any" and ((got at "elem") at "k") != "any" and ((got at "elem") at "k") != ((want at "elem") at "k")
+      return false
+    end
+  end
+  return true
+end
+
+define tsScopePush with st
+  push with (st at "scopes"), {}
+  return true
+end
+
+define tsScopePop with st
+  drop with (st at "scopes")
+  return true
+end
+
+define tsScopeHere with st, name
+  let scopes be st at "scopes"
+  if (length with scopes) == 0
+    return false
+  end
+  return has with (scopes at ((length with scopes) - 1)), name
+end
+
+define tsScopePut with st, name, bind
+  let scopes be st at "scopes"
+  let scope be scopes at ((length with scopes) - 1)
+  put bind into scope at name
+  return true
+end
+
+define tsScopeFind with st, name
+  let scopes be st at "scopes"
+  let i be (length with scopes) - 1
+  while i >= 0
+    if has with (scopes at i), name
+      return (scopes at i) at name
+    end
+    let i be i - 1
+  end
+  return none
+end
+
+define tsListed with st, name
+  let i be 0
+  while i < (length with (st at "exports"))
+    let one be (st at "exports") at i
+    if (one at "t") == name and (one at "alt") == name
+      return true
+    end
+    let i be i + 1
+  end
+  return false
+end
+
+define tsReserve with st, name, node
+  if tsVireWord with name
+    tsFail with st, (node at "line"), (node at "col"), (name + " is reserved by Vire")
+    return false
+  end
+  if (tsBuiltinArity with name) >= 0
+    tsFail with st, (node at "line"), (node at "col"), (name + " is a Vire builtin and cannot be defined")
+    return false
+  end
+  return true
+end
+
+define tsPublic with st, name, exported, node
+  if exported or (tsListed with st, name)
+    tsReserve with st, name, node
+    return name
+  end
+  return (st at "prefix") + name
+end
+
+define tsAdd with st, name, bind, node
+  if (tsVireWord with name) and (bind at "vire") == name
+    tsFail with st, (node at "line"), (node at "col"), (name + " is reserved by Vire")
+    return false
+  end
+  if tsScopeHere with st, name
+    tsFail with st, (node at "line"), (node at "col"), (name + " is already defined")
+    return false
+  end
+  tsScopePut with st, name, bind
+  return true
+end
+
+define tsLocalName with st, name
+  if tsVireWord with name
+    let alt be name + "_v"
+    let n be 2
+    while (has with (st at "used"), alt) or (tsVireWord with alt) or ((tsBuiltinArity with alt) >= 0)
+      let alt be name + "_v" + (text with n)
+      let n be n + 1
+    end
+    let used be st at "used"
+    put true into used at alt
+    return alt
+  end
+  if has with (st at "used"), name
+    put ((st at "temps") + 1) into st at "temps"
+    let alt be name + "_" + (text with (st at "temps"))
+    while has with (st at "used"), alt
+      put ((st at "temps") + 1) into st at "temps"
+      let alt be name + "_" + (text with (st at "temps"))
+    end
+    let used be st at "used"
+    put true into used at alt
+    return alt
+  end
+  let used be st at "used"
+  put true into used at name
+  return name
+end
+
+define tsNoteFunction with st, fn
+  if (fn at "t") == ""
+    tsFail with st, (fn at "line"), (fn at "col"), "a function needs a name"
+    return false
+  end
+  let vire be tsPublic with st, (fn at "t"), (fn at "flag"), fn
+  tsReserve with st, vire, fn
+  let ty be fn at "ty"
+  if ty == none
+    let ty be tsTy with "any"
+  end
+  let bind be {"vire": vire, "ty": ty, "mut": false, "fn": true, "arity": (length with (fn at "nodes"))}
+  put vire into fn at "alt"
+  tsAdd with st, (fn at "t"), bind, fn
+  return true
+end
+
+define tsCheck with st
+  put [] into st at "scopes"
+  tsScopePush with st
+  let i be 0
+  while i < (length with (st at "imports"))
+    let imp be (st at "imports") at i
+    if not (imp at "flag")
+      let n be 0
+      while n < (length with (imp at "nodes"))
+        let one be (imp at "nodes") at n
+        let bind be {"vire": one at "alt", "ty": (tsTy with "any"), "mut": false, "fn": true, "arity": -1}
+        tsAdd with st, (one at "alt"), bind, one
+        let n be n + 1
+      end
+    end
+    let i be i + 1
+  end
+  let i be 0
+  while i < (length with (st at "top"))
+    let item be (st at "top") at i
+    if (item at "k") == "fn"
+      tsNoteFunction with st, item
+    end
+    if (item at "k") == "var"
+      let n be 0
+      while n < (length with (item at "nodes"))
+        let decl be (item at "nodes") at n
+        if (decl at "l") != none
+          if ((decl at "l") at "k") == "fn"
+            tsNoteFunction with st, (decl at "l")
+          end
+        end
+        let n be n + 1
+      end
+    end
+    let i be i + 1
+  end
+  let i be 0
+  while i < (length with (st at "top"))
+    let item be (st at "top") at i
+    if (item at "k") == "var"
+      let n be 0
+      while n < (length with (item at "nodes"))
+        let decl be (item at "nodes") at n
+        if (decl at "l") == none or ((decl at "l") at "k") != "fn"
+          let got be tsCheckExpr with st, (decl at "l"), false
+          let want be got
+          if (decl at "ty") != none
+            let want be decl at "ty"
+            if not (tsFits with got, (decl at "ty"))
+              tsFail with st, (decl at "line"), (decl at "col"), ((decl at "t") + " is " + (tsShowTy with got) + " and the annotation wants " + (tsShowTy with (decl at "ty")))
+            end
+          end
+          let vire be tsPublic with st, (decl at "t"), (item at "flag"), decl
+          let bind be {"vire": vire, "ty": want, "mut": false, "fn": false, "arity": 0}
+          tsAdd with st, (decl at "t"), bind, decl
+          put vire into decl at "alt"
+        end
+        let n be n + 1
+      end
+    end
+    let i be i + 1
+  end
+  let i be 0
+  while i < (length with (st at "top"))
+    let item be (st at "top") at i
+    if (item at "k") == "fn"
+      tsCheckFn with st, item
+    end
+    if (item at "k") == "var"
+      let n be 0
+      while n < (length with (item at "nodes"))
+        if ((item at "nodes") at n) at "l" != none
+          if ((((item at "nodes") at n) at "l") at "k") == "fn"
+            tsCheckFn with st, (((item at "nodes") at n) at "l")
+          end
+        end
+        let n be n + 1
+      end
+    end
+    let i be i + 1
+  end
+  let i be 0
+  while i < (length with (st at "exports"))
+    let one be (st at "exports") at i
+    let bind be tsScopeFind with st, (one at "t")
+    if bind == none
+      tsFail with st, (one at "line"), (one at "col"), ((one at "t") + " is not defined in this file")
+    end
+    tsReserve with st, (one at "alt"), one
+    let i be i + 1
+  end
+  return true
+end
+
+define tsCheckFn with st, fn
+  tsScopePush with st
+  put {} into st at "used"
+  let used be st at "used"
+  put true into used at (fn at "alt")
+  let i be 0
+  while i < (length with (fn at "nodes"))
+    let param be (fn at "nodes") at i
+    let vire be tsLocalName with st, (param at "t")
+    put vire into param at "alt"
+    let ty be param at "ty"
+    if ty == none
+      let ty be tsTy with "any"
+    end
+    let bind be {"vire": vire, "ty": ty, "mut": true, "fn": false, "arity": 0}
+    tsAdd with st, (param at "t"), bind, param
+    let i be i + 1
+  end
+  let saw be tsCheckBody with st, (fn at "body"), (fn at "ty")
+  if (fn at "ty") != none
+    if ((fn at "ty") at "k") != "void" and ((fn at "ty") at "k") != "any" and not saw
+      tsFail with st, (fn at "line"), (fn at "col"), ((fn at "t") + " is missing a return value")
+    end
+  end
+  tsScopePop with st
+  return true
+end
+
+define tsCheckBody with st, body, ret
+  let saw be false
+  if body == none
+    return false
+  end
+  let i be 0
+  while i < (length with body)
+    if tsCheckStmt with st, (body at i), ret
+      let saw be true
+    end
+    let i be i + 1
+  end
+  return saw
+end
+
+define tsCheckCond with st, expr
+  let ty be tsCheckExpr with st, expr, true
+  if (ty at "k") == "list" or (ty at "k") == "map"
+    tsFail with st, (expr at "line"), (expr at "col"), "conditions cannot be lists or maps; compare a length or a field"
+  end
+  return true
+end
+
+define tsContinueNode with node
+  if node == none
+    return false
+  end
+  if (node at "k") == "continue"
+    return true
+  end
+  if (node at "k") == "while" or (node at "k") == "for" or (node at "k") == "forof"
+    return false
+  end
+  if tsContinueBody with (node at "body")
+    return true
+  end
+  if tsContinueBody with (node at "other")
+    return true
+  end
+  if (node at "k") == "if" and (node at "r") != none
+    return tsContinueNode with (node at "r")
+  end
+  return false
+end
+
+define tsContinueBody with body
+  if body == none
+    return false
+  end
+  let i be 0
+  while i < (length with body)
+    if tsContinueNode with (body at i)
+      return true
+    end
+    let i be i + 1
+  end
+  return false
+end
+
+define tsCheckStmt with st, stmt, ret
+  if (stmt at "k") == "block"
+    tsScopePush with st
+    let saw be tsCheckBody with st, (stmt at "body"), ret
+    tsScopePop with st
+    return saw
+  end
+  if (stmt at "k") == "var"
+    let i be 0
+    while i < (length with (stmt at "nodes"))
+      let decl be (stmt at "nodes") at i
+      let got be tsCheckExpr with st, (decl at "l"), false
+      if (decl at "ty") != none
+        if not (tsFits with got, (decl at "ty"))
+          tsFail with st, (decl at "line"), (decl at "col"), ((decl at "t") + " is " + (tsShowTy with got) + " and the annotation wants " + (tsShowTy with (decl at "ty")))
+        end
+      end
+      let vire be tsLocalName with st, (decl at "t")
+      put vire into decl at "alt"
+      let ty be decl at "ty"
+      if ty == none
+        let ty be got
+      end
+      if ty == none
+        let ty be tsTy with "any"
+      end
+      let bind be {"vire": vire, "ty": ty, "mut": decl at "flag2", "fn": false, "arity": 0}
+      tsAdd with st, (decl at "t"), bind, decl
+      let i be i + 1
+    end
+    return false
+  end
+  if (stmt at "k") == "if"
+    tsCheckCond with st, (stmt at "l")
+    let a be tsCheckBody with st, (stmt at "body"), ret
+    let b be false
+    if (stmt at "r") != none
+      let b be tsCheckStmt with st, (stmt at "r"), ret
+    end
+    if (stmt at "other") != none
+      if (length with (stmt at "other")) > 0
+        let b be tsCheckBody with st, (stmt at "other"), ret
+      end
+    end
+    if a and ((stmt at "r") != none or ((stmt at "other") != none and (length with (stmt at "other")) > 0)) and b
+      return true
+    end
+    return false
+  end
+  if (stmt at "k") == "while"
+    tsCheckCond with st, (stmt at "l")
+    put ((st at "loop") + 1) into st at "loop"
+    tsCheckBody with st, (stmt at "body"), ret
+    put ((st at "loop") - 1) into st at "loop"
+    return false
+  end
+  if (stmt at "k") == "forof"
+    let seq be tsCheckExpr with st, (stmt at "l"), false
+    if (seq at "k") != "any" and (seq at "k") != "list" and (seq at "k") != "str" and (seq at "k") != "map"
+      tsFail with st, (stmt at "line"), (stmt at "col"), "for...of needs a list, text, or map"
+    end
+    tsScopePush with st
+    let vire be tsLocalName with st, (stmt at "t")
+    put vire into stmt at "alt"
+    let ty be tsTy with "any"
+    if (seq at "k") == "list" and (seq at "elem") != none
+      let ty be seq at "elem"
+    end
+    if (seq at "k") == "str"
+      let ty be tsTy with "str"
+    end
+    if (stmt at "ty") != none
+      let ty be stmt at "ty"
+    end
+    let bind be {"vire": vire, "ty": ty, "mut": stmt at "flag", "fn": false, "arity": 0}
+    tsAdd with st, (stmt at "t"), bind, stmt
+    put ((st at "loop") + 1) into st at "loop"
+    tsCheckBody with st, (stmt at "body"), ret
+    put ((st at "loop") - 1) into st at "loop"
+    tsScopePop with st
+    return false
+  end
+  if (stmt at "k") == "for"
+    tsScopePush with st
+    if (stmt at "init") != none
+      tsCheckStmt with st, (stmt at "init"), ret
+    end
+    if (stmt at "l") != none
+      tsCheckCond with st, (stmt at "l")
+    end
+    if (stmt at "r") != none
+      let rk be (stmt at "r") at "k"
+      if rk != "assign" and rk != "update" and rk != "call"
+        tsFail with st, ((stmt at "r") at "line"), ((stmt at "r") at "col"), "for update must assign, increment, or call"
+      end
+      tsCheckExpr with st, (stmt at "r"), false
+    end
+    if (stmt at "r") != none and (tsContinueBody with (stmt at "body"))
+      tsFail with st, (stmt at "line"), (stmt at "col"), "continue in a for loop that has an update is not in the subset; use while"
+    end
+    put ((st at "loop") + 1) into st at "loop"
+    tsCheckBody with st, (stmt at "body"), ret
+    put ((st at "loop") - 1) into st at "loop"
+    tsScopePop with st
+    return false
+  end
+  if (stmt at "k") == "return"
+    let got be tsTy with "none"
+    if (stmt at "l") != none
+      let got be tsCheckExpr with st, (stmt at "l"), false
+    end
+    if ret != none
+      if (ret at "k") == "void" and (stmt at "l") != none
+        tsFail with st, (stmt at "line"), (stmt at "col"), "a void function cannot return a value"
+      end
+      if (ret at "k") != "void" and (ret at "k") != "any" and not (tsFits with got, ret)
+        tsFail with st, (stmt at "line"), (stmt at "col"), ("return is " + (tsShowTy with got) + " and the function wants " + (tsShowTy with ret))
+      end
+    end
+    return true
+  end
+  if (stmt at "k") == "break" or (stmt at "k") == "continue"
+    if (st at "loop") == 0
+      tsFail with st, (stmt at "line"), (stmt at "col"), ((stmt at "k") + " is outside a loop")
+    end
+    return false
+  end
+  if (stmt at "k") == "try"
+    let a be tsCheckBody with st, (stmt at "body"), ret
+    tsScopePush with st
+    if (stmt at "t") != ""
+      let vire be tsLocalName with st, (stmt at "t")
+      put vire into stmt at "alt"
+      let ty be stmt at "ty"
+      if ty == none
+        let ty be tsTy with "str"
+      end
+      let bind be {"vire": vire, "ty": ty, "mut": false, "fn": false, "arity": 0}
+      tsAdd with st, (stmt at "t"), bind, stmt
+    end
+    let b be tsCheckBody with st, (stmt at "other"), ret
+    tsScopePop with st
+    if a and b
+      return true
+    end
+    return false
+  end
+  if (stmt at "k") == "say"
+    tsCheckExpr with st, (stmt at "l"), false
+    return false
+  end
+  if (stmt at "k") == "expr"
+    tsCheckExpr with st, (stmt at "l"), false
+    return false
+  end
+  tsFail with st, (stmt at "line"), (stmt at "col"), "that statement is not supported"
+  return false
+end
+
+define tsCheckExpr with st, expr, cond
+  if expr == none
+    return tsTy with "none"
+  end
+  if st at "bad"
+    return tsTy with "any"
+  end
+  if (expr at "k") == "num"
+    return tsTy with "num"
+  end
+  if (expr at "k") == "str"
+    return tsTy with "str"
+  end
+  if (expr at "k") == "bool"
+    return tsTy with "bool"
+  end
+  if (expr at "k") == "none"
+    return tsTy with "none"
+  end
+  if (expr at "k") == "ident"
+    let bind be tsScopeFind with st, (expr at "t")
+    if bind == none
+      let known be tsBuiltinArity with (expr at "t")
+      if known >= 0
+        if known != 0
+          tsFail with st, (expr at "line"), (expr at "col"), ((expr at "t") + " is a function; call it")
+        end
+        return tsBuiltinTy with (expr at "t")
+      end
+      if tsVireWord with (expr at "t")
+        tsFail with st, (expr at "line"), (expr at "col"), ((expr at "t") + " is reserved by Vire")
+      end
+      return tsTy with "any"
+    end
+    put (bind at "vire") into expr at "alt"
+    if (bind at "ty") == none
+      return tsTy with "any"
+    end
+    return bind at "ty"
+  end
+  if (expr at "k") == "unary"
+    let inner be tsCheckExpr with st, (expr at "l"), ((expr at "t") == "!")
+    if (expr at "t") == "!"
+      if (inner at "k") == "list" or (inner at "k") == "map"
+        tsFail with st, (expr at "line"), (expr at "col"), "not on a list or map does not match JavaScript; compare length"
+      end
+      return tsTy with "bool"
+    end
+    if (expr at "t") == "+"
+      return tsTy with "num"
+    end
+    if (inner at "k") != "any" and (inner at "k") != "num"
+      tsFail with st, (expr at "line"), (expr at "col"), "minus applies to numbers"
+    end
+    return tsTy with "num"
+  end
+  if (expr at "k") == "update"
+    tsCheckExpr with st, (expr at "l"), false
+    let bind be tsScopeFind with st, ((expr at "l") at "t")
+    if bind == none
+      tsFail with st, (expr at "line"), (expr at "col"), (((expr at "l") at "t") + " has no value")
+      return tsTy with "num"
+    end
+    if not (bind at "mut")
+      tsFail with st, (expr at "line"), (expr at "col"), (((expr at "l") at "t") + " cannot be changed")
+    end
+    if ((bind at "ty") at "k") != "any" and ((bind at "ty") at "k") != "num"
+      tsFail with st, (expr at "line"), (expr at "col"), "increment applies to numbers"
+    end
+    let left be expr at "l"
+    put (bind at "vire") into left at "alt"
+    return tsTy with "num"
+  end
+  if (expr at "k") == "bin"
+    if (expr at "t") == "&&" or (expr at "t") == "||"
+      if not cond
+        tsFail with st, (expr at "line"), (expr at "col"), "&& and || yield booleans; use if / else when you need a value"
+      end
+      tsCheckCond with st, (expr at "l")
+      tsCheckCond with st, (expr at "r")
+      return tsTy with "bool"
+    end
+    let left be tsCheckExpr with st, (expr at "l"), false
+    let right be tsCheckExpr with st, (expr at "r"), false
+    if (expr at "t") == "+"
+      if (left at "k") == "str" or (right at "k") == "str"
+        return tsTy with "str"
+      end
+      if (left at "k") == "list" and (right at "k") == "list"
+        return tsTy with "list"
+      end
+      if (left at "k") == "any" or (right at "k") == "any"
+        return tsTy with "any"
+      end
+      if (left at "k") == "num" and (right at "k") == "num"
+        return tsTy with "num"
+      end
+      tsFail with st, (expr at "line"), (expr at "col"), "plus needs numbers, text, or lists"
+      return tsTy with "any"
+    end
+    if (expr at "t") == "==" or (expr at "t") == "!=" or (expr at "t") == "===" or (expr at "t") == "!=="
+      return tsTy with "bool"
+    end
+    if ((left at "k") != "any" and (left at "k") != "num") or ((right at "k") != "any" and (right at "k") != "num")
+      tsFail with st, (expr at "line"), (expr at "col"), ((expr at "t") + " needs two numbers")
+    end
+    if (expr at "t") == "<" or (expr at "t") == ">" or (expr at "t") == "<=" or (expr at "t") == ">="
+      return tsTy with "bool"
+    end
+    return tsTy with "num"
+  end
+  if (expr at "k") == "call"
+    if (expr at "t") == "eval" or (expr at "t") == "Function" or (expr at "t") == "require"
+      tsFail with st, (expr at "line"), (expr at "col"), "eval, Function, and require are not in the subset"
+    end
+    if (expr at "t") == "say"
+      tsFail with st, (expr at "line"), (expr at "col"), "say is a statement, not a value"
+    end
+    let i be 0
+    while i < (length with (expr at "nodes"))
+      tsCheckExpr with st, ((expr at "nodes") at i), false
+      let i be i + 1
+    end
+    let bind be tsScopeFind with st, (expr at "t")
+    if bind != none
+      if not (bind at "fn") and (bind at "arity") == 0 and (tsBuiltinArity with (expr at "t")) < 0
+        tsFail with st, (expr at "line"), (expr at "col"), ((expr at "t") + " is a value, not a function")
+      end
+      if (bind at "fn") and (bind at "arity") >= 0 and (length with (expr at "nodes")) != (bind at "arity")
+        tsFail with st, (expr at "line"), (expr at "col"), ((expr at "t") + " takes " + (text with (bind at "arity")) + " values, got " + (text with (length with (expr at "nodes"))))
+      end
+    end
+    let arity be tsBuiltinArity with (expr at "t")
+    if arity >= 0
+      if (length with (expr at "nodes")) != arity
+        tsFail with st, (expr at "line"), (expr at "col"), ((expr at "t") + " takes " + (text with arity) + " values, got " + (text with (length with (expr at "nodes"))))
+      end
+      return tsBuiltinTy with (expr at "t")
+    end
+    if bind == none and (tsVireWord with (expr at "t"))
+      tsFail with st, (expr at "line"), (expr at "col"), ((expr at "t") + " is reserved by Vire")
+    end
+    if bind != none
+      put (bind at "vire") into expr at "alt"
+    end
+    if bind != none and (bind at "fn")
+      if (bind at "ty") == none
+        return tsTy with "any"
+      end
+      return bind at "ty"
+    end
+    if bind != none
+      tsFail with st, (expr at "line"), (expr at "col"), ((expr at "t") + " is a value, not a function")
+    end
+    return tsTy with "any"
+  end
+  if (expr at "k") == "index"
+    let left be tsCheckExpr with st, (expr at "l"), false
+    let key be tsCheckExpr with st, (expr at "r"), false
+    if (left at "k") == "list" or (left at "k") == "str"
+      if (key at "k") != "any" and (key at "k") != "num"
+        tsFail with st, (expr at "line"), (expr at "col"), "an index must be a number"
+      end
+      if (left at "k") == "str"
+        return tsTy with "str"
+      end
+      if (left at "elem") == none
+        return tsTy with "any"
+      end
+      return left at "elem"
+    end
+    if (left at "k") == "map"
+      if (key at "k") != "any" and (key at "k") != "str" and (key at "k") != "num"
+        tsFail with st, (expr at "line"), (expr at "col"), "map keys must be text or numbers"
+      end
+      return tsTy with "any"
+    end
+    if (left at "k") != "any"
+      tsFail with st, (expr at "line"), (expr at "col"), "index needs a list, text, or map"
+    end
+    return tsTy with "any"
+  end
+  if (expr at "k") == "member"
+    let left be tsCheckExpr with st, (expr at "l"), false
+    if (left at "k") == "map" and (left at "fields") != none
+      if has with (left at "fields"), (expr at "t")
+        return (left at "fields") at (expr at "t")
+      end
+      if (length with (keys with (left at "fields"))) > 0
+        tsFail with st, (expr at "line"), (expr at "col"), ("map has no field " + (expr at "t"))
+      end
+    end
+    if (left at "k") != "any" and (left at "k") != "map"
+      tsFail with st, (expr at "line"), (expr at "col"), "property access needs a map"
+    end
+    return tsTy with "any"
+  end
+  if (expr at "k") == "array"
+    let elem be none
+    let i be 0
+    while i < (length with (expr at "nodes"))
+      let one be tsCheckExpr with st, ((expr at "nodes") at i), false
+      if elem == none
+        let elem be one
+      end
+      if elem != none
+        if (elem at "k") != (one at "k")
+          let elem be tsTy with "any"
+        end
+      end
+      let i be i + 1
+    end
+    let list be tsTy with "list"
+    if elem == none
+      put (tsTy with "any") into list at "elem"
+    end
+    if elem != none
+      put elem into list at "elem"
+    end
+    return list
+  end
+  if (expr at "k") == "object"
+    let map be tsTy with "map"
+    put {} into map at "fields"
+    let i be 0
+    while i < (length with (expr at "nodes"))
+      let field be (expr at "nodes") at i
+      let one be tsCheckExpr with st, (field at "l"), false
+      if has with (map at "fields"), (field at "t")
+        tsFail with st, (field at "line"), (field at "col"), ((field at "t") + " is already a field")
+      end
+      let fields be map at "fields"
+      put one into fields at (field at "t")
+      let i be i + 1
+    end
+    return map
+  end
+  if (expr at "k") == "template"
+    let i be 0
+    while i < (length with (expr at "nodes"))
+      tsCheckExpr with st, ((expr at "nodes") at i), false
+      let i be i + 1
+    end
+    return tsTy with "str"
+  end
+  if (expr at "k") == "assign"
+    tsCheckAssign with st, expr
+    return tsCheckExpr with st, (expr at "r"), false
+  end
+  if (expr at "k") == "fn"
+    tsFail with st, (expr at "line"), (expr at "col"), "nested functions are not in the subset"
+    return tsTy with "any"
+  end
+  tsFail with st, (expr at "line"), (expr at "col"), "that expression is not supported"
+  return tsTy with "any"
+end
+
+define tsCheckAssign with st, expr
+  let left be expr at "l"
+  let right be tsCheckExpr with st, (expr at "r"), false
+  if (left at "k") == "ident"
+    let bind be tsScopeFind with st, (left at "t")
+    if bind == none
+      tsFail with st, (left at "line"), (left at "col"), ((left at "t") + " has no value")
+      return false
+    end
+    if not (bind at "mut")
+      tsFail with st, (left at "line"), (left at "col"), ((left at "t") + " cannot be changed")
+    end
+    if (expr at "t") != "="
+      if (expr at "t") == "+=" and (((bind at "ty") at "k") == "str" or (right at "k") == "str")
+        put true into left at "flag"
+      end
+      if not ((expr at "t") == "+=" and (((bind at "ty") at "k") == "str" or (right at "k") == "str"))
+        if ((bind at "ty") at "k") != "any" and ((bind at "ty") at "k") != "num"
+          tsFail with st, (expr at "line"), (expr at "col"), "that assignment needs a number"
+        end
+      end
+    end
+    if (expr at "t") == "="
+      if not (tsFits with right, (bind at "ty"))
+        tsFail with st, (expr at "line"), (expr at "col"), ((left at "t") + " cannot take " + (tsShowTy with right))
+      end
+    end
+    put (bind at "vire") into left at "alt"
+    return true
+  end
+  let target be tsCheckExpr with st, (left at "l"), false
+  if (left at "k") != "member"
+    tsCheckExpr with st, (left at "r"), false
+  end
+  if (left at "k") == "member"
+    if (target at "k") != "any" and (target at "k") != "map"
+      tsFail with st, (left at "line"), (left at "col"), "property assignment needs a map"
+    end
+  end
+  if (left at "k") != "member"
+    if (target at "k") != "any" and (target at "k") != "list" and (target at "k") != "map"
+      tsFail with st, (left at "line"), (left at "col"), "index assignment needs a list or a map"
+    end
+  end
+  if (expr at "t") != "="
+    tsCheckExpr with st, (expr at "r"), false
+  end
+  return true
+end
+
+define tsQuote with text
+  let buf be "\""
+  if text == none
+    return "\"\""
+  end
+  let i be 0
+  while i < (length with text)
+    let ch be text at i
+    if ch == "\\" or ch == "\""
+      let buf be buf + "\\" + ch
+    end
+    if ch == "\n"
+      let buf be buf + "\\n"
+    end
+    if ch == "\r"
+      let buf be buf + "\\r"
+    end
+    if ch == "\t"
+      let buf be buf + "\\t"
+    end
+    if ch != "\\" and ch != "\"" and ch != "\n" and ch != "\r" and ch != "\t"
+      let buf be buf + ch
+    end
+    let i be i + 1
+  end
+  return buf + "\""
+end
+
+define tsNameOf with node
+  if (node at "alt") != ""
+    return node at "alt"
+  end
+  return node at "t"
+end
+
+define tsEmitExpr with st, expr
+  if (expr at "k") == "bin" or (expr at "k") == "unary" or (expr at "k") == "call" or (expr at "k") == "index" or (expr at "k") == "member" or (expr at "k") == "template"
+    return "(" + (tsEmitAtom with st, expr) + ")"
+  end
+  return tsEmitAtom with st, expr
+end
+
+define tsEmitCall with st, expr
+  let name be expr at "t"
+  if (expr at "alt") != ""
+    let name be expr at "alt"
+  end
+  if (length with (expr at "nodes")) == 0
+    if name == "now"
+      return "now"
+    end
+    return name
+  end
+  let buf be name + " with "
+  let i be 0
+  while i < (length with (expr at "nodes"))
+    if i > 0
+      let buf be buf + ", "
+    end
+    let buf be buf + (tsEmitExpr with st, ((expr at "nodes") at i))
+    let i be i + 1
+  end
+  return buf
+end
+
+define tsEmitAtom with st, expr
+  if (expr at "k") == "num"
+    return expr at "t"
+  end
+  if (expr at "k") == "str"
+    return tsQuote with (expr at "t")
+  end
+  if (expr at "k") == "bool"
+    if expr at "flag"
+      return "true"
+    end
+    return "false"
+  end
+  if (expr at "k") == "none"
+    return "none"
+  end
+  if (expr at "k") == "ident"
+    let name be tsNameOf with expr
+    if name == "now"
+      return "now"
+    end
+    return name
+  end
+  if (expr at "k") == "unary"
+    if (expr at "t") == "!"
+      return "not " + (tsEmitExpr with st, (expr at "l"))
+    end
+    if (expr at "t") == "+"
+      return "number with " + (tsEmitExpr with st, (expr at "l"))
+    end
+    return "-" + (tsEmitExpr with st, (expr at "l"))
+  end
+  if (expr at "k") == "bin"
+    let op be expr at "t"
+    if op == "&&"
+      let op be "and"
+    end
+    if op == "||"
+      let op be "or"
+    end
+    if op == "===" or op == "=="
+      let op be "=="
+    end
+    if op == "!==" or op == "!="
+      let op be "!="
+    end
+    return (tsEmitExpr with st, (expr at "l")) + " " + op + " " + (tsEmitExpr with st, (expr at "r"))
+  end
+  if (expr at "k") == "call"
+    return tsEmitCall with st, expr
+  end
+  if (expr at "k") == "index" or (expr at "k") == "member"
+    let buf be (tsEmitExpr with st, (expr at "l")) + " at "
+    if (expr at "k") == "member"
+      return buf + (tsQuote with (expr at "t"))
+    end
+    return buf + (tsEmitExpr with st, (expr at "r"))
+  end
+  if (expr at "k") == "array"
+    let buf be "["
+    let i be 0
+    while i < (length with (expr at "nodes"))
+      if i > 0
+        let buf be buf + ", "
+      end
+      let buf be buf + (tsEmitExpr with st, ((expr at "nodes") at i))
+      let i be i + 1
+    end
+    return buf + "]"
+  end
+  if (expr at "k") == "object"
+    let buf be "{"
+    let i be 0
+    while i < (length with (expr at "nodes"))
+      if i > 0
+        let buf be buf + ", "
+      end
+      let field be (expr at "nodes") at i
+      let buf be buf + (tsQuote with (field at "t")) + ": " + (tsEmitExpr with st, (field at "l"))
+      let i be i + 1
+    end
+    return buf + "}"
+  end
+  if (expr at "k") == "template"
+    if (length with (expr at "nodes")) == 0
+      return "\"\""
+    end
+    let buf be ""
+    let i be 0
+    while i < (length with (expr at "nodes"))
+      if i > 0
+        let buf be buf + " + "
+      end
+      let piece be (expr at "nodes") at i
+      if (piece at "k") == "str"
+        let buf be buf + (tsQuote with (piece at "t"))
+      end
+      if (piece at "k") != "str"
+        let buf be buf + "text with " + (tsEmitExpr with st, piece)
+      end
+      let i be i + 1
+    end
+    return buf
+  end
+  tsFail with st, (expr at "line"), (expr at "col"), "that expression is not supported"
+  return "none"
+end
+
+define tsEmitAssign with st, expr, indent
+  let left be expr at "l"
+  if (left at "k") == "ident" and (expr at "t") == "="
+    return indent + "let " + (tsNameOf with left) + " be " + (tsEmitExpr with st, (expr at "r")) + "\n"
+  end
+  if (left at "k") == "ident"
+    let op be slice with (expr at "t"), 0, 1
+    return indent + "let " + (tsNameOf with left) + " be " + (tsNameOf with left) + " " + op + " " + (tsEmitExpr with st, (expr at "r")) + "\n"
+  end
+  if (expr at "t") != "="
+    tsFail with st, (expr at "line"), (expr at "col"), "that assignment is not supported"
+    return ""
+  end
+  let buf be indent + "put " + (tsEmitExpr with st, (expr at "r")) + " into " + (tsNameOf with (left at "l")) + " at "
+  if (left at "k") == "member"
+    return buf + (tsQuote with (left at "t")) + "\n"
+  end
+  return buf + (tsEmitExpr with st, (left at "r")) + "\n"
+end
+
+define tsEmitUpdate with st, expr, indent
+  if (expr at "k") == "assign"
+    return tsEmitAssign with st, expr, indent
+  end
+  if (expr at "k") == "update"
+    let name be tsNameOf with (expr at "l")
+    if (expr at "t") == "++"
+      return indent + "let " + name + " be " + name + " + 1\n"
+    end
+    return indent + "let " + name + " be " + name + " - 1\n"
+  end
+  if (expr at "k") == "call"
+    return indent + (tsEmitCall with st, expr) + "\n"
+  end
+  tsFail with st, (expr at "line"), (expr at "col"), "that expression is not a statement"
+  return ""
+end
+
+define tsEmitBody with st, body, indent
+  let buf be ""
+  if body == none
+    return buf
+  end
+  let i be 0
+  while i < (length with body)
+    let buf be buf + (tsEmitStmt with st, (body at i), indent)
+    let i be i + 1
+  end
+  return buf
+end
+
+define tsEmitIf with st, stmt, indent
+  let buf be indent + "if " + (tsEmitExpr with st, (stmt at "l")) + "\n"
+  let buf be buf + (tsEmitBody with st, (stmt at "body"), (indent + "  "))
+  if (stmt at "r") != none
+    let buf be buf + indent + "else "
+    let rest be tsEmitIf with st, (stmt at "r"), indent
+    ~ else-if: drop the leading indent from the nested if line
+    if begins with rest, indent
+      let rest be slice with rest, (length with indent), (length with rest)
+    end
+    return buf + rest
+  end
+  if (stmt at "other") != none
+    if (length with (stmt at "other")) > 0
+      let buf be buf + indent + "else\n"
+      let buf be buf + (tsEmitBody with st, (stmt at "other"), (indent + "  "))
+    end
+  end
+  return buf + indent + "end\n"
+end
+
+define tsEmitStmt with st, stmt, indent
+  if (stmt at "k") == "block"
+    return tsEmitBody with st, (stmt at "body"), indent
+  end
+  if (stmt at "k") == "var"
+    let buf be ""
+    let i be 0
+    while i < (length with (stmt at "nodes"))
+      let decl be (stmt at "nodes") at i
+      let buf be buf + indent + "let " + (decl at "alt") + " be " + (tsEmitExpr with st, (decl at "l")) + "\n"
+      let i be i + 1
+    end
+    return buf
+  end
+  if (stmt at "k") == "if"
+    return tsEmitIf with st, stmt, indent
+  end
+  if (stmt at "k") == "while"
+    return indent + "while " + (tsEmitExpr with st, (stmt at "l")) + "\n" + (tsEmitBody with st, (stmt at "body"), (indent + "  ")) + indent + "end\n"
+  end
+  if (stmt at "k") == "forof"
+    return indent + "for " + (stmt at "alt") + " in " + (tsEmitExpr with st, (stmt at "l")) + "\n" + (tsEmitBody with st, (stmt at "body"), (indent + "  ")) + indent + "end\n"
+  end
+  if (stmt at "k") == "for"
+    let buf be ""
+    if (stmt at "init") != none
+      let buf be tsEmitStmt with st, (stmt at "init"), indent
+    end
+    let test be "true"
+    if (stmt at "l") != none
+      let test be tsEmitExpr with st, (stmt at "l")
+    end
+    let buf be buf + indent + "while " + test + "\n"
+    let buf be buf + (tsEmitBody with st, (stmt at "body"), (indent + "  "))
+    if (stmt at "r") != none
+      let buf be buf + (tsEmitUpdate with st, (stmt at "r"), (indent + "  "))
+    end
+    return buf + indent + "end\n"
+  end
+  if (stmt at "k") == "return"
+    if (stmt at "l") == none
+      return indent + "return none\n"
+    end
+    return indent + "return " + (tsEmitExpr with st, (stmt at "l")) + "\n"
+  end
+  if (stmt at "k") == "break"
+    return indent + "stop\n"
+  end
+  if (stmt at "k") == "continue"
+    return indent + "skip\n"
+  end
+  if (stmt at "k") == "try"
+    let buf be indent + "try\n" + (tsEmitBody with st, (stmt at "body"), (indent + "  ")) + indent + "miss"
+    if (stmt at "alt") != ""
+      let buf be buf + " " + (stmt at "alt")
+    end
+    return buf + "\n" + (tsEmitBody with st, (stmt at "other"), (indent + "  ")) + indent + "end\n"
+  end
+  if (stmt at "k") == "say"
+    return indent + "say " + (tsEmitExpr with st, (stmt at "l")) + "\n"
+  end
+  if (stmt at "k") == "expr"
+    return tsEmitUpdate with st, (stmt at "l"), indent
+  end
+  tsFail with st, (stmt at "line"), (stmt at "col"), "that statement is not supported"
+  return ""
+end
+
+define tsEmitFn with st, fn
+  let buf be "define " + (fn at "alt")
+  if (length with (fn at "nodes")) > 0
+    let buf be buf + " with "
+    let i be 0
+    while i < (length with (fn at "nodes"))
+      if i > 0
+        let buf be buf + ", "
+      end
+      let buf be buf + (((fn at "nodes") at i) at "alt")
+      let i be i + 1
+    end
+  end
+  let buf be buf + "\n"
+  let buf be buf + (tsEmitBody with st, (fn at "body"), "  ")
+  return buf + "end\n"
+end
+
+define tsEmit with st
+  let buf be ""
+  let seen be {}
+  let i be 0
+  while i < (length with (st at "imports"))
+    let imp be (st at "imports") at i
+    if not (imp at "flag")
+      let spec be tsCleanSpec with (imp at "t")
+      if not (has with seen, spec)
+        put true into seen at spec
+        let buf be buf + "use " + (tsQuote with spec) + "\n"
+      end
+    end
+    let i be i + 1
+  end
+  let i be 0
+  while i < (length with (st at "top"))
+    let item be (st at "top") at i
+    if (item at "k") == "fn"
+      let buf be buf + (tsEmitFn with st, item)
+    end
+    if (item at "k") == "var"
+      let n be 0
+      while n < (length with (item at "nodes"))
+        let decl be (item at "nodes") at n
+        if (decl at "l") != none and ((decl at "l") at "k") == "fn"
+          let buf be buf + (tsEmitFn with st, (decl at "l"))
+        end
+        if (decl at "l") == none or ((decl at "l") at "k") != "fn"
+          let buf be buf + "define " + (decl at "alt") + "\n  return " + (tsEmitExpr with st, (decl at "l")) + "\nend\n"
+        end
+        let n be n + 1
+      end
+    end
+    let i be i + 1
+  end
+  let i be 0
+  while i < (length with (st at "exports"))
+    let one be (st at "exports") at i
+    if (one at "t") != (one at "alt")
+      let bind be tsScopeFind with st, (one at "t")
+      let buf be buf + "define " + (one at "alt")
+      if bind != none and (bind at "fn") and (bind at "arity") > 0
+        let buf be buf + " with "
+        let a be 0
+        while a < (bind at "arity")
+          if a > 0
+            let buf be buf + ", "
+          end
+          let buf be buf + "a" + (text with a)
+          let a be a + 1
+        end
+        let buf be buf + "\n  return " + (bind at "vire") + " with "
+        let a be 0
+        while a < (bind at "arity")
+          if a > 0
+            let buf be buf + ", "
+          end
+          let buf be buf + "a" + (text with a)
+          let a be a + 1
+        end
+        let buf be buf + "\nend\n"
+      end
+      if bind == none or not ((bind at "fn") and (bind at "arity") > 0)
+        let name be one at "t"
+        if bind != none
+          let name be bind at "vire"
+        end
+        let buf be buf + "\n  return " + name + "\nend\n"
+      end
+    end
+    let i be i + 1
+  end
+  return buf
+end
+

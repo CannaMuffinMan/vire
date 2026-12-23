@@ -17,18 +17,12 @@ Copy-Item (Join-Path $Root "compile-native.vire") (Join-Path $Data "compile-nati
 Get-ChildItem (Join-Path $Root "src") -File | ForEach-Object {
     Copy-Item $_.FullName (Join-Path $Src $_.Name) -Force
 }
-$hex = Join-Path $Data "gen1-cap.pe.hex"
 $pe = Join-Path $Data "gen1-cap.pe"
-if (Test-Path $hex) { Remove-Item -Force $hex }
-dotnet exec $dll --compiler compile-native.vire data/compile-native.vire data/gen1-cap.pe.hex pe
+if (Test-Path $pe) { Remove-Item -Force $pe }
+dotnet exec $dll --compiler compile-native.vire data/compile-native.vire data/gen1-cap.pe pe
 if ($LASTEXITCODE -ne 0) { throw "gen1 PE compile failed" }
-$raw = [IO.File]::ReadAllText($hex).Trim()
-if ($raw.Length -eq 0 -or ($raw.Length % 2) -ne 0) { throw "bad hex $hex" }
-$bytes = New-Object byte[] ($raw.Length / 2)
-for ($i = 0; $i -lt $bytes.Length; $i++) {
-    $bytes[$i] = [Convert]::ToByte($raw.Substring($i * 2, 2), 16)
-}
-[IO.File]::WriteAllBytes($pe, $bytes)
+$bytes = [IO.File]::ReadAllBytes($pe)
+if ($bytes.Length -lt 2 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { throw "gen1 PE is not MZ" }
 $n = (Get-Item $pe).Length
 Write-Output "gen1_pe_bytes $n cap $Cap"
 if ($n -gt $Cap) { throw "FAIL gen1 PE $n > $Cap" }

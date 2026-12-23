@@ -227,6 +227,17 @@ static class VirePaths
         writer.Flush();
     }
 
+    public static void WriteAllBytesInside(string path, byte[] bytes, string root, int line, int column)
+    {
+        if (bytes == null) bytes = new byte[0];
+        string parent = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(parent) && !OperatingSystem.IsLinux()) Directory.CreateDirectory(parent);
+        using FileStream fs = OpenFile(path, FileMode.Create, FileAccess.Write, root, line, column);
+        ConfirmOpenedWritable(fs.SafeFileHandle, root, line, column);
+        fs.Write(bytes, 0, bytes.Length);
+        fs.Flush();
+    }
+
     public static string ReadProgramText(string path, string folder, int line, int column)
     {
         using FileStream fs = OpenFile(path, FileMode.Open, FileAccess.Read, folder, line, column);
