@@ -1,6 +1,6 @@
 # Vire
 
-Vire is a small programming language. The program you run ends in `.vire`. A program is a set of `define` blocks. A run starts at `define main`. That program can `use` `.ts` and `.js` modules. Vire lowers those inside its own compiler, with no Node, `tsc`, or other toolchain. [docs/POLYGLOT.md](docs/POLYGLOT.md) is the contract.
+Vire is a small programming language. The program you run ends in `.vire`. A program is a set of `define` blocks. A run starts at `define main`. That program can `use` `.ts` and `.js` modules. The native compiler lowers those in Vire, with no Node, `tsc`, or other toolchain. The interpreter lowers the same subset in the host frontend. [docs/POLYGLOT.md](docs/POLYGLOT.md) is the contract.
 
 Four runtimes exist, and they are not aliases:
 
@@ -92,7 +92,16 @@ dotnet build vire.csproj -c Release
 bash tools/native-elf-selfhost.sh
 ```
 
-The script writes `data/gen1.elf`, runs the hello guest, and checks that a second compile of `compile-native.vire` has the same SHA-256 as the first.
+The script writes raw `data/gen1.elf` and `data/gen1.pe`. It runs the hello guest, then checks that gen1 and gen2 are byte-identical for both images. On this tree the ELF is 880640 bytes and the PE is 872448 bytes. The cap stays 999424. A path that ends in `.hex` still writes hex text.
+
+After gen1 exists, compile without the host:
+
+```text
+./data/gen1.elf --help
+./data/gen1.elf data/guest-hello.vire data/guest-hello.elf
+chmod +x data/guest-hello.elf
+./data/guest-hello.elf
+```
 
 On Windows:
 
@@ -101,9 +110,9 @@ dotnet build vire.csproj -c Release
 pwsh -File tools/native-selfhost-handoff.ps1
 ```
 
-That writes `data/gen1.exe`. Run it on Windows. Linux does not execute this PE.
+That writes `data/gen1.exe` from a raw PE. Run it on Windows. Linux does not execute this PE. The compiler writes `.pe` because `.exe` stays a blocked write extension. Copy the `.pe` to `.exe` to run it.
 
-A machine that already has `data/gen1.elf` or `data/gen1.exe` can compile hello with `dotnet` removed from `PATH`. The recipe is [docs/native-clean-machine.md](docs/native-clean-machine.md).
+A machine that already has `data/gen1.elf` or `data/gen1.exe` can compile hello and rebuild the compiler with `dotnet`, `python`, and `python3` removed from `PATH`. The recipe is [docs/native-clean-machine.md](docs/native-clean-machine.md). `bash tools/native-standalone-polyglot.sh` has gen1 compile a `.vire` program that `use`s `.ts` and `.js`, with those runtimes off `PATH`.
 
 ## What the tree proves
 
@@ -112,8 +121,8 @@ A machine that already has `data/gen1.elf` or `data/gen1.exe` can compile hello 
 | Interpreter runs `.vire` | `dotnet test tests/Vire.Tests/Vire.Tests.csproj -c Release`. Workflow `check`, job `test`. |
 | Docker image runs the interpreter | `Dockerfile` publishes `vire` and sets `ENTRYPOINT ["vire"]`. `tests.vire` prints `pass` when its checks pass. |
 | Sealed `VC2` stages match | `tools/selfhost-check.sh`. Job `selfhost`. Windows twin `tools/selfhost-check.ps1`, job `selfhost-windows`. |
-| Linux x64 ELF, gen1 hex equals gen2 hex | `tools/native-elf-selfhost.sh`. Job `native-elf-linux`. Hello stdout is `hello from stage`. The ELF must be at most 999424 bytes. |
-| Windows x64 PE self-host | `tools/native-selfhost-handoff.ps1`. Job `native-selfhost-windows`. |
+| Linux x64 ELF, gen1 equals gen2 | `tools/native-elf-selfhost.sh`. Job `native-elf-linux`. Hello stdout is `hello from stage`. The ELF and PE must each be at most 999424 bytes. The same job runs the clean-machine rebuild and the standalone polyglot compile. |
+| Windows x64 PE self-host | `tools/native-selfhost-handoff.ps1`. Job `native-selfhost-windows`. gen1 and gen2 PE bytes must match. |
 | Windows gen1 emits a Linux ELF hello, and Linux runs it | `tools/native-elf-win-hello.ps1`, then `tools/native-elf-cross.sh`. Jobs `native-elf-windows-hello` and `native-elf-cross`. |
 | Loopback HTTP `listen` | `samples/serve.vire` calls `listen with 0`. `tools/rebuild-health-diff.sh` checks `GET /health` on native ELF. `tests/Vire.Tests/ListenTests.cs` covers the host. |
 | PostgreSQL 16 on loopback, with SCRAM and TLS | `tools/pg-prove-pg16.sh` against the `postgres:16` service in job `native-pg16-linux`. Host stdout must match the ELF. |
@@ -193,7 +202,7 @@ vire keygen --out <path>
 - [SECURITY.md](SECURITY.md) is how to report a vulnerability, and what is guaranteed.
 - [CONTRIBUTING.md](CONTRIBUTING.md) is how to open a pull request.
 - [NATIVE-COMPILER.md](NATIVE-COMPILER.md) is the self-host status.
-- [docs/native-clean-machine.md](docs/native-clean-machine.md) compiles hello with gen1 and no `dotnet` on `PATH`.
+- [docs/native-clean-machine.md](docs/native-clean-machine.md) compiles hello and rebuilds the compiler with gen1, and with no `dotnet` or `python` on `PATH`.
 - [docs/native-dns.md](docs/native-dns.md) is the DNS query rules.
 - [docs/native-tls.md](docs/native-tls.md) is the TLS guest API.
 - [docs/native-limits.md](docs/native-limits.md) is the native numeric caps.

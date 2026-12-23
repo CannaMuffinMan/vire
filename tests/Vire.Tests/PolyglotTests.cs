@@ -62,26 +62,31 @@ public class PolyglotTests
             Assert.Equal(0, host.Code);
             string want = DualMode.Norm(host.Out);
 
-            string elfRel = Path.ChangeExtension(rel, ".elf.hex");
+            string elfRel = Path.ChangeExtension(rel, ".elf");
             DualMode.Proc elfCompile = DualMode.RunVire(root, new string[] { "compile-native.vire", rel, elfRel, "elf" }, root);
             Assert.True(elfCompile.Code == 0, elfCompile.Out + elfCompile.Err);
-            byte[] elf = Hex(root, elfRel);
+            byte[] elf = File.ReadAllBytes(Path.Combine(root, elfRel.Replace('/', Path.DirectorySeparatorChar)));
             Assert.Equal(0x7f, elf[0]);
             Assert.Equal((byte)'E', elf[1]);
             Assert.Equal((byte)'L', elf[2]);
             Assert.Equal((byte)'F', elf[3]);
 
-            string peRel = Path.ChangeExtension(rel, ".pe.hex");
+            string hexRel = Path.ChangeExtension(rel, ".elf.hex");
+            DualMode.Proc hexCompile = DualMode.RunVire(root, new string[] { "compile-native.vire", rel, hexRel, "elf" }, root);
+            Assert.True(hexCompile.Code == 0, hexCompile.Out + hexCompile.Err);
+            string hexText = File.ReadAllText(Path.Combine(root, hexRel.Replace('/', Path.DirectorySeparatorChar))).Trim();
+            Assert.StartsWith("7f454c46", hexText);
+
+            string peRel = Path.ChangeExtension(rel, ".pe");
             DualMode.Proc peCompile = DualMode.RunVire(root, new string[] { "compile-native.vire", rel, peRel, "pe" }, root);
             Assert.True(peCompile.Code == 0, peCompile.Out + peCompile.Err);
-            byte[] pe = Hex(root, peRel);
+            byte[] pe = File.ReadAllBytes(Path.Combine(root, peRel.Replace('/', Path.DirectorySeparatorChar)));
             Assert.Equal((byte)'M', pe[0]);
             Assert.Equal((byte)'Z', pe[1]);
 
             if (OperatingSystem.IsLinux())
             {
-                string path = Path.Combine(root, elfRel.Replace('/', Path.DirectorySeparatorChar) + ".bin");
-                File.WriteAllBytes(path, elf);
+                string path = Path.Combine(root, elfRel.Replace('/', Path.DirectorySeparatorChar));
                 TryExec(path);
                 DualMode.Proc native = Run(path, work);
                 Assert.Equal(0, native.Code);
@@ -223,15 +228,6 @@ public class PolyglotTests
     static string Rel(string root, string work, string name)
     {
         return Path.GetRelativePath(root, Path.Combine(work, name)).Replace('\\', '/');
-    }
-
-    static byte[] Hex(string root, string rel)
-    {
-        string hex = File.ReadAllText(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar))).Trim();
-        byte[] raw = new byte[hex.Length / 2];
-        for (int i = 0; i < raw.Length; i++)
-            raw[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
-        return raw;
     }
 
     static void TryExec(string path)

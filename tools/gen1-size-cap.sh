@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Host-emit gen1 ELF and PE. Fail if either file is over the hard cap.
-# Do not raise 999424.
+# The cap stays 999424. Measured gen1 on this tree is under that cap.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -14,12 +14,6 @@ if [[ ! -f bin/Release/net10.0/vire.dll ]]; then
   dotnet build vire.csproj -c Release --nologo
 fi
 mkdir -p data
-hex_to_bin() {
-  python3 - "$1" "$2" <<'PY'
-import pathlib, sys
-pathlib.Path(sys.argv[2]).write_bytes(bytes.fromhex(pathlib.Path(sys.argv[1]).read_text().strip()))
-PY
-}
 fail_if_over() {
   local path="$1"
   local kind="$2"
@@ -32,21 +26,19 @@ fail_if_over() {
     exit 1
   fi
 }
-rm -f data/gen1-cap.elf.hex data/gen1-cap.pe.hex
-dotnet exec bin/Release/net10.0/vire.dll --compiler compile-native.vire data/compile-native.vire data/gen1-cap.elf.hex elf
-hex_to_bin data/gen1-cap.elf.hex data/gen1-cap.elf
-python3 - <<'PY'
-from pathlib import Path
-b = Path("data/gen1-cap.elf").read_bytes()
-assert b[:4] == b"\x7fELF"
-PY
+rm -f data/gen1-cap.elf data/gen1-cap.pe
+dotnet exec bin/Release/net10.0/vire.dll --compiler compile-native.vire data/compile-native.vire data/gen1-cap.elf elf
+magic="$(dd if=data/gen1-cap.elf bs=4 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+if [[ "$magic" != "7f454c46" ]]; then
+  echo "gen1 cap ELF is not ELF" >&2
+  exit 1
+fi
 fail_if_over data/gen1-cap.elf elf
-dotnet exec bin/Release/net10.0/vire.dll --compiler compile-native.vire data/compile-native.vire data/gen1-cap.pe.hex pe
-hex_to_bin data/gen1-cap.pe.hex data/gen1-cap.pe
-python3 - <<'PY'
-from pathlib import Path
-b = Path("data/gen1-cap.pe").read_bytes()
-assert b[:2] == b"MZ"
-PY
+dotnet exec bin/Release/net10.0/vire.dll --compiler compile-native.vire data/compile-native.vire data/gen1-cap.pe pe
+magic="$(dd if=data/gen1-cap.pe bs=2 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+if [[ "$magic" != "4d5a" ]]; then
+  echo "gen1 cap PE is not MZ" >&2
+  exit 1
+fi
 fail_if_over data/gen1-cap.pe pe
 echo "PASS_AFTER gen1 ELF and PE <= ${CAP}"

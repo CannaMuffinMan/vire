@@ -12,16 +12,6 @@ New-Item -ItemType Directory -Force -Path $Src | Out-Null
 $VireDll = Join-Path $Root "bin/Release/net10.0/vire.dll"
 if (-not (Test-Path $VireDll)) { throw "missing $VireDll" }
 
-function Convert-HexToExe([string]$HexPath, [string]$ExePath) {
-    $hex = [System.IO.File]::ReadAllText($HexPath).Trim()
-    if ($hex.Length -eq 0 -or ($hex.Length % 2) -ne 0) { throw "bad hex $HexPath" }
-    $bytes = New-Object byte[] ($hex.Length / 2)
-    for ($i = 0; $i -lt $bytes.Length; $i++) {
-        $bytes[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16)
-    }
-    [System.IO.File]::WriteAllBytes($ExePath, $bytes)
-}
-
 function Invoke-Bounded {
     param(
         [Parameter(Mandatory = $true)][string]$Name,
@@ -104,7 +94,8 @@ foreach ($leaf in @(
     "rt-net-blob.txt", "rt-net-pins.txt", "rt-net-fixes.txt",
     "rt-net-json-blob.txt", "rt-net-json-pins.txt", "rt-net-json-fixes.txt",
     "rt-net-r4-blob.txt", "rt-net-r4-pins.txt", "rt-net-r4-fixes.txt",
-    "rt-more-blob.txt", "rt-more-pins.txt", "rt-more-fixes.txt", "rt-more-names.txt"
+    "rt-more-blob.txt", "rt-more-pins.txt", "rt-more-fixes.txt", "rt-more-names.txt",
+    "frontends.vire", "tsjs.vire", "tsjs-parse.vire"
 )) {
     Copy-Item (Join-Path $Root "src/$leaf") (Join-Path $Src $leaf) -Force
 }
@@ -142,7 +133,10 @@ $pairs = @(
     @("src/rt-more-blob.txt", "data/src/rt-more-blob.txt"),
     @("src/rt-more-pins.txt", "data/src/rt-more-pins.txt"),
     @("src/rt-more-fixes.txt", "data/src/rt-more-fixes.txt"),
-    @("src/rt-more-names.txt", "data/src/rt-more-names.txt")
+    @("src/rt-more-names.txt", "data/src/rt-more-names.txt"),
+    @("src/frontends.vire", "data/src/frontends.vire"),
+    @("src/tsjs.vire", "data/src/tsjs.vire"),
+    @("src/tsjs-parse.vire", "data/src/tsjs-parse.vire")
 )
 foreach ($pair in $pairs) {
     $ha = (Get-FileHash -Algorithm SHA256 (Join-Path $Root $pair[0])).Hash
@@ -151,29 +145,29 @@ foreach ($pair in $pairs) {
 }
 Write-Output "step_stage ok"
 
-$helloHex = Join-Path $Data "guest-hello.hex"
+$helloPe = Join-Path $Data "guest-hello.pe"
 $helloExe = Join-Path $Data "guest-hello.exe"
-if (Test-Path $helloHex) { Remove-Item -Force $helloHex }
+if (Test-Path $helloPe) { Remove-Item -Force $helloPe }
 $savedBudget = $env:VIRE_BUDGET
 Remove-Item Env:VIRE_BUDGET -ErrorAction SilentlyContinue
 $r = Invoke-Bounded -Name "hello_host" -TimeoutSec 120 -FilePath "dotnet" -ArgumentList @(
-    "exec", $VireDll, "--compiler", "compile-native.vire", "data/guest-hello.vire", "data/guest-hello.hex"
+    "exec", $VireDll, "--compiler", "compile-native.vire", "data/guest-hello.vire", "data/guest-hello.pe", "pe"
 )
 if ($r.StdOut -notmatch "compiled") { throw "hello_host missing compiled" }
-Convert-HexToExe $helloHex $helloExe
+Copy-Item $helloPe $helloExe -Force
 $r = Invoke-Bounded -Name "hello_run" -TimeoutSec 15 -FilePath $helloExe -ArgumentList @()
 if ($r.StdOut.Trim() -ne "hello from stage") { throw "hello_run stdout $($r.StdOut)" }
 Write-Output "step_hello_pe ok"
 
-$gen1Hex = Join-Path $Data "gen1.hex"
+$gen1Pe = Join-Path $Data "gen1.pe"
 $gen1Exe = Join-Path $Data "gen1.exe"
-if (Test-Path $gen1Hex) { Remove-Item -Force $gen1Hex }
+if (Test-Path $gen1Pe) { Remove-Item -Force $gen1Pe }
 $r = Invoke-Bounded -Name "gen1_host" -TimeoutSec 1800 -FilePath "dotnet" -ArgumentList @(
-    "exec", $VireDll, "--compiler", "compile-native.vire", "data/compile-native.vire", "data/gen1.hex"
+    "exec", $VireDll, "--compiler", "compile-native.vire", "data/compile-native.vire", "data/gen1.pe", "pe"
 )
 if ($savedBudget) { $env:VIRE_BUDGET = $savedBudget }
 if ($r.StdOut -notmatch "compiled") { throw "gen1_host missing compiled" }
-Convert-HexToExe $gen1Hex $gen1Exe
+Copy-Item $gen1Pe $gen1Exe -Force
 $gen1Len = (Get-Item $gen1Exe).Length
 Write-Output ("gen1_exe_bytes " + $gen1Len)
 $gen1Cap = 999424
@@ -192,33 +186,33 @@ New-Item -ItemType Directory -Force -Path $ProofOut | Out-Null
 $g1 = Join-Path $ProofOut "g1.exe"
 Copy-Item $gen1Exe $g1 -Force
 Write-Output "g1_copy $g1"
-$gen1HelloHex = Join-Path $Data "gen1-hello.hex"
+$gen1HelloPe = Join-Path $Data "gen1-hello.pe"
 $gen1HelloExe = Join-Path $Data "gen1-hello.exe"
-if (Test-Path $gen1HelloHex) { Remove-Item -Force $gen1HelloHex }
+if (Test-Path $gen1HelloPe) { Remove-Item -Force $gen1HelloPe }
 $r = Invoke-Bounded -Name "gen1_hello" -TimeoutSec 120 -FilePath $g1 -ArgumentList @(
-    "data/guest-hello.vire", "data/gen1-hello.hex"
+    "data/guest-hello.vire", "data/gen1-hello.pe", "pe"
 )
 if ($r.StdOut -notmatch "compiled") { throw "gen1_hello missing compiled" }
-Convert-HexToExe $gen1HelloHex $gen1HelloExe
+Copy-Item $gen1HelloPe $gen1HelloExe -Force
 $r = Invoke-Bounded -Name "gen1_hello_run" -TimeoutSec 15 -FilePath $gen1HelloExe -ArgumentList @()
 if ($r.StdOut.Trim() -ne "hello from stage") { throw "gen1_hello_run stdout $($r.StdOut)" }
 Write-Output "step_gen1_hello ok"
 
-$gen2Hex = Join-Path $Data "gen2.hex"
-if (Test-Path $gen2Hex) { Remove-Item -Force $gen2Hex }
+$gen2Pe = Join-Path $Data "gen2.pe"
+if (Test-Path $gen2Pe) { Remove-Item -Force $gen2Pe }
 $r = Invoke-Bounded -Name "gen2_native" -TimeoutSec 2400 -FilePath $g1 -ArgumentList @(
-    "data/compile-native.vire", "data/gen2.hex"
+    "data/compile-native.vire", "data/gen2.pe", "pe"
 )
 if ($r.StdOut -notmatch "compiled") { throw "gen2_native missing compiled" }
-Write-Output ("gen1_hex_bytes " + (Get-Item $gen1Hex).Length)
-Write-Output ("gen2_hex_bytes " + (Get-Item $gen2Hex).Length)
-$h1 = (Get-FileHash -Algorithm SHA256 $gen1Hex).Hash.ToLowerInvariant()
-$h2 = (Get-FileHash -Algorithm SHA256 $gen2Hex).Hash.ToLowerInvariant()
+Write-Output ("gen1_pe_bytes " + (Get-Item $gen1Pe).Length)
+Write-Output ("gen2_pe_bytes " + (Get-Item $gen2Pe).Length)
+$h1 = (Get-FileHash -Algorithm SHA256 $gen1Pe).Hash.ToLowerInvariant()
+$h2 = (Get-FileHash -Algorithm SHA256 $gen2Pe).Hash.ToLowerInvariant()
 Write-Output "gen1_sha256 $h1"
 Write-Output "gen2_sha256 $h2"
 if ($h1 -ne $h2) {
-    $a = [System.IO.File]::ReadAllBytes($gen1Hex)
-    $b = [System.IO.File]::ReadAllBytes($gen2Hex)
+    $a = [System.IO.File]::ReadAllBytes($gen1Pe)
+    $b = [System.IO.File]::ReadAllBytes($gen2Pe)
     $n = [Math]::Min($a.Length, $b.Length)
     $i = 0
     while ($i -lt $n -and $a[$i] -eq $b[$i]) { $i++ }

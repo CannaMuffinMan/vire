@@ -1,0 +1,793 @@
+~ TypeScript/JavaScript frontend. Lowers the documented subset to Vire source.
+~ No Node, tsc, or esbuild. Errors are path:line:column: reason.
+
+use "src/tsjs-parse.vire"
+
+define tsjsMatches with path
+  if path == none
+    return false
+  end
+  let low be lower with (replace with path, "\\", "/")
+  if ends with low, ".d.ts"
+    return false
+  end
+  if ends with low, ".ts"
+    return true
+  end
+  if ends with low, ".js"
+    return true
+  end
+  return false
+end
+
+define tsjsLower with source, path
+  if source == none
+    let source be ""
+  end
+  if (length with source) > 1000000
+    return {"bad": true, "why": ((tsDisplay with path) + ":1:1: that file is too large to compile"), "text": ""}
+  end
+  let shown be tsDisplay with path
+  if ends with (lower with shown), ".d.ts"
+    return {"bad": true, "why": (shown + ":1:1: declaration files are not compiled"), "text": ""}
+  end
+  let st be tsNew with source, shown
+  tsScan with st
+  if st at "bad"
+    return {"bad": true, "why": st at "why", "text": ""}
+  end
+  if (length with (st at "toks")) > 100000
+    tsFail with st, 1, 1, "too many tokens"
+    return {"bad": true, "why": st at "why", "text": ""}
+  end
+  tsParseProgram with st
+  if st at "bad"
+    return {"bad": true, "why": st at "why", "text": ""}
+  end
+  tsCheck with st
+  if st at "bad"
+    return {"bad": true, "why": st at "why", "text": ""}
+  end
+  let text be tsEmit with st
+  if st at "bad"
+    return {"bad": true, "why": st at "why", "text": ""}
+  end
+  return {"bad": false, "why": "", "text": text}
+end
+
+define tsDisplay with path
+  if path == none or path == ""
+    return "module"
+  end
+  return replace with path, "\\", "/"
+end
+
+define tsNew with source, file
+  return {"src": source, "file": file, "i": 0, "line": 1, "col": 1, "toks": [], "p": 0, "last": 1, "bad": false, "why": "", "top": [], "imports": [], "exports": [], "types": {}, "scopes": [], "used": {}, "loop": 0, "temps": 0, "depth": 0, "prefix": (tsPrefix with file)}
+end
+
+define tsPrefix with path
+  let text be replace with path, "\\", "/"
+  let leaf be text
+  let slash be find with text, "/"
+  let n be 0
+  while n < (length with text)
+    if (text at n) == "/"
+      let leaf be slice with text, (n + 1), (length with text)
+    end
+    let n be n + 1
+  end
+  let dot be -1
+  let i be 0
+  while i < (length with leaf)
+    if (leaf at i) == "."
+      let dot be i
+    end
+    let i be i + 1
+  end
+  if dot > 0
+    let leaf be slice with leaf, 0, dot
+  end
+  let buf be ""
+  let i be 0
+  while i < (length with leaf)
+    let ch be leaf at i
+    if (tsIdentChar with ch) or (tsDigit with ch)
+      let buf be buf + ch
+    end
+    if not (tsIdentChar with ch) and not (tsDigit with ch)
+      let buf be buf + "_"
+    end
+    let i be i + 1
+  end
+  if buf == ""
+    let buf be "mod"
+  end
+  if tsDigit with (buf at 0)
+    let buf be "m" + buf
+  end
+  return buf + "__"
+end
+
+define tsFail with st, line, col, message
+  if st at "bad"
+    return true
+  end
+  put true into st at "bad"
+  put ((st at "file") + ":" + (text with line) + ":" + (text with col) + ": " + message) into st at "why"
+  return true
+end
+
+define tsFailTok with st, tok, message
+  if tok == none
+    return tsFail with st, 1, 1, message
+  end
+  return tsFail with st, (tok at "line"), (tok at "col"), message
+end
+
+define tsDigit with ch
+  return (find with "0123456789", ch) >= 0
+end
+
+define tsIdentStart with ch
+  if (find with "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_", ch) >= 0
+    return true
+  end
+  return false
+end
+
+define tsIdentChar with ch
+  if tsIdentStart with ch
+    return true
+  end
+  return tsDigit with ch
+end
+
+define tsPeek with st
+  let toks be st at "toks"
+  let p be st at "p"
+  if p >= (length with toks)
+    return {"k": "eof", "t": "", "line": st at "line", "col": st at "col", "whole": false, "parts": []}
+  end
+  return toks at p
+end
+
+define tsNext with st
+  let tok be tsPeek with st
+  if (tok at "k") != "eof"
+    put ((st at "p") + 1) into st at "p"
+    put (tok at "line") into st at "last"
+  end
+  return tok
+end
+
+define tsIsOp with st, text
+  let tok be tsPeek with st
+  if (tok at "k") != "op"
+    return false
+  end
+  return (tok at "t") == text
+end
+
+define tsIsKind with st, kind
+  return ((tsPeek with st) at "k") == kind
+end
+
+define tsIsIdent with st, text
+  let tok be tsPeek with st
+  if (tok at "k") != "ident"
+    return false
+  end
+  return (tok at "t") == text
+end
+
+define tsShown with tok
+  if (tok at "k") == "op"
+    return tok at "t"
+  end
+  if (tok at "k") == "ident"
+    return tok at "t"
+  end
+  if (tok at "k") == "eof"
+    return "end of file"
+  end
+  return tok at "k"
+end
+
+define tsExpectOp with st, text, what
+  if not (tsIsOp with st, text)
+    tsFailTok with st, (tsPeek with st), ("expected " + what + ", found " + (tsShown with (tsPeek with st)))
+    return false
+  end
+  tsNext with st
+  return true
+end
+
+define tsExpectSemi with st
+  if tsIsOp with st, ";"
+    tsNext with st
+    return true
+  end
+  if tsIsOp with st, "}"
+    return true
+  end
+  if tsIsKind with st, "eof"
+    return true
+  end
+  if ((tsPeek with st) at "line") > (st at "last")
+    return true
+  end
+  tsFailTok with st, (tsPeek with st), "expected a semicolon"
+  return false
+end
+
+define tsEnter with st
+  put ((st at "depth") + 1) into st at "depth"
+  if (st at "depth") > 48
+    tsFailTok with st, (tsPeek with st), "nested too deeply"
+    return false
+  end
+  return true
+end
+
+define tsLeave with st
+  put ((st at "depth") - 1) into st at "depth"
+  return true
+end
+
+define tsBump with st
+  put ((st at "i") + 1) into st at "i"
+  put ((st at "col") + 1) into st at "col"
+  return true
+end
+
+define tsAt with st
+  let i be st at "i"
+  let src be st at "src"
+  if i >= (length with src)
+    return ""
+  end
+  return src at i
+end
+
+define tsAt2 with st
+  let i be (st at "i") + 1
+  let src be st at "src"
+  if i >= (length with src)
+    return ""
+  end
+  return src at i
+end
+
+define tsScan with st
+  let src be st at "src"
+  if (length with src) >= 3
+    if (src at 0) == (chr with 239)
+      if (src at 1) == (chr with 187)
+        if (src at 2) == (chr with 191)
+          put 3 into st at "i"
+        end
+      end
+    end
+  end
+  if (length with src) >= 2
+    if (slice with src, 0, 2) == "#!"
+      while (st at "i") < (length with src)
+        if (src at (st at "i")) == "\n"
+          stop
+        end
+        tsBump with st
+      end
+    end
+  end
+  while (st at "i") < (length with src)
+    if st at "bad"
+      stop
+    end
+    tsSkip with st
+    if (st at "i") >= (length with src)
+      stop
+    end
+    let tok be tsOne with st
+    if st at "bad"
+      stop
+    end
+    push with (st at "toks"), tok
+  end
+  push with (st at "toks"), {"k": "eof", "t": "", "line": st at "line", "col": st at "col", "whole": false, "parts": []}
+  return true
+end
+
+define tsSkip with st
+  while (st at "i") < (length with (st at "src"))
+    let ch be tsAt with st
+    if ch == " " or ch == "\t" or ch == "\r"
+      tsBump with st
+    end
+    if ch == "\n"
+      put ((st at "i") + 1) into st at "i"
+      put ((st at "line") + 1) into st at "line"
+      put 1 into st at "col"
+    end
+    if ch == "/" and (tsAt2 with st) == "/"
+      tsBump with st
+      tsBump with st
+      while (st at "i") < (length with (st at "src"))
+        if (tsAt with st) == "\n"
+          stop
+        end
+        tsBump with st
+      end
+    end
+    if ch == "/" and (tsAt2 with st) == "*"
+      let sl be st at "line"
+      let sc be st at "col"
+      tsBump with st
+      tsBump with st
+      let closed be false
+      while (st at "i") < (length with (st at "src"))
+        if (tsAt with st) == "\n"
+          put ((st at "i") + 1) into st at "i"
+          put ((st at "line") + 1) into st at "line"
+          put 1 into st at "col"
+        end
+        if (tsAt with st) != "\n"
+          if (tsAt with st) == "*" and (tsAt2 with st) == "/"
+            tsBump with st
+            tsBump with st
+            let closed be true
+            stop
+          end
+          if (tsAt with st) != "*" or (tsAt2 with st) != "/"
+            tsBump with st
+          end
+        end
+      end
+      if not closed
+        tsFail with st, sl, sc, "block comment is missing its closing */"
+        return false
+      end
+    end
+    if ch != " " and ch != "\t" and ch != "\r" and ch != "\n" and not (ch == "/" and ((tsAt2 with st) == "/" or (tsAt2 with st) == "*"))
+      stop
+    end
+  end
+  return true
+end
+
+define tsOne with st
+  let ch be tsAt with st
+  let sl be st at "line"
+  let sc be st at "col"
+  if ch == "\"" or ch == "'"
+    return tsString with st, ch, sl, sc
+  end
+  if ch == "`"
+    return tsTemplate with st, sl, sc
+  end
+  if ch == "$"
+    tsFail with st, sl, sc, "names cannot contain $"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  if tsDigit with ch
+    return tsNumber with st, sl, sc
+  end
+  if ch == "." and (tsDigit with (tsAt2 with st))
+    tsFail with st, sl, sc, "numbers need a digit before the decimal point"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  if tsIdentStart with ch
+    return tsIdent with st, sl, sc
+  end
+  let three be ""
+  if ((st at "i") + 2) < (length with (st at "src"))
+    let three be slice with (st at "src"), (st at "i"), ((st at "i") + 3)
+  end
+  if three == "===" or three == "!=="
+    return tsOp with st, three, sl, sc, 3
+  end
+  if three == "**=" or three == "<<=" or three == ">>=" or three == "&&=" or three == "||=" or three == "??="
+    tsFail with st, sl, sc, (three + " is not in the subset")
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  let two be ""
+  if ((st at "i") + 1) < (length with (st at "src"))
+    let two be slice with (st at "src"), (st at "i"), ((st at "i") + 2)
+  end
+  if two == "**"
+    tsFail with st, sl, sc, "exponentiation is not in the subset"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  if two == "??"
+    tsFail with st, sl, sc, "nullish coalescing is not in the subset; use if / else"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  if two == "?."
+    tsFail with st, sl, sc, "optional chaining is not in the subset"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  if two == "<<" or two == ">>" or two == "&^"
+    tsFail with st, sl, sc, "bitwise operators are not in the subset"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  if two == "==" or two == "!=" or two == "<=" or two == ">=" or two == "&&" or two == "||" or two == "++" or two == "--" or two == "+=" or two == "-=" or two == "*=" or two == "/=" or two == "%=" or two == "=>"
+    return tsOp with st, two, sl, sc, 2
+  end
+  if (find with "&|^~", ch) >= 0
+    tsFail with st, sl, sc, "bitwise operators are not in the subset"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  if (find with "(){}[],;:.?+-*/%<>=!", ch) >= 0
+    tsBump with st
+    return {"k": "op", "t": ch, "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  tsFail with st, sl, sc, ("unexpected character '" + ch + "'")
+  return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+end
+
+define tsOp with st, text, sl, sc, n
+  let k be 0
+  while k < n
+    tsBump with st
+    let k be k + 1
+  end
+  return {"k": "op", "t": text, "line": sl, "col": sc, "whole": false, "parts": []}
+end
+
+define tsWordKind with word
+  if word == "break" or word == "case" or word == "catch" or word == "class" or word == "const" or word == "continue" or word == "debugger" or word == "default" or word == "delete" or word == "do"
+    return word
+  end
+  if word == "else" or word == "enum" or word == "export" or word == "extends" or word == "false" or word == "finally" or word == "for" or word == "function" or word == "if" or word == "import"
+    return word
+  end
+  if word == "in" or word == "instanceof" or word == "interface" or word == "let" or word == "new" or word == "null" or word == "return" or word == "static" or word == "super" or word == "switch"
+    return word
+  end
+  if word == "this" or word == "throw" or word == "true" or word == "try" or word == "typeof" or word == "var" or word == "void" or word == "while" or word == "with"
+    return word
+  end
+  if word == "async" or word == "await" or word == "yield" or word == "implements" or word == "package" or word == "private" or word == "protected" or word == "public"
+    return word
+  end
+  if word == "declare" or word == "namespace" or word == "module"
+    return word
+  end
+  return "ident"
+end
+
+define tsIdent with st, sl, sc
+  let start be st at "i"
+  tsBump with st
+  while (st at "i") < (length with (st at "src"))
+    let ch be tsAt with st
+    if tsIdentChar with ch
+      tsBump with st
+    end
+    if not (tsIdentChar with ch)
+      if ch == "$"
+        tsFail with st, (st at "line"), (st at "col"), "names cannot contain $"
+        return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+      end
+      stop
+    end
+  end
+  let word be slice with (st at "src"), start, (st at "i")
+  if (length with word) > 256
+    tsFail with st, sl, sc, "that name is too long"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  return {"k": (tsWordKind with word), "t": word, "line": sl, "col": sc, "whole": false, "parts": []}
+end
+
+define tsNumber with st, sl, sc
+  if (tsAt with st) == "0" and ((st at "i") + 1) < (length with (st at "src"))
+    let nxt be tsAt2 with st
+    if nxt == "x" or nxt == "X"
+      tsFail with st, sl, sc, "hexadecimal numbers are not in the subset"
+      return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+    end
+    if nxt == "b" or nxt == "B"
+      tsFail with st, sl, sc, "binary numbers are not in the subset"
+      return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+    end
+    if nxt == "o" or nxt == "O"
+      tsFail with st, sl, sc, "octal numbers are not in the subset"
+      return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+    end
+  end
+  let start be st at "i"
+  while (st at "i") < (length with (st at "src"))
+    if not (tsDigit with (tsAt with st))
+      stop
+    end
+    tsBump with st
+  end
+  let frac be false
+  if (tsAt with st) == "_"
+    tsFail with st, sl, sc, "numeric separators are not in the subset"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  if (tsAt with st) == "." and (tsDigit with (tsAt2 with st))
+    let frac be true
+    tsBump with st
+    while (st at "i") < (length with (st at "src"))
+      if not (tsDigit with (tsAt with st))
+        stop
+      end
+      tsBump with st
+    end
+  end
+  if (tsAt with st) == "." and not frac
+    tsFail with st, (st at "line"), (st at "col"), "numbers need a digit after the decimal point"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  if (tsAt with st) == "e" or (tsAt with st) == "E"
+    tsFail with st, sl, sc, "that number is too large"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  if (tsAt with st) == "n" or (tsAt with st) == "N"
+    tsFail with st, sl, sc, "bigint is not in the subset"
+    return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+  end
+  let raw be slice with (st at "src"), start, (st at "i")
+  if (length with raw) > 1
+    if (raw at 0) == "0" and (tsDigit with (raw at 1))
+      tsFail with st, sl, sc, "leading zeros are not in the subset"
+      return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+    end
+  end
+  let whole be not frac
+  if whole
+    if (length with raw) > 10
+      tsFail with st, sl, sc, "that number is too large"
+      return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+    end
+  end
+  return {"k": "number", "t": raw, "line": sl, "col": sc, "whole": whole, "parts": []}
+end
+
+define tsHexVal with st, sl, sc, count
+  let code be 0
+  let n be 0
+  while n < count
+    if (st at "i") >= (length with (st at "src"))
+      tsFail with st, sl, sc, "broken unicode escape"
+      return 0
+    end
+    let h be tsAt with st
+    let digit be find with "0123456789abcdef", (lower with h)
+    if digit < 0
+      tsFail with st, sl, sc, "broken unicode escape"
+      return 0
+    end
+    let code be (code * 16) + digit
+    tsBump with st
+    let n be n + 1
+  end
+  return code
+end
+
+define tsReadEscape with st, template, sl, sc
+  tsBump with st
+  if (st at "i") >= (length with (st at "src"))
+    tsFail with st, sl, sc, "broken escape in string"
+    return {"ok": false, "ch": ""}
+  end
+  let esc be tsAt with st
+  if esc == "\n"
+    put ((st at "i") + 1) into st at "i"
+    put ((st at "line") + 1) into st at "line"
+    put 1 into st at "col"
+    return {"ok": false, "ch": ""}
+  end
+  tsBump with st
+  if esc == "n"
+    return {"ok": true, "ch": "\n"}
+  end
+  if esc == "r"
+    return {"ok": true, "ch": "\r"}
+  end
+  if esc == "t"
+    return {"ok": true, "ch": "\t"}
+  end
+  if esc == "\\" or esc == "\"" or esc == "'" or esc == "`"
+    return {"ok": true, "ch": esc}
+  end
+  if esc == "$" and template
+    return {"ok": true, "ch": "$"}
+  end
+  if esc == "0"
+    return {"ok": true, "ch": (chr with 0)}
+  end
+  if esc == "u"
+    return {"ok": true, "ch": (chr with ((tsHexVal with st, sl, sc, 4) % 256))}
+  end
+  if esc == "x"
+    return {"ok": true, "ch": (chr with (tsHexVal with st, sl, sc, 2))}
+  end
+  if esc == "/"
+    return {"ok": true, "ch": "/"}
+  end
+  tsFail with st, sl, sc, "unknown escape in string"
+  return {"ok": false, "ch": ""}
+end
+
+define tsString with st, quote, sl, sc
+  tsBump with st
+  let buf be ""
+  while (st at "i") < (length with (st at "src"))
+    let ch be tsAt with st
+    if ch == "\n"
+      tsFail with st, sl, sc, "string runs past the end of the line"
+      return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+    end
+    if ch == quote
+      tsBump with st
+      return {"k": "string", "t": buf, "line": sl, "col": sc, "whole": false, "parts": []}
+    end
+    if ch == "\\"
+      let got be tsReadEscape with st, false, sl, sc
+      if st at "bad"
+        return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+      end
+      if got at "ok"
+        let buf be buf + (got at "ch")
+      end
+    end
+    if ch != "\\" and ch != quote and ch != "\n"
+      let buf be buf + ch
+      tsBump with st
+    end
+  end
+  tsFail with st, sl, sc, "string is missing its closing quote"
+  return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+end
+
+define tsSkipQuoted with st, quote, sl, sc
+  tsBump with st
+  while (st at "i") < (length with (st at "src"))
+    let ch be tsAt with st
+    if ch == "\\"
+      tsBump with st
+      if (st at "i") < (length with (st at "src"))
+        if (tsAt with st) == "\n"
+          put ((st at "i") + 1) into st at "i"
+          put ((st at "line") + 1) into st at "line"
+          put 1 into st at "col"
+        end
+        if (tsAt with st) != "\n"
+          tsBump with st
+        end
+      end
+    end
+    if ch != "\\"
+      if ch == "\n" and quote != "`"
+        tsFail with st, sl, sc, "string runs past the end of the line"
+        return false
+      end
+      if ch == "\n"
+        put ((st at "i") + 1) into st at "i"
+        put ((st at "line") + 1) into st at "line"
+        put 1 into st at "col"
+      end
+      if ch != "\n"
+        tsBump with st
+        if ch == quote
+          return true
+        end
+      end
+    end
+  end
+  tsFail with st, sl, sc, "string is missing its closing quote"
+  return false
+end
+
+define tsBalanced with st, sl, sc
+  let start be st at "i"
+  let depth be 1
+  while (st at "i") < (length with (st at "src"))
+    if depth <= 0
+      stop
+    end
+    let ch be tsAt with st
+    if ch == "\"" or ch == "'" or ch == "`"
+      tsSkipQuoted with st, ch, sl, sc
+    end
+    if ch != "\"" and ch != "'" and ch != "`"
+      if ch == "/" and ((tsAt2 with st) == "/" or (tsAt2 with st) == "*")
+        tsSkip with st
+      end
+      if ch != "/" or ((tsAt2 with st) != "/" and (tsAt2 with st) != "*")
+        if ch == "{"
+          let depth be depth + 1
+        end
+        if ch == "}"
+          let depth be depth - 1
+          if depth == 0
+            let expr be slice with (st at "src"), start, (st at "i")
+            tsBump with st
+            return expr
+          end
+        end
+        if ch == "\n"
+          put ((st at "i") + 1) into st at "i"
+          put ((st at "line") + 1) into st at "line"
+          put 1 into st at "col"
+        end
+        if ch != "\n" and ch != "{" and ch != "}"
+          tsBump with st
+        end
+        if ch == "{" or ch == "}"
+          if depth != 0
+            tsBump with st
+          end
+        end
+      end
+    end
+  end
+  tsFail with st, sl, sc, "template expression is missing }"
+  return ""
+end
+
+define tsTemplate with st, sl, sc
+  tsBump with st
+  let parts be []
+  let buf be ""
+  while (st at "i") < (length with (st at "src"))
+    let ch be tsAt with st
+    if ch == "`"
+      tsBump with st
+      push with parts, {"expr": false, "t": buf, "toks": []}
+      return {"k": "template", "t": "", "line": sl, "col": sc, "whole": false, "parts": parts}
+    end
+    if ch == "$" and (tsAt2 with st) == "{"
+      push with parts, {"expr": false, "t": buf, "toks": []}
+      let buf be ""
+      tsBump with st
+      tsBump with st
+      let el be st at "line"
+      let ec be st at "col"
+      let expr be tsBalanced with st, sl, sc
+      if st at "bad"
+        return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+      end
+      let sub be tsNew with expr, (st at "file")
+      put el into sub at "line"
+      put ec into sub at "col"
+      tsScan with sub
+      if sub at "bad"
+        put true into st at "bad"
+        put (sub at "why") into st at "why"
+        return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+      end
+      push with parts, {"expr": true, "t": "", "toks": sub at "toks"}
+      skip
+    end
+    if ch != "`" and not (ch == "$" and (tsAt2 with st) == "{")
+      if ch == "\\"
+        let got be tsReadEscape with st, true, sl, sc
+        if st at "bad"
+          return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+        end
+        if got at "ok"
+          let buf be buf + (got at "ch")
+        end
+      end
+      if ch != "\\"
+        if ch == "\n"
+          let buf be buf + "\n"
+          put ((st at "i") + 1) into st at "i"
+          put ((st at "line") + 1) into st at "line"
+          put 1 into st at "col"
+        end
+        if ch != "\n"
+          let buf be buf + ch
+          tsBump with st
+        end
+      end
+    end
+  end
+  tsFail with st, sl, sc, "template is missing its closing backtick"
+  return {"k": "eof", "t": "", "line": sl, "col": sc, "whole": false, "parts": []}
+end

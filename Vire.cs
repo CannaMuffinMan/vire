@@ -693,10 +693,28 @@ sealed class Machine
         if (name == "write")
         {
             string path = SafePath(args[0], line, col);
+            VirePaths.RefuseProgram(path, line, col);
+            List<object> raw = args[1] as List<object>;
+            if (raw != null)
+            {
+                if (raw.Count > textCap) throw new VireError("text is too large to write", line, col);
+                byte[] bytes = new byte[raw.Count];
+                for (int i = 0; i < raw.Count; i++)
+                {
+                    if (!IsNum(raw[i])) throw new VireError("write needs a list of bytes", line, col);
+                    double real = ToDouble(raw[i]);
+                    if (real != Math.Floor(real) || real < 0 || real > 255)
+                        throw new VireError("write needs a list of bytes", line, col);
+                    bytes[i] = (byte)real;
+                }
+                try { VirePaths.WriteAllBytesInside(path, bytes, root, line, col); }
+                catch (IOException) { throw new VireError("could not write that file", line, col); }
+                catch (UnauthorizedAccessException) { throw new VireError("could not write that file", line, col); }
+                return args[1];
+            }
             string text = args[1] as string;
             if (text == null) text = Show(args[1]);
             if (text.Length > textCap) throw new VireError("text is too large to write", line, col);
-            VirePaths.RefuseProgram(path, line, col);
             try
             {
                 if (VirePaths.NormalizedExtension(path) == ".vc") VireSeal.WritePacked(path, text);
@@ -3523,8 +3541,7 @@ sealed class Program
     static int ExecuteBody(string[] args, bool hostCompiler)
     {
         string opened = args.Length > 0 ? Path.GetFileName(args[0]) : "";
-        LowerForeignOnRead = opened.Equals("compiler.vire", StringComparison.OrdinalIgnoreCase)
-            || opened.Equals("compile-native.vire", StringComparison.OrdinalIgnoreCase);
+        LowerForeignOnRead = opened.Equals("compiler.vire", StringComparison.OrdinalIgnoreCase);
         if (args.Length < 1)
         {
             Console.Error.WriteLine("usage: vire program.vire [args...]");

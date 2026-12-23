@@ -7,18 +7,18 @@ Vire remains the package base. The file you run is `.vire`. It owns `define main
 ```
 .vire / .ts / .js
         |
-        v
-IVireLanguageFrontend.Lower  ->  Vire source
+        +--> host frontend (Polyglot.cs)     interpreter and compiler.vire
+        +--> native frontend (src/frontends.vire)  compile-native.vire and gen1
         |
         v
-existing parser  ->  functions
+Vire source  ->  existing parser  ->  functions
         |
         +--> .NET interpreter
         +--> compiler.vire  ->  sealed VC2
-        +--> compile-native.vire  ->  ELF or PE
+        +--> compile-native.vire  ->  raw ELF or PE
 ```
 
-`VireFrontends` is the registry (`Polyglot.cs`). A frontend implements `IVireLanguageFrontend`:
+The interpreter and `compiler.vire` use the host registry. `VireFrontends` is that registry (`Polyglot.cs`). A frontend implements `IVireLanguageFrontend`:
 
 | Member | Contract |
 | --- | --- |
@@ -28,21 +28,31 @@ existing parser  ->  functions
 
 `VireFrontends.Register` adds a frontend. The TypeScript/JavaScript frontend is registered at startup (`TsJsFrontend`, name `typescript`, extensions `.ts` and `.js`). `.tsx`, `.jsx`, `.mjs`, `.cjs`, and `.d.ts` are not matched. A `.py`, `.go`, `.rs`, or `.c` file is refused by `use` until a frontend for that extension is registered. Do not register a frontend that returns a stub or ignores a construct. If a construct is outside the language subset, `Lower` throws.
 
-The host interpreter lowers a foreign `use` before the Vire parser sees it. `compiler.vire` and `compile-native.vire` `read` the module while they are the host program; that read returns the lowered Vire source, then their existing parsers run. Syntax and type errors from the frontend propagate with the foreign file, line, and column. A missing file still reports `could not read`.
+The host interpreter lowers a foreign `use` before the Vire parser sees it. `compiler.vire` `read`s the module while it is the host program; that read returns the lowered Vire source, then the existing parser runs. `compile-native.vire` calls `frontendLower` in `src/frontends.vire` before its own parser. The standalone gen1 binary contains that frontend, so it lexes, parses, checks, and lowers `.ts` and `.js` with no .NET, Node, `tsc`, or `esbuild`. Syntax and type errors from either frontend propagate with the foreign file, line, and column. A missing file still reports `could not read`.
+
+The native registry is three functions in `src/frontends.vire`:
+
+| Function | Contract |
+| --- | --- |
+| `frontendName(path)` | Stable language id, or `""` when no frontend matches. |
+| `frontendMatches(path)` | True only for extensions a registered frontend owns. |
+| `frontendLower(source, path)` | A map with `bad`, `why`, and `text`. `text` is Vire source. `why` starts with `path:line:column: `. |
+
+`typescript` is registered there and implemented in `src/tsjs.vire` and `src/tsjs-parse.vire`. A later frontend adds a match and a lower branch in `frontendName` and `frontendLower`, then lowers to the same Vire subset. `compile-native.vire` already calls those three functions, so a new language joins that same lowering path.
 
 `use` accepts `.vire`, `.ts`, and `.js`. It still refuses `..`, a rooted path, `data/`, `site/`, and a cycle. The cap stays 32 files. The command-line entry stays `.vire`. Packages stay `deps/<name>/lib.vire`; that file may `use` a sibling `.ts` or `.js` module. Foreign code calls Vire definitions by name after `use` merges them. Vire calls an `export function` or `export const` by that name.
 
 ## Adding Python, C, C++, Go, or Rust
 
-1. Implement `IVireLanguageFrontend` in the host compiler. Match only that language's extensions.
-2. Lex, parse, and check in that frontend. Lower to the Vire subset below: `define`, `let`/`be`, `if`/`else`, `while`, `for`/`in`, `return`, `try`/`miss`, calls with `with`, lists, maps, and `at`.
-3. Throw `VireError` with `file:line:column: reason` for anything you do not lower. Do not emit a placeholder definition.
-4. Call `VireFrontends.Register` from the registry's startup path.
+1. Implement the language in `.vire` and register it in `src/frontends.vire`. Match only that language's extensions. This is the path gen1 uses.
+2. If the interpreter and sealed `VC2` should accept the same files, also implement `IVireLanguageFrontend` and call `VireFrontends.Register`.
+3. Lex, parse, and check in that frontend. Lower to the Vire subset below: `define`, `let`/`be`, `if`/`else`, `while`, `for`/`in`, `return`, `try`/`miss`, calls with `with`, lists, maps, and `at`.
+4. Report `file:line:column: reason` for anything you do not lower. Do not emit a placeholder definition.
 5. Reuse `use`. Do not add a second package format or a process spawn.
 6. Keep the sandbox in the existing builtins. A lowered `read` is still `read`, so `data/` and `site/` rules do not get a side door.
 7. Add a dual-mode test: interpreter stdout equals sealed `VC2` stdout, and the native ELF (Linux) or PE (Windows) stdout equals both. Unsupported syntax must fail on every pipeline with the same reason.
 
-The native gen1 image parses Vire. It does not embed this frontend. Host `compile-native.vire` lowers foreign modules before that parser runs, which is how the ELF and PE of a mixed package are produced.
+`bash tools/native-standalone-polyglot.sh` runs gen1 with `dotnet` and `python` off `PATH`. gen1 compiles a `.vire` program that `use`s a `.ts` module and a `.js` module, and the native program prints `n=42`, `hi ada`, and `7`.
 
 ## TypeScript and JavaScript subset
 
